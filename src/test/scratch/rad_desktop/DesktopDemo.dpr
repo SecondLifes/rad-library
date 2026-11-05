@@ -23,6 +23,8 @@ uses
   rad.desktop.picture in '..\..\..\component\rad.desktop.picture.pas',
   rad.desktop.appearance in '..\..\..\component\rad.desktop.appearance.pas' {RadDeskAppearanceForm},
   rad.desktop.color in '..\..\..\component\rad.desktop.color.pas' {RadDeskColorForm},
+  rad.desktop.palette in '..\..\..\component\rad.desktop.palette.pas',
+  rad.desktop.paletteedit in '..\..\..\component\rad.desktop.paletteedit.pas' {RadDeskPaletteForm},
   rad.desktop in '..\..\..\component\rad.desktop.pas',
   DesktopDemoMain in 'DesktopDemoMain.pas' {DemoForm};
 

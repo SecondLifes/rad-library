@@ -221,6 +221,18 @@ Kayıt anahtarları (`TRadStateKey`):
   birden (grup renkleri ve renk galerisinin ilk sırası).
 - Grup rengi `TRadDeskColorForm` (DevExpress Office galerisi) ile seçilir; temanın adlı renklerinden biri
   seçilirse ad saklanır.
+
+### Özel palet (2026-11-05)
+
+- `TRadDeskPalette` (`rad.desktop.palette.pas`): masaüstünün her rengi bir özellik; `clDefault` temaya
+  bırakır, yani palet temanın üstüne konan bir değişiklik kümesidir. Saydamlık rol başına temadan
+  gelir; kullanıcı yalnız kutu opaklığını ayarlar.
+- İki kaynak: `TRADDesktopView.Palette` (geliştirici, `ThemeKind = tkCustom`) ve Görünüm → "Özel"
+  (kullanıcı, `Settings.Theme = 3`, `Settings.Palette` JSON). Sıra: tema → geliştirici paleti →
+  kullanıcı paleti.
+- Kutu içi yazı (`Text`), masaüstü yazısı (`WallText`) ve grup başlığı (`GroupTitle`) ayrı roller: koyu duvar
+  kağıdı + açık kutu bir arada okunabilsin. `Title` widget değerleri için kalır.
+- Düzenleyici `TRadDeskPaletteForm`: satırlar rol tablosundan üretilir, renk seçimi `TdxColorEdit`.
 - `TdxColorDataHelper` DevExpress'te "for internal use" işaretlidir. Bir sürümde değişirse derleme
   hatası verir, sessizce yanlış renk vermez.
 

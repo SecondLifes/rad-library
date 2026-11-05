@@ -68,6 +68,7 @@ type
     procedure ShotBackgrounds(const AFolder: string);
     procedure ShotSkins(const AFolder: string);
     procedure ShotForm(AForm: TForm; const AFile: string);
+    procedure ShotCustom(const AFolder: string);
     procedure Shots(const AFolder: string);
   end;
 
@@ -88,6 +89,7 @@ uses
   rad.desktop.picker,
   rad.desktop.appearance,
   rad.desktop.color,
+  rad.desktop.paletteedit,
   dxSkinsForm,
   cxLookAndFeels,
   dxSkinsCore,
@@ -428,6 +430,22 @@ begin
   end;
 end;
 
+// A developer palette (tkCustom): every colour of the desktop is a property.
+procedure TDemoForm.ShotCustom(const AFolder: string);
+begin
+  Desktop.Palette.WallTop := RGB(30, 28, 58);
+  Desktop.Palette.WallBottom := RGB(92, 44, 84);
+  Desktop.Palette.GroupBack := RGB(250, 247, 255);
+  Desktop.Palette.GroupTitleBack := RGB(70, 60, 150);
+  Desktop.Palette.GroupTitleText := clWhite;
+  Desktop.Palette.WallText := clWhite;
+  Desktop.Palette.Focus := RGB(210, 80, 160);
+  Desktop.ThemeKind := tkCustom;
+  Desktop.SaveSnapshot(TPath.Combine(AFolder, '16_ozel_palet.png'));
+  Desktop.Palette.Clear;
+  Desktop.ThemeKind := tkSkin;
+end;
+
 procedure TDemoForm.Shots(const AFolder: string);
 
   procedure Pump;
@@ -460,6 +478,7 @@ var
   LPicker: TRadDeskPickerForm;
   LLook: TRadDeskAppearanceForm;
   LColor: TRadDeskColorForm;
+  LPalette: TRadDeskPaletteForm;
 begin
   ForceDirectories(AFolder);
   Pump;
@@ -523,6 +542,14 @@ begin
   finally
     LColor.Free;
   end;
+  LPalette := TRadDeskPaletteForm.Create(nil);
+  try
+    LPalette.Load('', Desktop.CustomBase);
+    ShotForm(LPalette, TPath.Combine(AFolder, '15_renk_paleti.png'));
+  finally
+    LPalette.Free;
+  end;
+  ShotCustom(AFolder);
 end;
 
 initialization

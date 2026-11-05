@@ -30,7 +30,8 @@ uses
   cxTrackBar,
   cxButtons,
   dxColorEdit,
-  rad.desktop.core;
+  rad.desktop.core,
+  rad.desktop.paint;
 
 type
   TRadDeskAppearanceForm = class(TForm)
@@ -46,6 +47,7 @@ type
     lblColor2: TcxLabel;
     cbColor2: TdxColorEdit;
     btnMore2: TcxButton;
+    btnPalette: TcxButton;
     lblPicture: TcxLabel;
     edtPicture: TcxButtonEdit;
     lblMode: TcxLabel;
@@ -60,17 +62,23 @@ type
     procedure edtPictureButtonClick(Sender: TObject; AButtonIndex: Integer);
     procedure SkinColorSet(Sender: TObject; var ASet: dxCore.TColors);
     procedure btnMoreClick(Sender: TObject);
+    procedure btnPaletteClick(Sender: TObject);
   private
     FLoading: Boolean;
     FOnPreview: TProc<TRadDeskSettings>;
+    FPalette: string;
+    FBase: TRadDeskTheme;
+    procedure SeedPalette;
     function Read: TRadDeskSettings;
     procedure EnableControls;
   public
     /// <summary>Fills the controls from ASettings without previewing.</summary>
     procedure Load(const ASettings: TRadDeskSettings);
+    /// <summary>The theme a new custom palette starts from (the skin with the developer's palette).</summary>
+    property Base: TRadDeskTheme read FBase write FBase;
     /// <summary>Shows the dialog; APreview is called on every change. True with the chosen settings.</summary>
-    class function Execute(const ASettings: TRadDeskSettings; const APreview: TProc<TRadDeskSettings>;
-      out AResult: TRadDeskSettings): Boolean; static;
+    class function Execute(const ASettings: TRadDeskSettings; const ABase: TRadDeskTheme;
+      const APreview: TProc<TRadDeskSettings>; out AResult: TRadDeskSettings): Boolean; static;
   end;
 
 implementation
@@ -80,20 +88,23 @@ implementation
 uses
   System.Math,
   dxColorDialog,
-  rad.desktop.paint,
   rad.desktop.picture,
-  rad.desktop.skin;
+  rad.desktop.skin,
+  rad.desktop.palette,
+  rad.desktop.paletteedit;
 
 const
   CSizes: array[0..3] of Integer = (40, 48, 56, 64);
+  CCustomItem = 3;
 
-class function TRadDeskAppearanceForm.Execute(const ASettings: TRadDeskSettings;
+class function TRadDeskAppearanceForm.Execute(const ASettings: TRadDeskSettings; const ABase: TRadDeskTheme;
   const APreview: TProc<TRadDeskSettings>; out AResult: TRadDeskSettings): Boolean;
 var
   LForm: TRadDeskAppearanceForm;
 begin
   LForm := TRadDeskAppearanceForm.Create(nil);
   try
+    LForm.Base := ABase;
     LForm.Load(ASettings);
     LForm.FOnPreview := APreview;
     Result := LForm.ShowModal = mrOk;
@@ -116,8 +127,11 @@ begin
     // Item 0 is the default, which follows the program's skin; 2 is the old explicit "skin" value.
     if ASettings.Theme in [0, 1] then
       cbTheme.ItemIndex := ASettings.Theme + 1
+    else if ASettings.Theme = RAD_DESK_THEME_CUSTOM then
+      cbTheme.ItemIndex := CCustomItem
     else
       cbTheme.ItemIndex := 0;
+    FPalette := ASettings.Palette;
     cbBack.ItemIndex := Ord(ASettings.BackKind);
     cbColor1.ColorValue := TRadDeskDraw.ToColor(ASettings.BackColor1);
     cbColor2.ColorValue := TRadDeskDraw.ToColor(ASettings.BackColor2);
@@ -135,7 +149,11 @@ begin
   Result := TRadDeskSettings.Default;
   if cbSize.ItemIndex >= 0 then
     Result.CellSize := CSizes[cbSize.ItemIndex];
-  Result.Theme := Max(0, cbTheme.ItemIndex) - 1;
+  if cbTheme.ItemIndex = CCustomItem then
+    Result.Theme := RAD_DESK_THEME_CUSTOM
+  else
+    Result.Theme := Max(0, cbTheme.ItemIndex) - 1;
+  Result.Palette := FPalette;
   Result.BackKind := TRadDeskBackKind(Max(0, cbBack.ItemIndex));
   Result.BackColor1 := TRadDeskDraw.FromColor(cbColor1.ColorValue);
   Result.BackColor2 := TRadDeskDraw.FromColor(cbColor2.ColorValue);
@@ -156,15 +174,52 @@ begin
   edtPicture.Enabled := LKind = bkPicture;
   cbMode.Enabled := LKind = bkPicture;
   tbDim.Enabled := LKind = bkPicture;
+  btnPalette.Enabled := cbTheme.ItemIndex = CCustomItem;
 end;
 
 procedure TRadDeskAppearanceForm.SettingChanged(Sender: TObject);
 begin
   if FLoading then
     Exit;
+  if (Sender = cbTheme) and (cbTheme.ItemIndex = CCustomItem) then
+    SeedPalette;
   EnableControls;
   if Assigned(FOnPreview) then
     FOnPreview(Read);
+end;
+
+// Choosing "Özel" the first time starts from the current look, so nothing jumps.
+procedure TRadDeskAppearanceForm.SeedPalette;
+var
+  LPalette: TRadDeskPalette;
+begin
+  if FPalette <> '' then
+    Exit;
+  LPalette := TRadDeskPalette.Create;
+  try
+    LPalette.LoadFromTheme(FBase);
+    FPalette := LPalette.ToJson;
+  finally
+    LPalette.Free;
+  end;
+end;
+
+procedure TRadDeskAppearanceForm.btnPaletteClick(Sender: TObject);
+var
+  LOld, LNew: string;
+begin
+  SeedPalette;
+  LOld := FPalette;
+  if TRadDeskPaletteForm.Execute(FPalette, FBase,
+    procedure(AJson: string)
+    begin
+      FPalette := AJson;
+      SettingChanged(btnPalette);
+    end, LNew) then
+    FPalette := LNew
+  else
+    FPalette := LOld;
+  SettingChanged(btnPalette);
 end;
 
 procedure TRadDeskAppearanceForm.SkinColorSet(Sender: TObject; var ASet: dxCore.TColors);

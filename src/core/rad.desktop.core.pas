@@ -27,6 +27,8 @@ const
   RAD_DESK_FOLDER_PANEL_TILES = 4;
   /// <summary>TRadDeskSettings.Theme: follow the application's DevExpress skin.</summary>
   RAD_DESK_THEME_SKIN = 2;
+  /// <summary>TRadDeskSettings.Theme: the user's own palette (TRadDeskSettings.Palette) over the skin.</summary>
+  RAD_DESK_THEME_CUSTOM = 3;
   /// <summary>Color name meaning "the theme decides", as clDefault does in DevExpress.</summary>
   RAD_DESK_COLOR_DEFAULT = 'clDefault';
   /// <summary>DevExpress named colors; each skin shows them in its own palette.</summary>
@@ -126,6 +128,9 @@ type
     PictureMode: TRadDeskPictureMode;
     /// <summary>0..80: percent of darkening over a picture so text stays readable.</summary>
     Dim: Integer;
+    /// <summary>JSON object of the user's colours (TRadDeskPalette.ToJson); used when Theme is
+    /// RAD_DESK_THEME_CUSTOM. Opaque here: the core has no colour roles.</summary>
+    Palette: string;
     class function Default: TRadDeskSettings; static;
   end;
 
@@ -437,11 +442,20 @@ begin
 end;
 
 function TRadDeskLayout.SettingsToDoc: Variant;
+var
+  LPalette: Variant;
 begin
   Result := _ObjFast(['cellSize', FSettings.CellSize, 'theme', FSettings.Theme,
     'backKind', Ord(FSettings.BackKind), 'backColor1', Int64(FSettings.BackColor1),
     'backColor2', Int64(FSettings.BackColor2), 'backPicture', FSettings.BackPicture,
     'pictureMode', Ord(FSettings.PictureMode), 'dim', FSettings.Dim]);
+  // Nested object, not an escaped string: the saved layout stays readable.
+  if FSettings.Palette <> '' then
+  begin
+    LPalette := _JsonFast(StringToUtf8(FSettings.Palette));
+    if _Safe(LPalette)^.IsObject then
+      _Safe(Result)^.AddValue('palette', LPalette);
+  end;
 end;
 
 procedure TRadDeskLayout.ReadSettings(const AObj: PDocVariantData);
@@ -449,11 +463,14 @@ var
   LInt: Integer;
   LNum: Int64;
   LText: RawUtf8;
+  LPalette: PDocVariantData;
 begin
   if AObj^.GetAsInteger('cellSize', LInt) then
     FSettings.CellSize := EnsureRange(LInt, 0, 96);
   if AObj^.GetAsInteger('theme', LInt) then
-    FSettings.Theme := EnsureRange(LInt, -1, RAD_DESK_THEME_SKIN);
+    FSettings.Theme := EnsureRange(LInt, -1, RAD_DESK_THEME_CUSTOM);
+  if AObj^.GetAsObject('palette', LPalette) then
+    FSettings.Palette := Utf8ToString(LPalette^.ToJson);
   if AObj^.GetAsInteger('backKind', LInt) and (LInt >= 0) and (LInt <= Ord(High(TRadDeskBackKind))) then
     FSettings.BackKind := TRadDeskBackKind(LInt);
   if AObj^.GetAsInt64('backColor1', LNum) then

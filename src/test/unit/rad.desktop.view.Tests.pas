@@ -33,6 +33,8 @@ uses
   rad.desktop.picker,
   rad.desktop.appearance,
   rad.desktop.color,
+  rad.desktop.palette,
+  rad.desktop.paletteedit,
   rad.desktop;
 
 type
@@ -107,6 +109,12 @@ type
     [Test] procedure Picker_CategoryChecksAll_SearchKeepsChecks;
     [Test] procedure Appearance_LegacySkinValue_ShowsDefault;
     [Test] procedure ColorForm_SkinColorStoredByName;
+    [Test] procedure Palette_Json_RoundTrip_OnlySetRoles;
+    [Test] procedure Palette_Empty_LeavesThemeAlone_SetRoleKeepsAlpha;
+    [Test] procedure Palette_LoadFromTheme_ApplyTo_Reproduces;
+    [Test] procedure Custom_DeveloperPalette_ThenUserPaletteWins;
+    [Test] procedure PaletteForm_EditRow_ChangesPalette;
+    [Test] procedure Appearance_CustomItem_IsThemeThree;
   end;
 
   [TestFixture]
@@ -938,6 +946,146 @@ begin
     LForm.PickColor(clOlive);
     Assert.AreEqual('', LForm.ChosenName);
     Assert.AreEqual(TRadDeskDraw.FromColor(clOlive), LForm.ChosenColor, 'any other colour is fixed');
+  finally
+    LForm.Free;
+  end;
+end;
+
+procedure TDesktopViewTests.Palette_Json_RoundTrip_OnlySetRoles;
+var
+  A, B: TRadDeskPalette;
+  LJson: string;
+begin
+  A := TRadDeskPalette.Create;
+  B := TRadDeskPalette.Create;
+  try
+    Assert.AreEqual('{}', A.ToJson, 'an empty palette stores nothing');
+    A.WallTop := $00302010;
+    A.GroupTitleBack := clRed;
+    A.GroupOpacity := 200;
+    LJson := A.ToJson;
+    Assert.IsTrue(LJson.Contains('"wallTop":"#102030"'), LJson);
+    Assert.IsFalse(LJson.Contains('wallBottom'), 'unset roles are not written');
+    Assert.IsTrue(B.FromJson(LJson));
+    Assert.AreEqual(Integer($00302010), Integer(B.WallTop));
+    Assert.AreEqual(Integer(clRed), Integer(B.GroupTitleBack));
+    Assert.AreEqual(200, B.GroupOpacity);
+    Assert.AreEqual(Integer(clDefault), Integer(B.WallBottom));
+    Assert.IsFalse(B.FromJson('bozuk'));
+    Assert.IsTrue(B.IsEmpty, 'broken text leaves an empty palette');
+  finally
+    B.Free;
+    A.Free;
+  end;
+end;
+
+procedure TDesktopViewTests.Palette_Empty_LeavesThemeAlone_SetRoleKeepsAlpha;
+var
+  P: TRadDeskPalette;
+  T, LBase: TRadDeskTheme;
+begin
+  P := TRadDeskPalette.Create;
+  try
+    LBase := TRadDeskTheme.Dark;
+    T := LBase;
+    P.ApplyTo(T);
+    Assert.AreEqual(LBase.WallTop, T.WallTop);
+    Assert.AreEqual(LBase.Hover, T.Hover);
+    Assert.AreEqual(Cardinal(0), T.TitleBand, 'no strip colour: the group colour tints it');
+    P.Hover := clRed;
+    P.GroupTitleBack := clBlue;
+    P.Accent2 := clLime;
+    P.ApplyTo(T);
+    Assert.AreEqual((LBase.Hover and $FF000000) or $FF0000, T.Hover, 'hover stays see-through');
+    Assert.AreEqual(Cardinal($FF0000FF), T.TitleBand, 'a chosen strip colour is solid');
+    Assert.AreEqual(Cardinal($FF00FF00), T.Accents[1]);
+    Assert.AreEqual(LBase.Accents[0], T.Accents[0]);
+    Assert.AreNotEqual(Cardinal($FF00FF00), TRadDeskTheme.Dark.Accents[1], 'the theme constant is not touched');
+  finally
+    P.Free;
+  end;
+end;
+
+procedure TDesktopViewTests.Palette_LoadFromTheme_ApplyTo_Reproduces;
+var
+  P: TRadDeskPalette;
+  T, LBase: TRadDeskTheme;
+begin
+  P := TRadDeskPalette.Create;
+  try
+    LBase := TRadDeskTheme.Light;
+    P.LoadFromTheme(LBase);
+    Assert.IsFalse(P.IsEmpty);
+    T := TRadDeskTheme.Light;
+    P.ApplyTo(T);
+    Assert.AreEqual(LBase.WallBottom, T.WallBottom);
+    Assert.AreEqual(LBase.GlassTint, T.GlassTint, 'colour and box opacity both kept');
+    Assert.AreEqual(LBase.Text, T.Text);
+    Assert.AreEqual(LBase.Accents[7], T.Accents[7]);
+  finally
+    P.Free;
+  end;
+end;
+
+procedure TDesktopViewTests.Custom_DeveloperPalette_ThenUserPaletteWins;
+var
+  S: TRadDeskSettings;
+  LUser: TRadDeskPalette;
+begin
+  UseSkin('WXI');
+  FView.Palette.GroupTitleBack := clRed;
+  FView.Palette.WallTop := clNavy;
+  Assert.AreEqual(Cardinal(0), FView.Theme.TitleBand, 'the palette is used only for tkCustom');
+  FView.ThemeKind := tkCustom;
+  Assert.AreEqual(Cardinal($FFFF0000), FView.Theme.TitleBand);
+  Assert.AreEqual(Cardinal($000080), FView.Theme.WallTop and $FFFFFF);
+  LUser := TRadDeskPalette.Create;
+  try
+    LUser.WallTop := clMaroon;
+    S := FView.Layout.Settings;
+    S.Theme := RAD_DESK_THEME_CUSTOM;
+    S.Palette := LUser.ToJson;
+  finally
+    LUser.Free;
+  end;
+  FView.ApplySettings(S);
+  Assert.AreEqual(Cardinal($800000), FView.Theme.WallTop and $FFFFFF, 'the user has the last word');
+  Assert.AreEqual(Cardinal($FFFF0000), FView.Theme.TitleBand, 'the developer palette still fills the rest');
+  // A white group title must not turn widget values (Title) white on their light tiles.
+  FView.Palette.GroupTitleText := clWhite;
+  Assert.AreEqual(Cardinal($FFFFFFFF), FView.Theme.GroupTitle);
+  Assert.AreNotEqual(Cardinal($FFFFFFFF), FView.Theme.Title);
+end;
+
+procedure TDesktopViewTests.PaletteForm_EditRow_ChangesPalette;
+var
+  LForm: TRadDeskPaletteForm;
+begin
+  LForm := TRadDeskPaletteForm.Create(nil);
+  try
+    LForm.Load('', TRadDeskTheme.Dark);
+    Assert.IsFalse(LForm.Palette.IsEmpty, 'an empty palette starts from the current look');
+    LForm.EditRole(prGroupBorder, clFuchsia);
+    Assert.AreEqual(Integer(clFuchsia), Integer(LForm.Palette.GroupBorder));
+    Assert.IsTrue(LForm.Json.Contains('"groupBorder":"#FF00FF"'), LForm.Json);
+  finally
+    LForm.Free;
+  end;
+end;
+
+procedure TDesktopViewTests.Appearance_CustomItem_IsThemeThree;
+var
+  LForm: TRadDeskAppearanceForm;
+  S: TRadDeskSettings;
+begin
+  LForm := TRadDeskAppearanceForm.Create(nil);
+  try
+    S := TRadDeskSettings.Default;
+    S.Theme := RAD_DESK_THEME_CUSTOM;
+    S.Palette := '{"wallTop":"#102030"}';
+    LForm.Load(S);
+    Assert.AreEqual(3, LForm.cbTheme.ItemIndex);
+    Assert.IsTrue(LForm.btnPalette.Enabled);
   finally
     LForm.Free;
   end;

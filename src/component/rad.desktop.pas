@@ -28,6 +28,7 @@ uses
   rad.desktop.widgets,
   rad.desktop.paint,
   rad.desktop.skin,
+  rad.desktop.palette,
   rad.desktop.store,
   rad.desktop.sources,
   rad.desktop.menutree,
@@ -63,6 +64,8 @@ type
   TRadDeskTheme = rad.desktop.paint.TRadDeskTheme;
   TRadDeskThemeKind = rad.desktop.paint.TRadDeskThemeKind;
   TRadDeskSkin = rad.desktop.skin.TRadDeskSkin;
+  TRadDeskPalette = rad.desktop.palette.TRadDeskPalette;
+  TRadDeskPaletteRole = rad.desktop.palette.TRadDeskPaletteRole;
   TRadDeskStore = rad.desktop.store.TRadDeskStore;
 
 const
@@ -81,6 +84,9 @@ const
   tkLight = rad.desktop.paint.tkLight;
   /// <summary>Follow the application's DevExpress skin and palette, live.</summary>
   tkSkin = rad.desktop.paint.tkSkin;
+  /// <summary>The skin theme with the view's Palette (and the user's own palette) laid over it.</summary>
+  tkCustom = rad.desktop.paint.tkCustom;
+  RAD_DESK_THEME_CUSTOM = rad.desktop.core.RAD_DESK_THEME_CUSTOM;
   RAD_DESK_THEME_SKIN = rad.desktop.core.RAD_DESK_THEME_SKIN;
   RAD_DESK_COLOR_DEFAULT = rad.desktop.core.RAD_DESK_COLOR_DEFAULT;
   deAuto = rad.desktop.view.deAuto;

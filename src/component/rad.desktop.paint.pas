@@ -15,8 +15,9 @@ uses
   Winapi.GDIPOBJ;
 
 type
-  /// <summary>tkSkin: built from the application's DevExpress skin (rad.desktop.skin).</summary>
-  TRadDeskThemeKind = (tkDark, tkLight, tkSkin);
+  /// <summary>tkSkin: built from the application's DevExpress skin (rad.desktop.skin). tkCustom: the skin
+  /// theme with the view's Palette (and the user's own palette) laid over it.</summary>
+  TRadDeskThemeKind = (tkDark, tkLight, tkSkin, tkCustom);
 
   /// <summary>Colors are ARGB. Accents is the palette offered for groups.</summary>
   TRadDeskTheme = record
@@ -39,6 +40,13 @@ type
     Broken: Cardinal;
     Up: Cardinal;
     Down: Cardinal;
+    /// <summary>Group title strip; 0 tints it with the group's own colour.</summary>
+    TitleBand: Cardinal;
+    /// <summary>Group title and count; 0 uses Title. Apart from Title, which widget values also use.</summary>
+    GroupTitle: Cardinal;
+    /// <summary>Text straight on the wallpaper (loose icons, hints); 0 uses Text. A dark wallpaper
+    /// under light boxes needs both.</summary>
+    WallText: Cardinal;
     Accents: TArray<Cardinal>;
     class function Dark: TRadDeskTheme; static;
     class function Light: TRadDeskTheme; static;

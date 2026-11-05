@@ -45,10 +45,24 @@ object RadDeskAppearanceForm: TRadDeskAppearanceForm
     Properties.Items.Strings = (
       'Program'#305'n temas'#305' (varsay'#305'lan)'
       'Koyu'
-      'A'#231#305'k')
+      'A'#231#305'k'
+      #214'zel')
     Properties.OnChange = SettingChanged
     TabOrder = 1
-    Width = 282
+    Width = 196
+  end
+  object btnPalette: TcxButton
+    Left = 352
+    Top = 59
+    Width = 80
+    Height = 25
+    Hint = 'Renkleri d'#252'zenle'
+    Caption = 'Renkler...'
+    ParentShowHint = False
+    ShowHint = True
+    Enabled = False
+    TabOrder = 11
+    OnClick = btnPaletteClick
   end
   object lblBack: TcxLabel
     Left = 20

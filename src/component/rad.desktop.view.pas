@@ -24,7 +24,8 @@ uses
   rad.desktop.commands,
   rad.desktop.widgets,
   rad.desktop.paint,
-  rad.desktop.skin;
+  rad.desktop.skin,
+  rad.desktop.palette;
 
 type
   TRadDeskHitKind = (hkNone, hkDesktop, hkGroupTitle, hkGroupBody, hkGroupGrip, hkFolder, hkPanel, hkItem);
@@ -74,6 +75,9 @@ type
     FImageLink: TChangeLink;
     FWallpaper: TPicture;
     FSkinWatcher: TRadDeskSkinWatcher;
+    FPalette: TRadDeskPalette;
+    FUserPalette: TRadDeskPalette;
+    FUserPaletteJson: string;
     FThemeKind: TRadDeskThemeKind;
     FTheme: TRadDeskTheme;
     FCellSize: Integer;
@@ -124,6 +128,9 @@ type
     procedure SetImages(AValue: TCustomImageList);
     procedure SetWallpaper(AValue: TPicture);
     procedure SetThemeKind(AValue: TRadDeskThemeKind);
+    procedure SetPalette(AValue: TRadDeskPalette);
+    procedure PaletteChanged(Sender: TObject);
+    procedure BuildTheme;
     procedure SetCellSize(AValue: Integer);
     procedure SetEffects(AValue: TRadDeskEffects);
     procedure SetCommands(AValue: TRadDeskCommands);
@@ -251,6 +258,8 @@ type
     procedure SaveSnapshot(const AFileName: string);
     /// <summary>Opens the look dialog (tile size, theme, background) with live preview.</summary>
     procedure EditAppearance;
+    /// <summary>What a new custom palette starts from: the skin theme with Palette laid over it.</summary>
+    function CustomBase: TRadDeskTheme;
     /// <summary>Sets the user's look in code and saves it with the layout.</summary>
     procedure ApplySettings(const ASettings: TRadDeskSettings);
     procedure DoResetLayout;
@@ -282,6 +291,9 @@ type
     property Images: TCustomImageList read FImages write SetImages;
     property Wallpaper: TPicture read FWallpaper write SetWallpaper;
     property ThemeKind: TRadDeskThemeKind read FThemeKind write SetThemeKind default tkSkin;
+    /// <summary>Every colour of the desktop; used when ThemeKind is tkCustom (or the user picks
+    /// "Özel"). clDefault leaves a colour to the skin.</summary>
+    property Palette: TRadDeskPalette read FPalette write SetPalette;
     /// <summary>Grid cell in 96-DPI pixels; a tile is two cells.</summary>
     property CellSize: Integer read FCellSize write SetCellSize default 48;
     /// <summary>No drag, no edit menu: the layout cannot change.</summary>
@@ -334,6 +346,7 @@ const
   CMonogram = 38;
   CScrollStep = 60;
   CTitleBandAlpha = $2A;
+  CCountAlpha = $B0;
   CSlotFill = $16;
   CSlotLine = $50;
   CHintEmptyDesktop = 'Masaüstü boş. Sağ tıklayıp bir grup ekleyin.';
@@ -394,12 +407,17 @@ begin
   FThemeKind := tkSkin;
   FTheme := TRadDeskTheme.ForKind(FThemeKind);
   Font.Name := 'Segoe UI';
+  FPalette := TRadDeskPalette.Create;
+  FPalette.OnChange := PaletteChanged;
+  FUserPalette := TRadDeskPalette.Create;
   FSkinWatcher := TRadDeskSkinWatcher.Create(SkinChanged);
 end;
 
 destructor TRADDesktopView.Destroy;
 begin
   FreeAndNil(FSkinWatcher);
+  FUserPalette.Free;
+  FPalette.Free;
   FTimer.Enabled := False;
   FGhost.Free;
   FMenus.Free;
@@ -503,6 +521,16 @@ begin
   Rebuild;
 end;
 
+procedure TRADDesktopView.SetPalette(AValue: TRadDeskPalette);
+begin
+  FPalette.Assign(AValue);
+end;
+
+procedure TRADDesktopView.PaletteChanged(Sender: TObject);
+begin
+  Rebuild;
+end;
+
 procedure TRADDesktopView.SkinChanged(Sender: TObject);
 begin
   // Named colors and the skin theme are read again; the wallpaper follows through WallSignature.
@@ -554,12 +582,40 @@ begin
     FOnChange(Self);
 end;
 
-procedure TRADDesktopView.Rebuild;
+procedure TRADDesktopView.BuildTheme;
+var
+  LKind: TRadDeskThemeKind;
 begin
-  if EffectiveThemeKind = tkSkin then
+  LKind := EffectiveThemeKind;
+  if LKind in [tkSkin, tkCustom] then
     FTheme := TRadDeskSkin.Theme
   else
-    FTheme := TRadDeskTheme.ForKind(EffectiveThemeKind);
+    FTheme := TRadDeskTheme.ForKind(LKind);
+  // Not yet created while the constructor sets the font (which rebuilds).
+  if (LKind <> tkCustom) or not Assigned(FPalette) then
+    Exit;
+  // Developer's palette first, then the user's: the user has the last word on their own desktop.
+  FPalette.ApplyTo(FTheme);
+  if FLayout.Settings.Theme = RAD_DESK_THEME_CUSTOM then
+  begin
+    if FUserPaletteJson <> FLayout.Settings.Palette then
+    begin
+      FUserPaletteJson := FLayout.Settings.Palette;
+      FUserPalette.FromJson(FUserPaletteJson);
+    end;
+    FUserPalette.ApplyTo(FTheme);
+  end;
+end;
+
+function TRADDesktopView.CustomBase: TRadDeskTheme;
+begin
+  Result := TRadDeskSkin.Theme;
+  FPalette.ApplyTo(Result);
+end;
+
+procedure TRADDesktopView.Rebuild;
+begin
+  BuildTheme;
   FArranged := False;
   FSceneValid := False;
   if HandleAllocated then
@@ -926,6 +982,7 @@ begin
     0: Result := tkDark;
     1: Result := tkLight;
     RAD_DESK_THEME_SKIN: Result := tkSkin;
+    RAD_DESK_THEME_CUSTOM: Result := tkCustom;
   else
     Result := FThemeKind;
   end;
@@ -1058,6 +1115,7 @@ var
   LBar: TGPRectF;
   LContent: TRect;
   LPath: TGPGraphicsPath;
+  LBand, LTitleColor, LCountColor: Cardinal;
 begin
   R := TRadDeskDraw.RectF(AView.Rect);
   if not ReducedEffects then
@@ -1070,8 +1128,11 @@ begin
   LPath := TRadDeskDraw.RoundPath(R, Px(CRadius));
   try
     G.SetClip(LPath, CombineModeIntersect);
-    TRadDeskDraw.FillRound(G, MakeRect(R.X, R.Y, R.Width, AView.TitleRect.Height), 0,
-      TRadDeskDraw.WithAlpha(AView.Accent, CTitleBandAlpha));
+    if FTheme.TitleBand <> 0 then
+      LBand := FTheme.TitleBand
+    else
+      LBand := TRadDeskDraw.WithAlpha(AView.Accent, CTitleBandAlpha);
+    TRadDeskDraw.FillRound(G, MakeRect(R.X, R.Y, R.Width, AView.TitleRect.Height), 0, LBand);
     G.ResetClip;
   finally
     LPath.Free;
@@ -1079,7 +1140,17 @@ begin
   LBar := MakeRect(R.X + Px(12), R.Y + (AView.TitleRect.Height - Px(14)) / 2, Px(4), Px(14));
   TRadDeskDraw.FillRound(G, LBar, Px(2), AView.Accent);
   LTitle := MakeRect(R.X + Px(24), R.Y, R.Width - Px(64), AView.TitleRect.Height);
-  TRadDeskDraw.Text(G, AView.Group.Title, Font.Name, Px(CTitleFont), FontStyleBold, LTitle, FTheme.Title,
+  if FTheme.GroupTitle <> 0 then
+  begin
+    LTitleColor := FTheme.GroupTitle;
+    LCountColor := TRadDeskDraw.WithAlpha(FTheme.GroupTitle, CCountAlpha);
+  end
+  else
+  begin
+    LTitleColor := FTheme.Title;
+    LCountColor := FTheme.SubText;
+  end;
+  TRadDeskDraw.Text(G, AView.Group.Title, Font.Name, Px(CTitleFont), FontStyleBold, LTitle, LTitleColor,
     StringAlignmentNear, StringAlignmentCenter, False);
   LText := IntToStr(AView.Count);
   if AView.Group.Collapsed then
@@ -1087,7 +1158,7 @@ begin
   else
     LText := LText + '  ▾';
   TRadDeskDraw.Text(G, LText, Font.Name, Px(CSmallFont), FontStyleRegular,
-    MakeRect(R.X + R.Width - Px(60), R.Y, Px(48), AView.TitleRect.Height), FTheme.SubText,
+    MakeRect(R.X + R.Width - Px(60), R.Y, Px(48), AView.TitleRect.Height), LCountColor,
     StringAlignmentFar, StringAlignmentCenter, False);
   if (AView.Count = 0) and not AView.Group.Collapsed then
   begin
@@ -1185,6 +1256,8 @@ begin
   // still shows it whole.
   LSize := TRadDeskDraw.FitWrapped(G, AText, Font.Name, Px(CCaptionFont), Px(10), FontStyleRegular,
     ARect.Width, ARect.Height);
+  if AOnWallpaper and (FTheme.WallText <> 0) then
+    AColor := FTheme.WallText;
   if AOnWallpaper then
   begin
     LShadow := ARect;
@@ -1377,9 +1450,14 @@ begin
 end;
 
 procedure TRADDesktopView.PaintEmptyHint(G: TGPGraphics);
+var
+  LColor: Cardinal;
 begin
+  LColor := FTheme.SubText;
+  if FTheme.WallText <> 0 then
+    LColor := TRadDeskDraw.WithAlpha(FTheme.WallText, CCountAlpha);
   TRadDeskDraw.Text(G, CHintEmptyDesktop, Font.Name, Px(CTitleFont + 2), FontStyleRegular,
-    MakeRect(0.0, 0, ClientWidth, ClientHeight), FTheme.SubText, StringAlignmentCenter,
+    MakeRect(0.0, 0, ClientWidth, ClientHeight), LColor, StringAlignmentCenter,
     StringAlignmentCenter, True);
 end;
 
@@ -2181,7 +2259,7 @@ var
   LOld, LNew: TRadDeskSettings;
 begin
   LOld := FLayout.Settings;
-  if TRadDeskAppearanceForm.Execute(LOld,
+  if TRadDeskAppearanceForm.Execute(LOld, CustomBase,
     procedure(ASettings: TRadDeskSettings)
     begin
       FLayout.Settings := ASettings;

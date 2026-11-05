@@ -9,6 +9,7 @@ uses
   System.Rtti,
   System.Generics.Collections,
   mormot.core.base,
+  mormot.core.unicode,
   rad.cmd,
   rad.desktop.core,
   rad.desktop.commands,
@@ -34,6 +35,7 @@ type
     [Test] procedure Settings_RoundTrip_AndClamped;
     [Test] procedure IconStyle_RoundTrip_AndTwoByTwo;
     [Test] procedure ColorName_RoundTrip_AndCloned;
+    [Test] procedure Settings_Palette_RoundTripAsObject;
     [Test] procedure WidgetData_ColorName_InSignatureAndAssign;
   end;
 
@@ -417,7 +419,7 @@ begin
     Assert.AreEqual(35, LDst.Settings.Dim);
     Assert.IsTrue(LDst.FromJson('{"schema":1,"settings":{"cellSize":500,"theme":9,"backKind":77,"dim":-4}}'));
     Assert.AreEqual(96, LDst.Settings.CellSize);
-    Assert.AreEqual(RAD_DESK_THEME_SKIN, LDst.Settings.Theme, 'clamped to the last theme: the skin');
+    Assert.AreEqual(RAD_DESK_THEME_CUSTOM, LDst.Settings.Theme, 'clamped to the last theme: custom');
     Assert.IsTrue(LDst.Settings.BackKind = bkTheme, 'unknown kind keeps the default');
     Assert.AreEqual(0, LDst.Settings.Dim);
     LDst.Clear;
@@ -471,6 +473,36 @@ begin
     finally
       LClone.Free;
     end;
+  finally
+    LDst.Free;
+    LSrc.Free;
+  end;
+end;
+
+procedure TDesktopModelTests.Settings_Palette_RoundTripAsObject;
+var
+  LSrc, LDst: TRadDeskLayout;
+  S: TRadDeskSettings;
+  LJson: string;
+begin
+  LSrc := TRadDeskLayout.Create;
+  LDst := TRadDeskLayout.Create;
+  try
+    S := LSrc.Settings;
+    S.Theme := RAD_DESK_THEME_CUSTOM;
+    S.Palette := '{"wallTop":"#102030","groupOpacity":200}';
+    LSrc.Settings := S;
+    LJson := Utf8ToString(LSrc.ToJson);
+    Assert.IsTrue(LJson.Contains('"palette":{'), 'stored as an object, not an escaped string');
+    Assert.IsTrue(LDst.FromJson(LSrc.ToJson));
+    Assert.AreEqual(RAD_DESK_THEME_CUSTOM, LDst.Settings.Theme);
+    Assert.IsTrue(LDst.Settings.Palette.Contains('"wallTop":"#102030"'));
+    Assert.IsTrue(LDst.FromJson('{"schema":1,"settings":{"theme":1}}'), 'a layout without a palette');
+    Assert.AreEqual('', LDst.Settings.Palette);
+    S.Palette := 'bozuk json';
+    LSrc.Settings := S;
+    Assert.IsTrue(LDst.FromJson(LSrc.ToJson), 'a broken palette is dropped, not the layout');
+    Assert.AreEqual('', LDst.Settings.Palette);
   finally
     LDst.Free;
     LSrc.Free;

@@ -40,6 +40,9 @@ type
     FRan: TRanList;
     FChanges: Integer;
     FDenied: string;
+    FMenuHit: TRadDeskHitKind;
+    procedure MenuShown(Sender: TObject; const AHit: TRadDeskHit; const AScreenPoint: TPoint;
+      var AHandled: Boolean);
     procedure ViewChanged(Sender: TObject);
     procedure ConfirmYes(Sender: TObject; const AMessage: string; var AConfirmed: Boolean);
     procedure Seed;
@@ -59,6 +62,7 @@ type
     [Test] procedure Locked_NoDrag;
     [Test] procedure Keyboard_ArrowsAndEnter;
     [Test] procedure Keyboard_TypeToFind;
+    [Test] procedure Keyboard_ContextMenu_NoFocus_OpensDesktopMenu;
     [Test] procedure Folder_ClickOpens_EscCloses;
     [Test] procedure Collapse_ShrinksGroup;
     [Test] procedure Widget_ErrorStaysOnTile;
@@ -364,6 +368,27 @@ begin
   FView.FocusItem('a1');
   FView.Perform(WM_CHAR, Ord('b'), 0);
   Assert.AreEqual('b1', FView.FocusedItem.Id);
+end;
+
+procedure TDesktopViewTests.MenuShown(Sender: TObject; const AHit: TRadDeskHit; const AScreenPoint: TPoint;
+  var AHandled: Boolean);
+begin
+  FMenuHit := AHit.Kind;
+  AHandled := True;
+end;
+
+procedure TDesktopViewTests.Keyboard_ContextMenu_NoFocus_OpensDesktopMenu;
+begin
+  // Shift+F10 / Menü tuşu (lParam -1): odakta kutucuk yoksa masaüstü menüsü açılmalı; yeni kullanıcı
+  // masaüstüne boş başlar ve fare olmadan grup ekleyebilmeli.
+  FView.FocusItem('');
+  FMenuHit := hkNone;
+  FView.OnContextMenu := MenuShown;
+  FView.Perform(WM_CONTEXTMENU, FView.Handle, -1);
+  Assert.AreEqual(Ord(hkDesktop), Ord(FMenuHit));
+  FView.FocusItem('a1');
+  FView.Perform(WM_CONTEXTMENU, FView.Handle, -1);
+  Assert.AreEqual(Ord(hkItem), Ord(FMenuHit));
 end;
 
 procedure TDesktopViewTests.Folder_ClickOpens_EscCloses;

@@ -108,6 +108,10 @@ that break something else in the kit.
 - `TRadFormCustomizer.Rules` (forma özel kurallar), `TRadFormState.CustomizeRules` (uygulama geneli, açılışta), yayınlanmış `TRadFormCustomizer.Store` (değişiklikler hangi store'a, dolayısıyla şifreli mi); `Targets`. Tasarım editöründe "Kurallar" sekmesi, canlı önizleme ve hazır kurallar düğmesi.
 - `src/test/scratch/rad_formstate/FormStateRulesTests.pas`, `FormStateTestLink.pas/.dfm` — kural ve store bağı testleri.
 
+### Fixed
+
+- `TRADDesktopView`: klavyeyle bağlam menüsü (Shift+F10, Menü tuşu) odakta kutucuk yokken, boş masaüstü dahil, hiçbir şey açmıyordu: tıklama türü `hkNone` kalıyordu. Artık masaüstü menüsü açılıyor. Test `Keyboard_ContextMenu_NoFocus_OpensDesktopMenu` (önce kırmızı: `hkNone`).
+
 ### Changed
 
 - `TRadDeskMenuSource.IsShown`/`IsCommand`: menü öğesinin görünürlük ve "çalıştırılabilir yaprak" kuralı herkese açık sınıf yöntemi oldu; arama dizini ve menü ağacı aynı kuralı kullanıyor. `IsShown` öğenin eylemini görünürlüğe bakmadan önce günceller (önceden yalnız yaprak bilgisi okunurken güncelleniyordu), böylece `OnUpdate` ile gizlenen grup da atlanır.

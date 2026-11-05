@@ -1944,7 +1944,11 @@ begin
       MousePos := FTiles[TileIndexOf(FFocusId)].Rect.CenterPoint;
     end
     else
+    begin
+      // Odakta kutucuk yok (boş masaüstü dahil): klavyeyle de masaüstü menüsü açılır.
+      LHit.Kind := hkDesktop;
       MousePos := Point(Px(CMargin), Px(CMargin));
+    end;
   end
   else
     LHit := HitTest(MousePos);

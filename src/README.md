@@ -162,10 +162,9 @@ are grid cells, never pixels, so a resolution or DPI change cannot lose a layout
 ```pascal
 uses rad.desktop;
 
+// On the form: Commands1: TRADCommands (Sources = ActionList1 -> 'act:<Name>', MainMenu1 -> 'menu:<Name>',
+// OnAllow = permission), Desktop1.Commands = Commands1, SearchBox1: TRadSearchBox (Edit, Commands).
 TRadDesktop.Kur(Desktop1, Repository, KullaniciAdi);   // Desktop1: TRADDesktopView
-TRadDesktop.EkleAksiyonlar(ActionList1);              // 'act:<Name>'
-TRadDesktop.EkleMenu(MainMenu1);                      // 'menu:<Name>'
-TRadDesktop.Izin(function(const AId: string): Boolean begin Result := Yetkili(AId); end);
 TRadDesktop.EkleWidget(TRadDeskFuncWidget.Create('ciro', 'Günlük ciro', dsWide, 60000, ...));
 ...
 TRadDesktop.Kapat;                                    // writes a pending change
@@ -179,7 +178,7 @@ TRadDesktop.Kapat;                                    // writes a pending change
 | `component/rad.desktop.theme` | look: theme record and GDI+ drawing, DevExpress skin colours, `TRadDeskPalette` (every colour as a property), wallpaper pictures |
 | `component/rad.desktop.appearance/.color` | look dialog (Genel + Renkler: ready-made colours, templates) and the group colour gallery (DFM) |
 | `component/rad.desktop.dialogs/.picker` | context menus and the shortcut picker (DFM) |
-| `component/rad.desktop.sources` | `TActionList` and `TMenu` sources |
+| `component/rad.commands` | `TRADCommands`: the command catalogue as a component (action lists and menus in `Sources`, `OnAllow`, search, usage counts); shared by the desktop and `TRadSearchBox` (`component/rad.search`) |
 | `component/rad.desktop.menutree` | `TMenu` as a `TcxTreeList` navigation tree: run, filter, keep state (`TRadDesktop.MenuAgaci`) |
 | `component/rad.desktop` | entry unit: aliases and `TRadDesktop` |
 | `vendor/tms/rad.desktop.script` | `<Kod>_Yenile(W)` routines of library scripts become `script:<Kod>` widgets |

@@ -149,10 +149,12 @@ Kayıt anahtarları (`TRadStateKey`):
 - `rad.cmd` kaynağı: `ICmds` bir başlık, kategori ve ikon tutmuyordu. Bu bilgileri tanım kaydı
   (`Describe`) ekler.
 
-`src/component/rad.desktop.sources.pas` (VCL):
+`src/component/rad.commands.pas` (VCL; 2026-11-05'e kadar `rad.desktop.sources`): `TRADCommands`
+bileşeni ve `TRadCommandSource`. Masaüstü komutlarını `TRADDesktopView.Commands`'tan alır; ayrıntı
+`docs/specs/rad.commands.md`.
 - `act:`: `TCustomActionList` kaynağı. `Update` çağrılarak `Enabled` okunur.
 - `menu:`: `TMenu` kaynağı. Kategori, üst menü başlıklarından kurulur.
-- Görünürlük kuralı tek yerde: `TRadDeskMenuSource.IsShown` (ayraç değil, eylemi güncellendikten
+- Görünürlük kuralı tek yerde: `TRadCommandSource.IsShown` (ayraç değil, eylemi güncellendikten
   sonra görünür) ve `IsCommand` (çocuğu yok, `OnClick` ya da eylem var). Arama dizini ve menü ağacı
   ikisini de kullanır; bir öğe birinde görünüp diğerinde kaybolmaz.
 
@@ -266,15 +268,17 @@ Masaüstü ExpressDashboards'a bağımlı değildir; RDS'de yönetici bu öğe t
 - **Re-exported types:**
   - `TRADDesktopView`
   - `TRadDeskLayout`, `TRadDeskGroup`, `TRadDeskItem`
-  - `IRadDeskCommandSource`, `TRadDeskCommands`
-  - `TRadDeskMenuSource`, `TRadDeskMenuTree`
+  - `IRadDeskCommandSource`, `TRadDeskCommands`, `TRADCommands`
+  - `TRadCommandSource`, `TRadDeskMenuTree`
   - `IRadDeskWidgetProvider`, `TRadDeskWidgetData`
   - `TRadDeskTheme`
 - **Cannot be aliased:** Enum değerleri. Bunlar `const` olarak yeniden verilir (`dkShortcut`, `gsBox`
   vb.).
 - **Setup call:**
   - `TRadDesktop.Kur(AView, ARepository, AUser)` kaydı bağlar, şirket ve kullanıcı katmanlarını yükler.
-  - `TRadDesktop.Ekle(ASource)` bir komut kaynağı ekler.
+  - Komutlar Kur'da değil: formdaki `TRADCommands` (`Sources`, `OnAllow`) `TRADDesktopView.Commands`'a
+    bağlanır. `TRadDesktop.Ekle/EkleAksiyonlar/EkleMenu/Izin` 2026-11-05'te kaldırıldı.
+  - `TRadDesktop.EkleWidget(AProvider)` bir widget kaynağı ekler.
   - `TRadDesktop.Kapat` bekleyen kaydı yazar.
   - `TRadDesktop.MenuAgaci(ATree, AMenu, AImages, AOwner)` menü ağacını bağlar; `Kur`'dan bağımsızdır.
 - **Acceptance:** Demo uygulaması yalnız `rad.desktop` unit'ini ekleyerek çalışır.

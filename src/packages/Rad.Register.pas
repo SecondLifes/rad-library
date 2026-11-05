@@ -17,7 +17,7 @@ implementation
  ,rad.db, Permission.Edit
  ,Rad.Dev
  ,rad.tms.formtabs
- ,rad.desktop.view
+ ,rad.desktop.view, rad.commands, rad.search
  //,Aksa.Collections,Aksa.BoundLabel
  //,Aksa.Vcl
 
@@ -49,7 +49,7 @@ implementation
   ,TRadButtonEdit,TRadDBButtonEdit,TRadImageComboBox,TRadDBImageComboBox
   ,TRadExtLookupComboBox,TRadDBExtLookupComboBox,TRadPopupEdit,TRadDBPopupEdit
   ,TRadFormTabs
-  ,TRADDesktopView
+  ,TRADDesktopView, TRADCommands, TRadSearchBox
   {
   TDepoValue,TStickyLabel
   //TCommadList,

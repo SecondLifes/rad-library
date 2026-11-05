@@ -6,7 +6,7 @@
      FMenuAgaci.Doldur;               // girişten ve yetki değişikliğinden sonra yeniden
      FMenuAgaci.Suz(edtFiltre.Text);  // menü aramasıyla aynı eşleştirme (TRadSearchMatch)
 
-   Görünürlük kuralı menü aramasıyla aynıdır (TRadDeskMenuSource.IsShown/IsCommand). Tıklama ya da
+   Görünürlük kuralı menü aramasıyla aynıdır (TRadCommandSource.IsShown/IsCommand). Tıklama ya da
    Enter öğenin Click'ini çağırır, eylemi varsa eylem çalışır; uygulamanın OnActionExecute sayacı
    bunu da sayar. Ağaç menü öğelerine işaret eder ama sahiplenmez: serbest kalan öğenin düğümü
    silinir, MDI birleştirmesi gibi menü değişikliklerinden sonra Doldur yeniden çağrılır. *)
@@ -81,7 +81,7 @@ implementation
 uses
   Winapi.Windows,
   rad.search.match,
-  rad.desktop.sources;
+  rad.commands;
 
 const
   CKeySeparator = #31;
@@ -237,9 +237,9 @@ begin
   for I := 0 to AMenuItem.Count - 1 do
   begin
     LItem := AMenuItem.Items[I];
-    if not TRadDeskMenuSource.IsShown(LItem) then
+    if not TRadCommandSource.IsShown(LItem) then
       Continue;
-    if (LItem.Count = 0) and not TRadDeskMenuSource.IsCommand(LItem) then
+    if (LItem.Count = 0) and not TRadCommandSource.IsCommand(LItem) then
       Continue;
     LNode := AParent.AddChild;
     LNode.Texts[0] := StripHotkey(LItem.Caption);
@@ -417,7 +417,7 @@ var
   LItem: TMenuItem;
 begin
   LItem := ItemOf(ANode);
-  Result := Assigned(LItem) and LItem.Enabled and TRadDeskMenuSource.IsCommand(LItem);
+  Result := Assigned(LItem) and LItem.Enabled and TRadCommandSource.IsCommand(LItem);
   if Result then
     LItem.Click;
 end;

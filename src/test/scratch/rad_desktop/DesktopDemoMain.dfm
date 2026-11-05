@@ -22,6 +22,7 @@ object DemoForm: TDemoForm
     Height = 832
     Align = alClient
     Images = ilIcons
+    Commands = Commands
     TabOrder = 0
   end
   object pnlStatus: TPanel
@@ -37,6 +38,13 @@ object DemoForm: TDemoForm
       Top = 6
       Width = 3
       Height = 15
+    end
+    object edtSearch: TcxTextEdit
+      Left = 1180
+      Top = 3
+      Anchors = [akTop, akRight]
+      TabOrder = 0
+      Width = 250
     end
   end
   object alMain: TActionList
@@ -173,5 +181,24 @@ object DemoForm: TDemoForm
         OnClick = miCikisClick
       end
     end
+  end
+  object Commands: TRADCommands
+    Sources = <
+      item
+        ActionList = alMain
+      end
+      item
+        Menu = mmMain
+      end>
+    OnAllow = CommandsAllow
+    Left = 296
+    Top = 64
+  end
+  object SearchBox: TRadSearchBox
+    Edit = edtSearch
+    Commands = Commands
+    Images = ilIcons
+    Left = 376
+    Top = 64
   end
 end

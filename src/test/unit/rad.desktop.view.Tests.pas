@@ -17,6 +17,7 @@ uses
   rad.formstate.store,
   rad.desktop.core,
   rad.desktop.commands,
+  rad.commands,
   rad.desktop.view,
   rad.desktop.theme,
   Vcl.Graphics,
@@ -44,7 +45,7 @@ type
   private
     FForm: TForm;
     FView: TRADDesktopView;
-    FCmds: TRadDeskCommands;
+    FCmds: TRADCommands;
     FWidgets: TRadDeskWidgets;
     FRan: TRanList;
     FChanges: Integer;
@@ -54,6 +55,7 @@ type
     FNativeStyle: Boolean;
     FAppError: string;
     procedure AppException(Sender: TObject; E: Exception);
+    procedure AllowCmd(Sender: TObject; const AId: string; var AAllowed: Boolean);
     procedure MenuShown(Sender: TObject; const AHit: TRadDeskHit; const AScreenPoint: TPoint;
       var AHandled: Boolean);
     procedure ViewChanged(Sender: TObject);
@@ -218,6 +220,11 @@ begin
   FAppError := E.ClassName + ': ' + E.Message + Format(' @ %p', [ExceptAddr]);
 end;
 
+procedure TDesktopViewTests.AllowCmd(Sender: TObject; const AId: string; var AAllowed: Boolean);
+begin
+  AAllowed := AId <> FDenied;
+end;
+
 procedure TDesktopViewTests.Setup;
 begin
   FAppError := '';
@@ -225,14 +232,10 @@ begin
   FSkinName := RootLookAndFeel.SkinName;
   FNativeStyle := RootLookAndFeel.NativeStyle;
   FRan := TRanList.Create;
-  FCmds := TRadDeskCommands.Create;
-  FCmds.Add(TListSource.Create(FRan));
+  FCmds := TRADCommands.Create(nil);
+  FCmds.AddSource(TListSource.Create(FRan));
   FDenied := '';
-  FCmds.Allow :=
-    function(const AId: string): Boolean
-    begin
-      Result := AId <> FDenied;
-    end;
+  FCmds.OnAllow := AllowCmd;
   FWidgets := TRadDeskWidgets.Create;
   FForm := TForm.CreateNew(nil);
   FForm.SetBounds(0, 0, 1200, 800);
@@ -353,7 +356,7 @@ begin
   Click(TileOf('t:Yok').Rect.CenterPoint);
   Assert.AreEqual(0, FRan.Ran.Count, 'a broken shortcut never runs');
   FDenied := 't:Banka';
-  FView.Rebuild;
+  FCmds.Invalidate;   // the view listens; no Rebuild call here
   FView.HitTest(Point(0, 0));
   for LTile in FView.Tiles do
     Assert.AreNotEqual('t:Banka', LTile.Item.Target, 'denied is not drawn');

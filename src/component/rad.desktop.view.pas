@@ -22,6 +22,7 @@ uses
   Winapi.GDIPOBJ,
   rad.desktop.core,
   rad.desktop.commands,
+  rad.commands,
   rad.desktop.theme;
 
 type
@@ -66,7 +67,7 @@ type
   TRADDesktopView = class(TCustomControl)
   private
     FLayout: TRadDeskLayout;
-    FCommands: TRadDeskCommands;
+    FCommands: TRADCommands;
     FWidgets: TRadDeskWidgets;
     FImages: TCustomImageList;
     FImageLink: TChangeLink;
@@ -130,7 +131,8 @@ type
     procedure BuildTheme;
     procedure SetCellSize(AValue: Integer);
     procedure SetEffects(AValue: TRadDeskEffects);
-    procedure SetCommands(AValue: TRadDeskCommands);
+    procedure SetCommands(AValue: TRADCommands);
+    procedure CommandsChanged(Sender: TObject);
     procedure SetWidgets(AValue: TRadDeskWidgets);
     procedure ImagesChanged(Sender: TObject);
     procedure WallpaperChanged(Sender: TObject);
@@ -264,7 +266,6 @@ type
     function FocusedItem: TRadDeskItem;
     procedure FocusItem(const AItemId: string);
     property Layout: TRadDeskLayout read FLayout;
-    property Commands: TRadDeskCommands read FCommands write SetCommands;
     property Widgets: TRadDeskWidgets read FWidgets write SetWidgets;
     property Theme: TRadDeskTheme read FTheme;
     /// <summary>Arranged tiles of this frame (arranges first when needed).</summary>
@@ -286,6 +287,8 @@ type
     property TabStop default True;
     property Visible;
     property Images: TCustomImageList read FImages write SetImages;
+    /// <summary>The application's command catalogue; shortcuts resolve and run through it.</summary>
+    property Commands: TRADCommands read FCommands write SetCommands;
     property Wallpaper: TPicture read FWallpaper write SetWallpaper;
     property ThemeKind: TRadDeskThemeKind read FThemeKind write SetThemeKind default tkSkin;
     /// <summary>Every colour of the desktop; used when ThemeKind is tkCustom (or the user picks
@@ -411,6 +414,8 @@ end;
 
 destructor TRADDesktopView.Destroy;
 begin
+  if Assigned(FCommands) then
+    FCommands.RemoveChangeListener(CommandsChanged);
   FreeAndNil(FSkinWatcher);
   FUserPalette.Free;
   FPalette.Free;
@@ -437,6 +442,11 @@ begin
   if (Operation = opRemove) and (AComponent = FImages) then
   begin
     FImages := nil;
+    Rebuild;
+  end;
+  if (Operation = opRemove) and (AComponent = FCommands) then
+  begin
+    FCommands := nil;
     Rebuild;
   end;
 end;
@@ -492,9 +502,26 @@ begin
   Rebuild;
 end;
 
-procedure TRADDesktopView.SetCommands(AValue: TRadDeskCommands);
+procedure TRADDesktopView.SetCommands(AValue: TRADCommands);
 begin
+  if FCommands = AValue then
+    Exit;
+  if Assigned(FCommands) then
+  begin
+    FCommands.RemoveChangeListener(CommandsChanged);
+    FCommands.RemoveFreeNotification(Self);
+  end;
   FCommands := AValue;
+  if Assigned(FCommands) then
+  begin
+    FCommands.FreeNotification(Self);
+    FCommands.AddChangeListener(CommandsChanged);
+  end;
+  Rebuild;
+end;
+
+procedure TRADDesktopView.CommandsChanged(Sender: TObject);
+begin
   Rebuild;
 end;
 

@@ -1,7 +1,7 @@
 ﻿unit rad.search.core;
 
 { Arama motoru: kaynaklar (IRadSearchProvider), kullanım sayaçları ve sıralama.
-  Yalnız RTL (+ rad.desktop.commands, komut kaynağı için). Arayüz rad.search.popup'tadır. }
+  Yalnız RTL (+ rad.desktop.commands, komut kaynağı için). Arayüz rad.search'tedir; komut bileşeni rad.commands. }
 
 interface
 
@@ -140,7 +140,7 @@ uses
   System.Generics.Defaults;
 
 const
-  // rad.desktop.sources'ın menü yolu ayırıcısı (' › '); burada okunur bir oka çevrilir.
+  // rad.commands'ın menü yolu ayırıcısı (' › '); burada okunur bir oka çevrilir.
   DESK_PATH_SEPARATOR = ' ' + #$203A + ' ';
 
 { TRadSearchHit }

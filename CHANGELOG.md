@@ -24,7 +24,41 @@ that break something else in the kit.
 
 ## [Unreleased]
 
+### Breaking — komut kataloğu bileşen oldu (`docs/specs/rad.commands.md`)
+
+- Kaldırıldı: `TRadDesktop.Ekle`, `EkleAksiyonlar`, `EkleMenu`, `Izin`, `TRadDesktop.Commands`;
+  `TRadSearch` (`Kur`, `Kapat`, `Motor`, `Bagla`) ve `TRadSearchSetup`; `TRadSearchBox.Bagla/Coz`;
+  `TRadDeskActionSource`, `TRadDeskMenuSource`. `TRADDesktopView.Commands` artık `TRADCommands`
+  tipinde ve yayımlanmış.
+- Geçiş (ERPPlus): ana forma bir `TRADCommands` bırakın, `Sources`'a eylem listelerini ve ana menüyü
+  ekleyin, yetki kontrolünü `OnAllow`'a taşıyın, `DesktopView.Commands`'ı ona bağlayın. Arama kutusu
+  için bir `TRadSearchBox` bırakın (`Edit`, `Commands`, `Images`); sayaçlar `Commands.Usage.Assign` ve
+  `Commands.OnUsageChange`, `AppCounts` yerine `CountUsage := False`, `TRadSearch.Motor` yerine
+  `Commands.Engine`. `TRadDesktop.Kur/EkleWidget/Kapat` değişmedi. Önek verilmeyen öğeler eskisi gibi
+  `act:` ve `menu:` kullanır: kayıtlı kısayollar ve sayaçlar aynı kimliklerle çalışır.
+- `rad.search` artık `TRadSearch` adında bir sınıf tanımlamıyor; aynı ad `rad.searchexpr`'de de vardı
+  ve iki birimi birden kullanan kodda hangisinin geçerli olduğu `uses` sırasına bağlıydı.
+
 ### Added
+
+- `src/component/rad.commands.pas` — `TRADCommands`: komut kataloğu formda bir bileşen. `Sources`
+  koleksiyonu (ActionList, Menu, Prefix), `OnAllow` (Resolve, Execute ve listede sorulur), `OnExecuted`,
+  `Search`/`Frequent` (arama motoru bileşende; cari/stok kaynakları `Engine`'e), masaüstü ve arama
+  kutusunca paylaşılan tek kullanım sayacı (`Usage`, `OnUsageChange`, `CountUsage`), `Invalidate` ve
+  değişiklik dinleyicileri. `rad.desktop.sources.pas`'ın eylem/menü kaynağı buraya taşındı
+  (`TRadCommandSource`; bir önekte birden çok liste ve menü). Tasarım paketinde kayıtlı.
+- `TRadSearchBox` forma bırakılabilir: `Edit`, `Commands`, `Images`, `FrequentCaption`, `FrequentCount`
+  yayımlanmış; olaylar yalnız çalışma zamanında bağlanır, `Edit := nil` edit'in kendi olaylarını geri verir.
+  Tasarım paketinde kayıtlı.
+- `src/test/unit/rad.commands.Tests.pas` — 11 test (`RunDesktopVclTests`): koleksiyondan katalog, önek
+  birleşmesi, silinen liste, yetki, ortak sayaç, DFM akışı, arama kutusunun olayları bağlayıp geri vermesi.
+- Demo formu `TRADCommands` ve arama kutusunu DFM'den yükler.
+
+### Removed
+
+- `src/component/rad.desktop.sources.pas` → `rad.commands.pas`; `src/component/rad.search.popup.pas` →
+  `rad.search.pas` ("Few units": giriş birimi gerçek birim oldu). `rad.search.match` ayrı kalır, çünkü
+  `rad.desktop.core` da kullanıyor.
 
 - `src/component/rad.desktop.theme.pas` — `rad.desktop.paint`, `.skin`, `.palette` ve `.picture` birleşimi (yeni kural "Few units"). `TRadDeskSkin.Theme(APainter)`, `SkinNames`, `ThemeOfSkin`: aktif olmayan bir DevExpress temasının renkleri de, temayı değiştirmeden okunur. `TRadDeskPalette.ToValues/FromValues`: şablonların sade biçimi.
 - Görünüm penceresine "Renkler" sekmesi: hazır renkler (Programın teması, Koyu, Açık, uygulamaya bağlı her DevExpress teması, kayıtlı şablonlar) + "Uygula"; "Şablon olarak kaydet..." / "Şablonu sil". Şablonlar kullanıcıya özel, layout'ta `{"Ad":[renkler...,opaklık]}` biçiminde (`TRadDeskSettings.Templates`). Bir renk değişince tema "Özel"e geçer.

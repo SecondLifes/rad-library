@@ -1,12 +1,11 @@
 ﻿unit rad.desktop;
 
 (* Entry unit of the ERP desktop (docs/specs/rad.desktop.md, share/rules/single-entry-facade.md).
-   A host adds only this unit:
+   A host adds only this unit. Commands come from a TRADCommands on the form (DesktopView1.Commands,
+   Sources = ActionList1, MainMenu1; permission in its OnAllow); after login:
 
      TRadDesktop.Kur(DesktopView1, Repository, KullaniciAdi);
-     TRadDesktop.EkleAksiyonlar(ActionList1);
-     TRadDesktop.EkleMenu(MainMenu1);
-     ...
+     TRadDesktop.EkleWidget(...);
      TRadDesktop.MenuAgaci(TreeList1, MainMenu1, Images, Self).Doldur;   // Kur gerekmez
      TRadDesktop.Kapat;   // writes a pending save
 
@@ -18,7 +17,6 @@ uses
   System.SysUtils,
   System.Classes,
   Vcl.ExtCtrls,
-  Vcl.ActnList,
   Vcl.Menus,
   Vcl.ImgList,
   cxTL,
@@ -26,7 +24,7 @@ uses
   rad.desktop.core,
   rad.desktop.commands,
   rad.desktop.theme,
-  rad.desktop.sources,
+  rad.commands,
   rad.desktop.menutree,
   rad.desktop.view;
 
@@ -48,8 +46,8 @@ type
   TRadDeskCommands = rad.desktop.commands.TRadDeskCommands;
   TRadDeskAllowFunc = rad.desktop.commands.TRadDeskAllowFunc;
   TRadDeskCmdSource = rad.desktop.commands.TRadDeskCmdSource;
-  TRadDeskActionSource = rad.desktop.sources.TRadDeskActionSource;
-  TRadDeskMenuSource = rad.desktop.sources.TRadDeskMenuSource;
+  TRADCommands = rad.commands.TRADCommands;
+  TRadCommandSource = rad.commands.TRadCommandSource;
   TRadDeskMenuTree = rad.desktop.menutree.TRadDeskMenuTree;
   IRadDeskWidgetProvider = rad.desktop.core.IRadDeskWidgetProvider;
   TRadDeskWidgetData = rad.desktop.core.TRadDeskWidgetData;
@@ -90,15 +88,13 @@ const
   deReduced = rad.desktop.view.deReduced;
 
 type
-  /// <summary>Wires one desktop view: commands, widgets, permission and debounced persistence.</summary>
+  /// <summary>Wires one desktop view after login: the user's layout, widgets and debounced saving.
+  /// Commands are not set here: the view's Commands property points at a TRADCommands.</summary>
   TRadDesktop = class abstract
   private
     class var FView: TRADDesktopView;
     class var FStore: TRadDeskStore;
-    class var FCommands: TRadDeskCommands;
     class var FWidgets: TRadDeskWidgets;
-    class var FActions: TRadDeskActionSource;
-    class var FActionsRef: IRadDeskCommandSource;
     class var FTimer: TTimer;
     class var FDirty: Boolean;
     class procedure ViewChanged(Sender: TObject);
@@ -111,20 +107,12 @@ type
     /// <summary>Binds AView, loads the company and user layers and starts widgets.</summary>
     /// <param name="ARepository">Not owned; must outlive the desktop (until Kapat).</param>
     class procedure Kur(AView: TRADDesktopView; ARepository: TRadStateRepository; const AUser: string); static;
-    /// <summary>Adds a command source; a source with the same prefix is replaced.</summary>
-    class procedure Ekle(const ASource: IRadDeskCommandSource); static;
-    /// <summary>Adds the actions of AList under the 'act:' prefix.</summary>
-    class procedure EkleAksiyonlar(AList: TCustomActionList); static;
-    /// <summary>Adds the clickable leaves of AMenu under the 'menu:' prefix.</summary>
-    class procedure EkleMenu(AMenu: TMenu); static;
     /// <summary>Shows AMenu as a navigation tree in ATree (click/Enter runs the item, Suz filters it).
     /// Independent of Kur. The returned object belongs to AOwner; call Doldur after login and after
     /// permission or menu changes.</summary>
     class function MenuAgaci(ATree: TcxTreeList; AMenu: TMenu; AImages: TCustomImageList;
       AOwner: TComponent): TRadDeskMenuTree; static;
     class procedure EkleWidget(const AProvider: IRadDeskWidgetProvider); static;
-    /// <summary>Permission asked for every shortcut on every paint and before every execute.</summary>
-    class procedure Izin(const AAllow: TRadDeskAllowFunc); static;
     /// <summary>Writes a pending change now.</summary>
     class procedure Kaydet; static;
     /// <summary>Deletes the user's layout and shows the company layer.</summary>
@@ -135,7 +123,6 @@ type
     class procedure Kapat; static;
     class function Hazir: Boolean; static;
     class property View: TRADDesktopView read FView;
-    class property Commands: TRadDeskCommands read FCommands;
     class property Widgets: TRadDeskWidgets read FWidgets;
     class property Store: TRadDeskStore read FStore;
   end;
@@ -160,7 +147,6 @@ begin
   if Hazir then
     Kapat;
   FStore := TRadDeskStore.Create(ARepository, AUser);
-  FCommands := TRadDeskCommands.Create;
   FWidgets := TRadDeskWidgets.Create;
   FWidgets.Add(TRadDeskClockWidget.Create);
   FTimer := TTimer.Create(nil);
@@ -168,7 +154,6 @@ begin
   FTimer.Interval := SaveDelayMs;
   FTimer.OnTimer := TimerFired;
   FView := AView;
-  FView.Commands := FCommands;
   FView.Widgets := FWidgets;
   FView.OnChange := ViewChanged;
   FView.OnResetLayout := ResetRequested;
@@ -176,31 +161,6 @@ begin
   FStore.Load(FView.Layout);
   FView.Rebuild;
   FView.RefreshAllWidgets;
-end;
-
-class procedure TRadDesktop.Ekle(const ASource: IRadDeskCommandSource);
-begin
-  CheckReady;
-  FCommands.Add(ASource);
-  FView.Rebuild;
-end;
-
-class procedure TRadDesktop.EkleAksiyonlar(AList: TCustomActionList);
-begin
-  CheckReady;
-  if not Assigned(FActions) then
-  begin
-    FActions := TRadDeskActionSource.Create;
-    FActionsRef := FActions;
-    FCommands.Add(FActionsRef);
-  end;
-  FActions.AddList(AList);
-  FView.Rebuild;
-end;
-
-class procedure TRadDesktop.EkleMenu(AMenu: TMenu);
-begin
-  Ekle(TRadDeskMenuSource.Create(AMenu));
 end;
 
 class function TRadDesktop.MenuAgaci(ATree: TcxTreeList; AMenu: TMenu; AImages: TCustomImageList;
@@ -221,13 +181,6 @@ begin
   FWidgets.Add(AProvider);
   FView.Rebuild;
   FView.RefreshAllWidgets;
-end;
-
-class procedure TRadDesktop.Izin(const AAllow: TRadDeskAllowFunc);
-begin
-  CheckReady;
-  FCommands.Allow := AAllow;
-  FView.Rebuild;
 end;
 
 class procedure TRadDesktop.ViewChanged(Sender: TObject);
@@ -290,14 +243,10 @@ begin
     FView.OnChange := nil;
     FView.OnResetLayout := nil;
     FView.OnSaveAsBase := nil;
-    FView.Commands := nil;
     FView.Widgets := nil;
   end;
   FView := nil;
   FreeAndNil(FTimer);
-  FActionsRef := nil;
-  FActions := nil;
-  FreeAndNil(FCommands);
   FreeAndNil(FWidgets);
   FreeAndNil(FStore);
   FDirty := False;

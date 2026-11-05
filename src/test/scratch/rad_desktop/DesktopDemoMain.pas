@@ -1,6 +1,7 @@
 ﻿unit DesktopDemoMain;
 
-(* Demo host of the ERP desktop: actions and a menu as command sources, sample widgets, a file
+(* Demo host of the ERP desktop: a TRADCommands on the form (actions and a menu) shared by the desktop
+   and the search box, sample widgets, a file
    store. "--shot <folder>" writes PNG snapshots of the main states and exits. *)
 
 interface
@@ -20,8 +21,10 @@ uses
   Vcl.StdCtrls,
   Vcl.ExtCtrls,
   System.ImageList,
+  cxTextEdit,
   rad.formstate.store,
-  rad.desktop;
+  rad.desktop,
+  rad.search;
 
 type
   TDemoForm = class(TForm)
@@ -52,11 +55,15 @@ type
     pnlStatus: TPanel;
     lblStatus: TLabel;
     Desktop: TRADDesktopView;
+    edtSearch: TcxTextEdit;
+    Commands: TRADCommands;
+    SearchBox: TRadSearchBox;
     procedure FormCreate(Sender: TObject);
     procedure FormDestroy(Sender: TObject);
     procedure ActionExecute(Sender: TObject);
     procedure miYedekAlClick(Sender: TObject);
     procedure miCikisClick(Sender: TObject);
+    procedure CommandsAllow(Sender: TObject; const AId: string; var AAllowed: Boolean);
   private
     FStateStore: IRadStateStore;
     FRepository: TRadStateRepository;
@@ -296,13 +303,6 @@ begin
   FStateStore := TRadFileStateStore.Create(LRoot);
   FRepository := TRadStateRepository.Create(FStateStore, nil, False);
   TRadDesktop.Kur(Desktop, FRepository, 'demo');
-  TRadDesktop.EkleAksiyonlar(alMain);
-  TRadDesktop.EkleMenu(mmMain);
-  TRadDesktop.Izin(
-    function(const AId: string): Boolean
-    begin
-      Result := AId <> 'act:actPersonel';
-    end);
   AddWidgets;
   Desktop.OnOpenDashboard := DashboardOpen;
   SeedLayout;
@@ -312,6 +312,11 @@ procedure TDemoForm.FormDestroy(Sender: TObject);
 begin
   TRadDesktop.Kapat;
   FRepository.Free;
+end;
+
+procedure TDemoForm.CommandsAllow(Sender: TObject; const AId: string; var AAllowed: Boolean);
+begin
+  AAllowed := AId <> 'act:actPersonel';
 end;
 
 procedure TDemoForm.ActionExecute(Sender: TObject);
@@ -521,7 +526,7 @@ begin
   Desktop.CloseFolder;
   LPicker := TRadDeskPickerForm.Create(nil);
   try
-    LPicker.Load(TRadDesktop.Commands.All);
+    LPicker.Load(Commands.All);
     ShotForm(LPicker, TPath.Combine(AFolder, '06_kisayol_ekle.png'));
   finally
     LPicker.Free;

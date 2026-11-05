@@ -17,7 +17,7 @@ uses
   rad.desktop.view in '..\..\..\component\rad.desktop.view.pas',
   rad.desktop.dialogs in '..\..\..\component\rad.desktop.dialogs.pas' {RadDeskMenus: TDataModule},
   rad.desktop.picker in '..\..\..\component\rad.desktop.picker.pas' {RadDeskPickerForm},
-  rad.desktop.sources in '..\..\..\component\rad.desktop.sources.pas',
+  rad.commands in '..\..\..\component\rad.commands.pas',
   rad.desktop.appearance in '..\..\..\component\rad.desktop.appearance.pas' {RadDeskAppearanceForm},
   rad.desktop.color in '..\..\..\component\rad.desktop.color.pas' {RadDeskColorForm},
   rad.desktop in '..\..\..\component\rad.desktop.pas',
@@ -68,7 +68,7 @@ var
 begin
   FOpen.Enabled := False;
   FClose.Enabled := True;
-  TRadDeskPickerForm.Execute(TRadDesktop.Commands.All, LIds);
+  TRadDeskPickerForm.Execute(TRadDesktop.View.Commands.All, LIds);
   Application.Terminate;
 end;
 

@@ -5,20 +5,21 @@ Durum: **1. aşama uygulandı** (2026-11-05): menü/komut araması, sık kullan�
 
 ## Kullanım
 
+Forma bir `TRADCommands` (`rad.commands`, bkz. `rad.commands.md`) ve bir `TRadSearchBox` bırakılır;
+kutunun `Edit` (bir `TcxTextEdit`), `Commands` ve `Images` özellikleri Object Inspector'dan bağlanır.
+Kodda yalnız sayaçlar kalır:
+
 ```pascal
 uses rad.search;
 
-LKurulum.Commands := FKomutlar;            // TRadDeskCommands (menü, eylemler)
-LKurulum.CommandsCaption := 'Menü';
-LKurulum.Usage := <kayıtlı sayaçlar>;
-LKurulum.OnUsageChange := SayaclariSakla;
-LKurulum.AppCounts := True;                // uygulama Application.OnActionExecute ile sayar
-TRadSearch.Kur(LKurulum);
-FArama := TRadSearch.Bagla(edtSearch, Images, Self);
+Commands.Usage.Assign(<kayıtlı sayaçlar>);  // girişten sonra
+// Commands.OnUsageChange: sayaçları sakla
+// Commands.CountUsage := False: uygulama Application.OnActionExecute ile kendisi sayıyorsa
 ```
 
-Yeni bir kaynak (cari, stok...) `IRadSearchProvider` uygular ve `TRadSearch.Motor.Add` ile takılır;
-kutuya dokunulmaz. Kaynak kendi yetki filtresini uygular.
+Yeni bir kaynak (cari, stok...) `IRadSearchProvider` uygular ve `Commands.Engine.Add` ile takılır;
+kutuya dokunulmaz. Kaynak kendi yetki filtresini uygular. Komutların yetkisi `Commands.OnAllow`'dadır.
+(2026-11-05'e kadar kurulum `TRadSearch.Kur/Bagla` ile koddandı; kaldırıldı.)
 
 ## Birimler
 
@@ -26,8 +27,8 @@ kutuya dokunulmaz. Kaynak kendi yetki filtresini uygular.
 |---|---|---|
 | `core/rad.search.match.pas` | RTL | Katlama, kelime ve baş harf, puan |
 | `core/rad.search.core.pas` | RTL | `IRadSearchProvider`, motor, kullanım sayaçları, komut kaynağı |
-| `component/rad.search.popup.pas` | VCL + DevExpress | Açılır liste ve kutu denetleyicisi |
-| `component/rad.search.pas` | Facade | Takma adlar, `Kur`/`Kapat`/`Bagla` |
+| `component/rad.search.pas` | VCL + DevExpress | Giriş birimi: takma adlar, `TRadSearchBox` (forma bırakılır), açılır liste |
+| `component/rad.commands.pas` | VCL | `TRADCommands`: motoru, komut kaynağını ve sayaçları sahiplenir |
 
 ## Eşleştirme kuralları
 
@@ -58,7 +59,7 @@ Aynı puanda: çok kullanılan önce, sonra kısa başlık, sonra alfabetik. Atl
 | 4 | `TRadDeskNav.Fold` aynı katlamayı kullanır | Sahip kararı: her yerde tek kural |
 | 5 | Kullanım sayacı kalıcıdır, saklama uygulamaya aittir | Kütüphane `Config`'e bağlı kalmaz |
 | 6 | Önbellek: yalnız katlanmış başlık, kelime ve baş harf dizini (ilk aramada bir kez) | Birkaç yüz öğede tuş başına tarama ms altı; diske yazılan önbellek yetki ve şirket değişince bayat kalır |
-| 7 | DevExpress repository item yerine kutuya bağlanan denetleyici | Kaynaklar editöre değil motora aittir; yeni editör sınıfı, kayıt ve tasarım paketi gerektirmez, her `TcxCustomTextEdit` ile çalışır |
+| 7 | DevExpress repository item yerine kutuya bağlanan denetleyici | Kaynaklar editöre değil motora aittir; yeni editör sınıfı gerektirmez, her `TcxCustomTextEdit` ile çalışır. 2026-11-05'ten beri denetleyici forma bırakılan bir bileşen (`Edit` özelliği); olaylar tasarım zamanında bağlanmaz |
 | 8 | Liste odak almayan, kendi çizen açılır pencere | Yazarken odak kutuda kalır; renkler kutunun skin'inden |
 
 ## Davranış

@@ -163,6 +163,7 @@ begin
   W.SubText := 'Dün: ₺ 1,12 M';
   W.Trend := dtUp;                 // dtNone / dtUp / dtDown
   W.AddPoint(42); W.AddPoint(47);  // mini grafik
+  W.ColorName := '@Success';       // kutucuk rengi: @Primary @Success @Warning @Danger @Question, '#RRGGBB'
   W.AddLine('SP-1042 Akdeniz'#9'₺ 84.300');  // TAB'dan sonrası sağa yaslanır
   // W.Settings: kutucuğun kendi ayar JSON'u
 end;
@@ -171,6 +172,9 @@ end;
 - Süre sınırı 3 saniyedir. Aşılırsa ya da script hata verirse hata yalnız o kutucukta gösterilir.
 - Hata atmak için `Raise('mesaj')` kullanılır. TMS'de `raise Exception.Create(...)` derlenmez.
 - Yenileme aralığı 60 saniyedir. Uzak masaüstünde en az 5 saniyedir.
+- `W.ColorName` sabit renk değil, DevExpress tema rengidir: `@Danger` her temada o temanın kırmızısıdır,
+  kullanıcı temayı değiştirince kutucuk da değişir. Kötü bir göstergeyi `@Danger`, iyiyi `@Success` yapın.
+
 ## Paketleme
 
 Script'ler `script_paket` altında toplanır (`kod` = `firma.kasa-kontrol` biçimi), tek dosya

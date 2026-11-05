@@ -23,7 +23,8 @@ uses
   rad.desktop.core,
   rad.desktop.commands,
   rad.desktop.widgets,
-  rad.desktop.paint;
+  rad.desktop.paint,
+  rad.desktop.skin;
 
 type
   TRadDeskHitKind = (hkNone, hkDesktop, hkGroupTitle, hkGroupBody, hkGroupGrip, hkFolder, hkPanel, hkItem);
@@ -72,6 +73,7 @@ type
     FImages: TCustomImageList;
     FImageLink: TChangeLink;
     FWallpaper: TPicture;
+    FSkinWatcher: TRadDeskSkinWatcher;
     FThemeKind: TRadDeskThemeKind;
     FTheme: TRadDeskTheme;
     FCellSize: Integer;
@@ -107,10 +109,10 @@ type
     FGhostRect: TRect;
     FDirty: TRect;
     FData: TObjectDictionary<string, TRadDeskWidgetData>;
-    FDue: TDictionary<string, Cardinal>;
+    FDue: TDictionary<string, UInt64>;
     FTimer: TTimer;
     FFind: string;
-    FFindTick: Cardinal;
+    FFindTick: UInt64;
     FMenus: TObject;
     FOnExecute: TRadDeskExecuteEvent;
     FOnChange: TNotifyEvent;
@@ -128,6 +130,7 @@ type
     procedure SetWidgets(AValue: TRadDeskWidgets);
     procedure ImagesChanged(Sender: TObject);
     procedure WallpaperChanged(Sender: TObject);
+    procedure SkinChanged(Sender: TObject);
     procedure TimerTick(Sender: TObject);
     function Px(AValue: Integer): Integer;
     function Cell: Integer;
@@ -377,7 +380,7 @@ begin
   FImageLink := TChangeLink.Create;
   FImageLink.OnChange := ImagesChanged;
   FData := TObjectDictionary<string, TRadDeskWidgetData>.Create([doOwnsValues]);
-  FDue := TDictionary<string, Cardinal>.Create;
+  FDue := TDictionary<string, UInt64>.Create;
   FTimer := TTimer.Create(Self);
   FTimer.Enabled := False;
   FTimer.Interval := CTimerInterval;
@@ -387,10 +390,12 @@ begin
   FThemeKind := tkDark;
   FTheme := TRadDeskTheme.ForKind(FThemeKind);
   Font.Name := 'Segoe UI';
+  FSkinWatcher := TRadDeskSkinWatcher.Create(SkinChanged);
 end;
 
 destructor TRADDesktopView.Destroy;
 begin
+  FreeAndNil(FSkinWatcher);
   FTimer.Enabled := False;
   FGhost.Free;
   FMenus.Free;
@@ -494,6 +499,12 @@ begin
   Rebuild;
 end;
 
+procedure TRADDesktopView.SkinChanged(Sender: TObject);
+begin
+  // Named colors and the skin theme are read again; the wallpaper follows through WallSignature.
+  Rebuild;
+end;
+
 procedure TRADDesktopView.CMFontChanged(var Message: TMessage);
 begin
   inherited;
@@ -541,7 +552,10 @@ end;
 
 procedure TRADDesktopView.Rebuild;
 begin
-  FTheme := TRadDeskTheme.ForKind(EffectiveThemeKind);
+  if EffectiveThemeKind = tkSkin then
+    FTheme := TRadDeskSkin.Theme
+  else
+    FTheme := TRadDeskTheme.ForKind(EffectiveThemeKind);
   FArranged := False;
   FSceneValid := False;
   if HandleAllocated then
@@ -632,14 +646,15 @@ var
   LGroup: TRadDeskGroup;
   LItem: TRadDeskItem;
   LProvider: IRadDeskWidgetProvider;
-  LNow, LDue: Cardinal;
+  LNow, LDue: UInt64;
   LInterval: Integer;
   LAny: Boolean;
   LBefore: string;
 begin
   if not Assigned(FWidgets) then
     Exit;
-  LNow := GetTickCount;
+  // 64-bit ticks: no wrap after 49 days, and no unsigned subtraction that {$Q+} hosts trap.
+  LNow := TThread.GetTickCount64;
   LAny := False;
   for LGroup in FLayout.Groups do
     for LItem in LGroup.Items do
@@ -649,7 +664,7 @@ begin
       LProvider := FWidgets.Find(LItem.Target);
       if not Assigned(LProvider) then
         Continue;
-      if not AForce and FDue.TryGetValue(LItem.Id, LDue) and (Integer(LDue - LNow) > 0) then
+      if not AForce and FDue.TryGetValue(LItem.Id, LDue) and (LDue > LNow) then
         Continue;
       LBefore := WidgetData(LItem).Signature;
       TRadDeskWidgets.SafeFetch(LProvider, LItem.Settings, WidgetData(LItem));
@@ -658,9 +673,9 @@ begin
       if (LInterval > 0) and ReducedEffects then
         LInterval := Max(LInterval, CReducedMinInterval);
       if LInterval <= 0 then
-        FDue.AddOrSetValue(LItem.Id, LNow + Cardinal(MaxInt))
+        FDue.AddOrSetValue(LItem.Id, High(UInt64))
       else
-        FDue.AddOrSetValue(LItem.Id, LNow + Cardinal(LInterval));
+        FDue.AddOrSetValue(LItem.Id, LNow + UInt64(LInterval));
     end;
   if LAny then
   begin
@@ -767,7 +782,7 @@ var
 begin
   AView := Default(TRadDeskGroupView);
   AView.Group := AGroup;
-  AView.Accent := FTheme.Accent(AGroup.Color, AIndex);
+  AView.Accent := TRadDeskSkin.ColorOf(AGroup.ColorName, FTheme.Accent(AGroup.Color, AIndex));
   LTiles := VisibleTiles(AGroup, False);
   try
     AView.Count := LTiles.Count;
@@ -896,7 +911,7 @@ begin
   if GroupViewOf(AGroup, LView) then
     Result := LView.Accent
   else
-    Result := FTheme.Accent(AGroup.Color, 0);
+    Result := TRadDeskSkin.ColorOf(AGroup.ColorName, FTheme.Accent(AGroup.Color, 0));
 end;
 
 { --- painting --- }
@@ -906,6 +921,7 @@ begin
   case FLayout.Settings.Theme of
     0: Result := tkDark;
     1: Result := tkLight;
+    RAD_DESK_THEME_SKIN: Result := tkSkin;
   else
     Result := FThemeKind;
   end;
@@ -916,9 +932,11 @@ var
   S: TRadDeskSettings;
 begin
   S := FLayout.Settings;
-  Result := Format('%d|%d|%d|%d|%x|%x|%s|%d|%d|%d|%d', [ClientWidth, ClientHeight, Ord(EffectiveThemeKind),
-    Ord(S.BackKind), S.BackColor1, S.BackColor2, S.BackPicture, Ord(S.PictureMode), S.Dim, Ord(ReducedEffects),
-    CurrentPPI]);
+  // The theme's own colors are in it: a skin change alters them without changing any setting.
+  Result := Format('%d|%d|%d|%d|%x|%x|%s|%d|%d|%d|%d|%x|%x|%x|%x', [ClientWidth, ClientHeight,
+    Ord(EffectiveThemeKind), Ord(S.BackKind), S.BackColor1, S.BackColor2, S.BackPicture, Ord(S.PictureMode),
+    S.Dim, Ord(ReducedEffects), CurrentPPI, FTheme.WallTop, FTheme.WallBottom, FTheme.WallGlow1,
+    FTheme.WallGlow2]);
 end;
 
 function TRADDesktopView.BackPicture: TGraphic;
@@ -1199,9 +1217,13 @@ var
   LTitle: string;
 begin
   R := TRadDeskDraw.RectF(ATile.Rect);
+  LData := WidgetData(ATile.Item);
+  // The widget's own color ('@Danger' for a bad KPI) wins over the group's.
+  if LData.Color <> 0 then
+    AAccent := LData.Color;
+  AAccent := TRadDeskSkin.ColorOf(LData.ColorName, AAccent);
   TRadDeskDraw.FillRound(G, R, Px(CTileRadius), TRadDeskDraw.WithAlpha(AAccent, 52));
   TRadDeskDraw.StrokeRound(G, R, Px(CTileRadius), 1, TRadDeskDraw.WithAlpha(AAccent, 110));
-  LData := WidgetData(ATile.Item);
   LTitle := ATile.Item.Caption;
   if LTitle = '' then
     LTitle := IfThen(LData.Title <> '', LData.Title, ATile.Caption);
@@ -1289,9 +1311,7 @@ var
   LColor: Cardinal;
   I: Integer;
 begin
-  LColor := LData.Color;
-  if LColor = 0 then
-    LColor := TRadDeskDraw.Shade(AAccent, 0.35);
+  LColor := TRadDeskDraw.Shade(AAccent, 0.35);
   SetLength(LPoints, LData.PointCount);
   for I := 0 to LData.PointCount - 1 do
     LPoints[I] := LData.Points[I];
@@ -2275,9 +2295,9 @@ var
   I, LFound: Integer;
 begin
   NeedArranged;
-  if GetTickCount - FFindTick > CFindResetMs then
+  if TThread.GetTickCount64 - FFindTick > CFindResetMs then
     FFind := '';
-  FFindTick := GetTickCount;
+  FFindTick := TThread.GetTickCount64;
   FFind := FFind + AChar;
   SetLength(LCaptions, FTiles.Count);
   for I := 0 to FTiles.Count - 1 do

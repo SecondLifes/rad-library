@@ -23,6 +23,7 @@ type
     FSubText: string;
     FTrend: TRadDeskTrend;
     FColor: Cardinal;
+    FColorName: string;
     FLines: TStrings;
     FPoints: TList<Double>;
     FError: string;
@@ -52,6 +53,8 @@ type
     property Trend: TRadDeskTrend read FTrend write FTrend;
     /// <summary>ARGB accent; 0 uses the group's color.</summary>
     property Color: Cardinal read FColor write FColor;
+    /// <summary>'@Danger', '@Success'... (DevExpress skin colors), '#RRGGBB' or 'clRed'; wins over Color.</summary>
+    property ColorName: string read FColorName write FColorName;
     /// <summary>Set by the desktop when Fetch raised; drawn instead of the content.</summary>
     property Error: string read FError write FError;
     property Updated: TDateTime read FUpdated write FUpdated;
@@ -142,6 +145,7 @@ begin
   FSubText := '';
   FTrend := dtNone;
   FColor := 0;
+  FColorName := '';
   FError := '';
   FLines.Clear;
   FPoints.Clear;
@@ -162,6 +166,7 @@ begin
   FSubText := LSrc.FSubText;
   FTrend := LSrc.FTrend;
   FColor := LSrc.FColor;
+  FColorName := LSrc.FColorName;
   FError := LSrc.FError;
   FUpdated := LSrc.FUpdated;
   FSettings := LSrc.FSettings;
@@ -188,7 +193,7 @@ begin
   LBuilder := TStringBuilder.Create;
   try
     LBuilder.Append(FTitle).Append(#1).Append(FValue).Append(#1).Append(FSubText).Append(#1)
-      .Append(Ord(FTrend)).Append(#1).Append(FColor).Append(#1).Append(FError).Append(#1).Append(FLines.Text);
+      .Append(Ord(FTrend)).Append(#1).Append(FColor).Append(#1).Append(FColorName).Append(#1).Append(FError).Append(#1).Append(FLines.Text);
     for LPoint in FPoints do
       LBuilder.Append(#1).Append(LPoint);
     Result := LBuilder.ToString;

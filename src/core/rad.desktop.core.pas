@@ -25,6 +25,12 @@ const
   RAD_DESK_FOLDER_CELLS = 2;
   /// <summary>Tiles per row in an opened folder panel.</summary>
   RAD_DESK_FOLDER_PANEL_TILES = 4;
+  /// <summary>TRadDeskSettings.Theme: follow the application's DevExpress skin.</summary>
+  RAD_DESK_THEME_SKIN = 2;
+  /// <summary>Color name meaning "the theme decides", as clDefault does in DevExpress.</summary>
+  RAD_DESK_COLOR_DEFAULT = 'clDefault';
+  /// <summary>DevExpress named colors; each skin shows them in its own palette.</summary>
+  RAD_DESK_SKIN_COLORS: array[0..4] of string = ('@Primary', '@Success', '@Warning', '@Danger', '@Question');
 
 type
   ERadDesktop = class(Exception);
@@ -68,6 +74,7 @@ type
     FId: string;
     FTitle: string;
     FColor: Cardinal;
+    FColorName: string;
     FStyle: TRadDeskGroupStyle;
     FCol: Integer;
     FRow: Integer;
@@ -85,6 +92,9 @@ type
     property Title: string read FTitle write FTitle;
     /// <summary>ARGB accent; 0 means the theme's default.</summary>
     property Color: Cardinal read FColor write FColor;
+    /// <summary>'@Primary'-style skin color, '#RRGGBB' or 'clRed'; wins over Color when it resolves.
+    /// Resolved by the view, so the color follows the user's skin.</summary>
+    property ColorName: string read FColorName write FColorName;
     property Style: TRadDeskGroupStyle read FStyle write FStyle;
     /// <summary>Top-left cell. Pixels are never stored: the cell survives DPI and resolution changes.</summary>
     property Col: Integer read FCol write FCol;
@@ -105,7 +115,7 @@ type
   TRadDeskSettings = record
     /// <summary>Grid cell in 96-DPI pixels; 0 = the view's CellSize.</summary>
     CellSize: Integer;
-    /// <summary>-1 = the view's ThemeKind, 0 dark, 1 light.</summary>
+    /// <summary>-1 = the view's ThemeKind, 0 dark, 1 light, RAD_DESK_THEME_SKIN the DevExpress skin.</summary>
     Theme: Integer;
     BackKind: TRadDeskBackKind;
     /// <summary>ARGB. bkColor uses Color1; bkGradient goes Color1 (top) to Color2 (bottom).</summary>
@@ -356,6 +366,7 @@ var
 begin
   Result := TRadDeskGroup.Create(FTitle, FId);
   Result.FColor := FColor;
+  Result.FColorName := FColorName;
   Result.FStyle := FStyle;
   Result.FCol := FCol;
   Result.FRow := FRow;
@@ -442,7 +453,7 @@ begin
   if AObj^.GetAsInteger('cellSize', LInt) then
     FSettings.CellSize := EnsureRange(LInt, 0, 96);
   if AObj^.GetAsInteger('theme', LInt) then
-    FSettings.Theme := EnsureRange(LInt, -1, 1);
+    FSettings.Theme := EnsureRange(LInt, -1, RAD_DESK_THEME_SKIN);
   if AObj^.GetAsInteger('backKind', LInt) and (LInt >= 0) and (LInt <= Ord(High(TRadDeskBackKind))) then
     FSettings.BackKind := TRadDeskBackKind(LInt);
   if AObj^.GetAsInt64('backColor1', LNum) then
@@ -468,7 +479,7 @@ begin
       'target', LItem.Target, 'caption', LItem.Caption, 'size', TRadDeskCodes.SizeCode(LItem.Size),
       'settings', LItem.Settings]));
   Result := _ObjFast(['id', AGroup.Id, 'title', AGroup.Title, 'color', Int64(AGroup.Color),
-    'style', TRadDeskCodes.StyleCode(AGroup.Style), 'col', AGroup.Col, 'row', AGroup.Row,
+    'colorName', AGroup.ColorName, 'style', TRadDeskCodes.StyleCode(AGroup.Style), 'col', AGroup.Col, 'row', AGroup.Row,
     'cols', AGroup.Cols, 'collapsed', AGroup.Collapsed, 'items', Variant(LItems)]);
 end;
 
@@ -545,6 +556,8 @@ begin
   Result := TRadDeskGroup.Create(Utf8ToString(LText), Utf8ToString(LId));
   if AObj^.GetAsInt64('color', LNum) then
     Result.Color := Cardinal(LNum);
+  if AObj^.GetAsRawUtf8('colorName', LText) then
+    Result.ColorName := Utf8ToString(LText);
   if AObj^.GetAsRawUtf8('style', LText) then
     Result.Style := TRadDeskCodes.StyleOf(LText);
   if AObj^.GetAsInteger('col', LInt) then

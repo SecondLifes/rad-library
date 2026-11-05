@@ -282,6 +282,29 @@ and Firebird with three different syntax errors that all pointed at the wrong
 place. Once one specifier carries an index, index the ones after it explicitly
 (`%16:s`) — or avoid mixing the two forms in one format string.
 
+## Library code must survive `{$Q+}` and `{$R+}` hosts (measured)
+
+Hosts such as ERPPlus build with overflow and range checks on. A `Cardinal` expression that
+wraps raises `EIntOverflow` there, and an explicit cast around it does not help. A probe compiled
+with `{$Q+}` on Delphi 37.0 raised on Win32 and on Win64 for all four of these:
+
+```pascal
+Integer(LDue - LNow)            // LDue < LNow: the subtraction itself raises
+C := A - B;                     // same
+LNow + Cardinal(MaxInt)         // LNow above 2^31
+LSeed * 1664525 + 1013904223    // an LCG that relies on wraparound
+```
+
+The bug hid twice in this kit because the kit's own tests built without checks: a dithering LCG
+failed on every paint, and a widget timer failed on every tick once the due time passed.
+
+- Ticks: use `TThread.GetTickCount64` and compare (`LDue > LNow`); never subtract `GetTickCount` values.
+- Intended wraparound: compute in `UInt64` and mask (`Cardinal((UInt64(X) * K + C) and $FFFFFFFF)`).
+- Tests build with `-$Q+ -$R+` (`src/test/scratch/rad_desktop/build_and_run.bat`), so a library
+  test sees what the host sees.
+- A VCL test sets `Application.OnException` and asserts nothing was recorded. Otherwise an
+  exception in a timer or paint handler opens a dialog and hangs the unattended run.
+
 ## Public functions live in static classes
 
 A routine that a unit exposes in its interface section is a `class function` or

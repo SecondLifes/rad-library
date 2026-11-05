@@ -66,6 +66,7 @@ type
     procedure DashboardOpen(Sender: TObject; AItem: TRadDeskItem);
   public
     procedure ShotBackgrounds(const AFolder: string);
+    procedure ShotSkins(const AFolder: string);
     procedure Shots(const AFolder: string);
   end;
 
@@ -84,6 +85,10 @@ uses
   rad.desktop.paint,
   rad.desktop.core,
   rad.desktop.picker,
+  cxLookAndFeels,
+  dxSkinsCore,
+  dxSkinWXI,
+  dxSkinOffice2019Black,
   Vcl.Imaging.pngimage;
 
 type
@@ -367,7 +372,34 @@ begin
   LSettings.CellSize := 56;
   Desktop.ApplySettings(LSettings);
   Desktop.SaveSnapshot(TPath.Combine(AFolder, '10_renk_buyuk_kutucuk.png'));
+  ShotSkins(AFolder);
   Desktop.ApplySettings(LOld);
+end;
+
+procedure TDemoForm.ShotSkins(const AFolder: string);
+var
+  LSettings: TRadDeskSettings;
+  LOldNames: TArray<string>;
+  I: Integer;
+begin
+  SetLength(LOldNames, Desktop.Layout.Groups.Count);
+  for I := 0 to Desktop.Layout.Groups.Count - 1 do
+  begin
+    LOldNames[I] := Desktop.Layout.Groups[I].ColorName;
+    Desktop.Layout.Groups[I].ColorName := RAD_DESK_SKIN_COLORS[I mod Length(RAD_DESK_SKIN_COLORS)];
+  end;
+  LSettings := TRadDeskSettings.Default;
+  LSettings.Theme := RAD_DESK_THEME_SKIN;
+  LSettings.BackKind := bkTheme;
+  Desktop.ApplySettings(LSettings);
+  RootLookAndFeel.NativeStyle := False;
+  RootLookAndFeel.SkinName := 'WXI';
+  Desktop.SaveSnapshot(TPath.Combine(AFolder, '11_tema_wxi.png'));
+  RootLookAndFeel.SkinName := 'Office2019Black';
+  Desktop.SaveSnapshot(TPath.Combine(AFolder, '12_tema_office_siyah.png'));
+  RootLookAndFeel.SkinName := '';
+  for I := 0 to High(LOldNames) do
+    Desktop.Layout.Groups[I].ColorName := LOldNames[I];
 end;
 
 procedure TDemoForm.Shots(const AFolder: string);

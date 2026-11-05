@@ -97,6 +97,7 @@ contains
   rad.desktop.picker in '..\component\rad.desktop.picker.pas' {RadDeskPickerForm},
   rad.desktop.sources in '..\component\rad.desktop.sources.pas',
   rad.desktop.picture in '..\component\rad.desktop.picture.pas',
+  rad.desktop.skin in '..\component\rad.desktop.skin.pas',
   rad.desktop.appearance in '..\component\rad.desktop.appearance.pas' {RadDeskAppearanceForm},
   rad.desktop.menutree in '..\component\rad.desktop.menutree.pas',
   rad.desktop in '..\component\rad.desktop.pas',

@@ -237,6 +237,7 @@
         </DCCReference>
         <DCCReference Include="..\component\rad.desktop.sources.pas"/>
         <DCCReference Include="..\component\rad.desktop.picture.pas"/>
+        <DCCReference Include="..\component\rad.desktop.skin.pas"/>
         <DCCReference Include="..\component\rad.desktop.appearance.pas">
             <Form>RadDeskAppearanceForm</Form>
             <FormType>dfm</FormType>

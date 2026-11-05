@@ -26,6 +26,11 @@ that break something else in the kit.
 
 ### Added
 
+- `src/component/rad.desktop.skin.pas` — `TRadDeskSkin` (DevExpress tema renklerini `@Primary`, `@Success`, `@Warning`, `@Danger`, `@Question` adıyla çözer; `#RRGGBB`, `clRed`; `clDefault` temaya bırakır), `TRadDeskSkin.Theme` (masaüstü temasını etkin temadan kurar) ve `TRadDeskSkinWatcher` (tema/palet değişikliğini dinler). `RadKon` paketine eklendi.
+- ERP masaüstü DevExpress temasına uyar: `ThemeKind = tkSkin` ya da Görünüm penceresinde "Programın temasına uy". Tema değişince masaüstü kendiliğinden yeniden çizilir. Grup rengi menüsünde "Otomatik", beş tema rengi ve sabit renkler var; tema renkleri o anki temanın renkleriyle gösterilir.
+- `TRadDeskGroup.ColorName` ve `TRadDeskWidgetData.ColorName` (script: `W.ColorName := '@Danger'`): renk ad olarak saklanır, kullanıcının temasını izler. JSON anahtarı `colorName`; eski kayıtlar değişmeden açılır.
+- Testler: renk adının kaydı ve kopyası, widget imzası, tema yokken DevExpress yedek renkleri, WXI paleti, tema değişince masaüstünün ve grup renginin kendiliğinden güncellenmesi (dinleyici kapatılınca iki test kırmızı), zamanlayıcının yenilemesi. VCL testleri artık uygulama hatasını kayda geçiriyor, hata kutusu açıp takılmıyor.
+
 - `src/component/rad.desktop.menutree.pas` — `TRadDeskMenuTree`: ana menüyü `TcxTreeList`'e aktarır; tıklama/Enter öğeyi çalıştırır, `Suz` menü aramasının eşleştiricisiyle süzer, `Doldur` açık grupları ve seçili satırı korur, serbest kalan menü öğesinin düğümünü siler. `rad.desktop` giriş biriminden `TRadDesktop.MenuAgaci` ile kurulur; `RadKon` paketine eklendi.
 - `src/test/unit/rad.desktop.menutree.Tests.pas`, `src/test/scratch/rad_desktop/RunMenuTreeTests.dpr` — menü ağacının 9 testi.
 - `docs/specs/rad.search.md` — menü/kayıt araması: eşleştirme kuralları ve puan tablosu, kararlar (repository item yerine denetleyici, yalnız dizin önbelleği), 2. aşama (cari/stok) açık işleri.
@@ -113,11 +118,15 @@ that break something else in the kit.
 
 ### Fixed
 
+- `TRADDesktopView`: widget zamanlayıcısı `{$Q+}` ile derlenen uygulamada her saniye `EIntOverflow` veriyordu. Yenileme zamanı geçince `Integer(LDue - LNow)` işaretsiz çıkarması eksiye düşüyordu. Kullanıcı bunu kısayol penceresi açıkken art arda gelen hata kutuları olarak gördü. Sayaçlar artık `TThread.GetTickCount64` ile tutuluyor; böylece 49 günde bir sarma ve `LNow + MaxInt` taşması da ortadan kalktı. Klavyeyle arama zamanlayıcısı da 64-bit oldu. Test `Widget_TimerRefreshAfterDue_NoOverflow`: önce kırmızıydı (`EIntOverflow`), şimdi Win32 ve Win64'te yeşil.
 - `TRadDeskDraw.Dither`: taşma denetimiyle (`{$Q+}`) derlenen uygulamada (ERPPlus) her duvar kağıdı çiziminde `EIntOverflow` veriyordu; sözde rastgele üretecin 32-bit taşması artık 64-bit aritmetikle yapılıyor, çıktı pikselleri aynı. Masaüstü test derlemesi (`build_and_run.bat`) artık `-$Q+ -$R+` ile derleniyor; eski kodla VCL testleri takıldı, düzeltmeyle 35/36/5 test Win32 ve Win64'te geçiyor.
 - `TRADDesktopView`: klavyeyle bağlam menüsü (Shift+F10, Menü tuşu) odakta kutucuk yokken, boş masaüstü dahil, hiçbir şey açmıyordu: tıklama türü `hkNone` kalıyordu. Artık masaüstü menüsü açılıyor. Test `Keyboard_ContextMenu_NoFocus_OpensDesktopMenu` (önce kırmızı: `hkNone`).
 
 ### Changed
 
+- `TRadDeskThemeKind` sona `tkSkin` değerini aldı (DFM uyumlu; varsayılan `tkDark` aynı). `TRadDeskSettings.Theme` artık 2'ye kadar (`RAD_DESK_THEME_SKIN`).
+- `TRadDeskWidgetData.Color` (ya da `ColorName`) verilmişse yalnız grafiği değil bütün widget kutucuğunu renklendiriyor; belgede zaten "vurgu rengi" yazıyordu.
+- Masaüstü test derlemesi `%DCCX%` ile ek derleyici bayrağı alıyor (ör. `-GD` map dosyası). Demo her hatayı adresiyle `bin\demo_errors.txt`'e yazıyor; `-pick` seçeneği kısayol penceresini birkaç saniye modal açıp kapatıyor.
 - `TRadDeskMenuSource.IsShown`/`IsCommand`: menü öğesinin görünürlük ve "çalıştırılabilir yaprak" kuralı herkese açık sınıf yöntemi oldu; arama dizini ve menü ağacı aynı kuralı kullanıyor. `IsShown` öğenin eylemini görünürlüğe bakmadan önce günceller (önceden yalnız yaprak bilgisi okunurken güncelleniyordu), böylece `OnUpdate` ile gizlenen grup da atlanır.
 - `TRadConfig.RecordLoad<T>`/`RecordSave<T>`: kilitli, canlı belgede kayıt okuma/yazma. `Json` `d00e92f`'den beri kopya döndürdüğü için `Config.Json.Value._RecordSave` hiçbir şey kaydetmiyordu; tüketiciler bu iki yönteme geçmeli.
 - `TRadDeskNav.Fold` artık `TRadSearchMatch.Fold`'u kullanıyor: masaüstünde yazarak bulma `ş/s`, `ğ/g`, `ü/u`, `ö/o`, `ç/c`'yi de aynı sayar. `Fold_TurkishI_AndAccelerator` testi yeni kurala göre güncellendi.

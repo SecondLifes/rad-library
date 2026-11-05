@@ -15,7 +15,8 @@ uses
   Winapi.GDIPOBJ;
 
 type
-  TRadDeskThemeKind = (tkDark, tkLight);
+  /// <summary>tkSkin: built from the application's DevExpress skin (rad.desktop.skin).</summary>
+  TRadDeskThemeKind = (tkDark, tkLight, tkSkin);
 
   /// <summary>Colors are ARGB. Accents is the palette offered for groups.</summary>
   TRadDeskTheme = record
@@ -41,6 +42,7 @@ type
     Accents: TArray<Cardinal>;
     class function Dark: TRadDeskTheme; static;
     class function Light: TRadDeskTheme; static;
+    /// <summary>tkSkin gives Dark here: this unit has no DevExpress; TRadDeskSkin.Theme builds it.</summary>
     class function ForKind(AKind: TRadDeskThemeKind): TRadDeskTheme; static;
     /// <summary>AColor, or the accent picked by AIndex when AColor is 0.</summary>
     function Accent(AColor: Cardinal; AIndex: Integer): Cardinal;

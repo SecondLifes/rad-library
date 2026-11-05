@@ -23,6 +23,13 @@ uses
   rad.desktop.paint,
   rad.desktop.picture,
   Vcl.Graphics,
+  cxLookAndFeels,
+  cxLookAndFeelPainters,
+  dxCoreGraphics,
+  dxSkinsCore,
+  dxSkinWXI,
+  dxSkinOffice2019Black,
+  rad.desktop.skin,
   rad.desktop;
 
 type
@@ -44,6 +51,10 @@ type
     FChanges: Integer;
     FDenied: string;
     FMenuHit: TRadDeskHitKind;
+    FSkinName: string;
+    FNativeStyle: Boolean;
+    FAppError: string;
+    procedure AppException(Sender: TObject; E: Exception);
     procedure MenuShown(Sender: TObject; const AHit: TRadDeskHit; const AScreenPoint: TPoint;
       var AHandled: Boolean);
     procedure ViewChanged(Sender: TObject);
@@ -84,6 +95,11 @@ type
     [Test] procedure Background_BadPicture_FallsBackToTheme;
     [Test] procedure Picture_Place_Modes;
     [Test] procedure Dither_SameSeedSamePixels;
+    [Test] procedure SkinColor_NoSkin_UsesDevExpressFallback;
+    [Test] procedure SkinColor_Skin_ComesFromPalette;
+    [Test] procedure SkinTheme_FollowsSkinChangeLive;
+    [Test] procedure GroupColorName_FollowsSkinChangeLive;
+    [Test] procedure Widget_TimerRefreshAfterDue_NoOverflow;
   end;
 
   [TestFixture]
@@ -185,8 +201,18 @@ begin
   AConfirmed := True;
 end;
 
+procedure TDesktopViewTests.AppException(Sender: TObject; E: Exception);
+begin
+  // An exception in a timer or paint handler would open a dialog and hang the run; record it instead.
+  FAppError := E.ClassName + ': ' + E.Message + Format(' @ %p', [ExceptAddr]);
+end;
+
 procedure TDesktopViewTests.Setup;
 begin
+  FAppError := '';
+  Application.OnException := AppException;
+  FSkinName := RootLookAndFeel.SkinName;
+  FNativeStyle := RootLookAndFeel.NativeStyle;
   FRan := TRanList.Create;
   FCmds := TRadDeskCommands.Create;
   FCmds.Add(TListSource.Create(FRan));
@@ -220,6 +246,9 @@ begin
   FWidgets.Free;
   FCmds.Free;
   FRan.Free;
+  RootLookAndFeel.SkinName := FSkinName;
+  RootLookAndFeel.NativeStyle := FNativeStyle;
+  Application.OnException := nil;
 end;
 
 procedure TDesktopViewTests.Seed;
@@ -706,6 +735,129 @@ begin
     B.Free;
     A.Free;
   end;
+end;
+
+// The skin tests change the application-wide look; Setup saves it and TearDown restores it.
+procedure UseSkin(const ASkin: string);
+begin
+  RootLookAndFeel.NativeStyle := False;
+  RootLookAndFeel.SkinName := ASkin;
+end;
+
+function Luma(AArgb: Cardinal): Integer;
+begin
+  Result := (299 * ((AArgb shr 16) and $FF) + 587 * ((AArgb shr 8) and $FF) + 114 * (AArgb and $FF)) div 1000;
+end;
+
+procedure TDesktopViewTests.SkinColor_NoSkin_UsesDevExpressFallback;
+var
+  C: Cardinal;
+begin
+  UseSkin('');
+  Assert.IsTrue(TRadDeskSkin.TryResolve('@Danger', C));
+  Assert.AreEqual(Cardinal($FFFF0000), C, 'DevExpress shows @Danger as clRed without a skin');
+  Assert.IsTrue(TRadDeskSkin.TryResolve('@primary', C), 'names are case-insensitive');
+  Assert.AreEqual(Cardinal($FF000080), C, 'and @Primary as clNavy');
+  Assert.IsTrue(TRadDeskSkin.TryResolve('#336699', C));
+  Assert.AreEqual(Cardinal($FF336699), C);
+  Assert.IsTrue(TRadDeskSkin.TryResolve('clLime', C));
+  Assert.AreEqual(Cardinal($FF00FF00), C);
+  Assert.IsFalse(TRadDeskSkin.TryResolve('clDefault', C), 'clDefault means: the theme decides');
+  Assert.IsFalse(TRadDeskSkin.TryResolve('', C));
+  Assert.IsFalse(TRadDeskSkin.TryResolve('@Default', C));
+  Assert.IsFalse(TRadDeskSkin.TryResolve('@Yok', C));
+  Assert.IsFalse(TRadDeskSkin.TryResolve('#12', C));
+end;
+
+procedure TDesktopViewTests.SkinColor_Skin_ComesFromPalette;
+var
+  C: Cardinal;
+  LPalette: IdxColorPalette;
+begin
+  UseSkin('WXI');
+  LPalette := RootLookAndFeel.Painter.ActiveColorPalette;
+  Assert.IsNotNull(LPalette, 'WXI is a vector skin with a palette');
+  Assert.IsTrue(TRadDeskSkin.TryResolve('@Danger', C));
+  Assert.AreEqual(TRadDeskDraw.FromColor(TdxAlphaColors.ToColor(LPalette.GetFillColor('Red'))), C,
+    '@Danger is the palette''s Red');
+end;
+
+procedure TDesktopViewTests.SkinTheme_FollowsSkinChangeLive;
+var
+  S: TRadDeskSettings;
+  C: Cardinal;
+begin
+  UseSkin('WXI');
+  S := FView.Layout.Settings;
+  S.Theme := RAD_DESK_THEME_SKIN;
+  FView.ApplySettings(S);
+  Assert.IsTrue(Luma(FView.Theme.WallTop) > 128, 'WXI is light');
+  Assert.IsTrue(TRadDeskSkin.TryResolve('@Success', C));
+  Assert.AreEqual(C, FView.Theme.Up, 'a rising trend uses @Success');
+  UseSkin('Office2019Black');
+  // No Rebuild call: the view listens to the skin itself.
+  Assert.IsTrue(Luma(FView.Theme.WallTop) < 128, 'Office2019Black is dark');
+  Assert.IsTrue(TRadDeskSkin.TryResolve('@Danger', C));
+  Assert.AreEqual(C, FView.Theme.Down);
+end;
+
+procedure TDesktopViewTests.GroupColorName_FollowsSkinChangeLive;
+var
+  G: TRadDeskGroup;
+  C: Cardinal;
+
+  function AccentOfA: Cardinal;
+  var
+    LView: TRadDeskGroupView;
+  begin
+    Result := 0;
+    for LView in FView.GroupViews do
+      if LView.Group = G then
+        Exit(LView.Accent);
+  end;
+
+begin
+  UseSkin('');
+  G := FView.Layout.Groups[0];
+  G.ColorName := '@Warning';
+  FView.Rebuild;
+  Assert.AreEqual(Cardinal($FFFFFF00), AccentOfA, 'no skin: DevExpress shows @Warning as clYellow');
+  UseSkin('WXI');
+  Assert.IsTrue(TRadDeskSkin.TryResolve('@Warning', C));
+  Assert.AreNotEqual(Cardinal($FFFFFF00), C, 'the skin has its own yellow');
+  Assert.AreEqual(C, AccentOfA, 'the group follows the skin without a rebuild call');
+  G.ColorName := RAD_DESK_COLOR_DEFAULT;
+  FView.Rebuild;
+  Assert.AreEqual(FView.Theme.Accent(0, 0), AccentOfA, 'clDefault: the theme picks');
+end;
+
+procedure TDesktopViewTests.Widget_TimerRefreshAfterDue_NoOverflow;
+const
+  CWaitMs = 3000;
+var
+  LCount, LStart: Integer;
+  LWatch: TStopwatch;
+begin
+  LCount := 0;
+  FWidgets.Add(TRadDeskFuncWidget.Create('tik', 'Tik', dsSmall, 1,
+    procedure(ASettings: string; AData: TRadDeskWidgetData)
+    begin
+      Inc(LCount);
+      AData.Value := IntToStr(LCount);
+    end));
+  FView.AddWidget(FView.Layout.Groups[0], 'tik');
+  FView.RefreshAllWidgets;
+  // AddWidget and RefreshAllWidgets already fetched: only a fetch after this one came from the timer.
+  LStart := LCount;
+  // Seen in the demo built with {$Q+}: once the due time passed, the timer raised EIntOverflow each tick.
+  LWatch := TStopwatch.StartNew;
+  while (LCount = LStart) and (FAppError = '') and (LWatch.ElapsedMilliseconds < CWaitMs) do
+  begin
+    Application.ProcessMessages;
+    Sleep(10);
+  end;
+  Assert.AreEqual('', FAppError);
+  Assert.IsTrue(LCount > LStart, 'the timer refreshed the widget again');
 end;
 
 { TDesktopStoreTests }

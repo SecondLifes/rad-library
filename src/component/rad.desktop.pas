@@ -27,6 +27,7 @@ uses
   rad.desktop.commands,
   rad.desktop.widgets,
   rad.desktop.paint,
+  rad.desktop.skin,
   rad.desktop.store,
   rad.desktop.sources,
   rad.desktop.menutree,
@@ -61,6 +62,7 @@ type
   TRadDeskTrend = rad.desktop.widgets.TRadDeskTrend;
   TRadDeskTheme = rad.desktop.paint.TRadDeskTheme;
   TRadDeskThemeKind = rad.desktop.paint.TRadDeskThemeKind;
+  TRadDeskSkin = rad.desktop.skin.TRadDeskSkin;
   TRadDeskStore = rad.desktop.store.TRadDeskStore;
 
 const
@@ -77,6 +79,10 @@ const
   dtDown = rad.desktop.widgets.dtDown;
   tkDark = rad.desktop.paint.tkDark;
   tkLight = rad.desktop.paint.tkLight;
+  /// <summary>Follow the application's DevExpress skin and palette, live.</summary>
+  tkSkin = rad.desktop.paint.tkSkin;
+  RAD_DESK_THEME_SKIN = rad.desktop.core.RAD_DESK_THEME_SKIN;
+  RAD_DESK_COLOR_DEFAULT = rad.desktop.core.RAD_DESK_COLOR_DEFAULT;
   deAuto = rad.desktop.view.deAuto;
   deFull = rad.desktop.view.deFull;
   deReduced = rad.desktop.view.deReduced;

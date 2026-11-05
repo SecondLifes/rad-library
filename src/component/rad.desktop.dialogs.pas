@@ -65,7 +65,9 @@ type
     FGroupId: string;
     FItemId: string;
     FCell: TPoint;
-    procedure BuildColors;
+    function AddColorItem(const ACaption, AName: string; ATag: Integer; AColor: Cardinal;
+      AChecked: Boolean): TMenuItem;
+    procedure BuildColors(AGroup: TObject);
     procedure BuildWidgets;
     procedure ColorClick(Sender: TObject);
     procedure WidgetClick(Sender: TObject);
@@ -88,11 +90,17 @@ uses
   rad.desktop.core,
   rad.desktop.widgets,
   rad.desktop.paint,
+  rad.desktop.skin,
   rad.desktop.picker,
   rad.desktop.view;
 
 const
   CColorNames: array[0..7] of string = ('Mavi', 'Yeşil', 'Turuncu', 'Kırmızı', 'Mor', 'Pembe', 'Turkuaz', 'Gri');
+  // Same order as RAD_DESK_SKIN_COLORS.
+  CSkinColorNames: array[0..4] of string = ('Tema: Birincil', 'Tema: Başarı', 'Tema: Uyarı', 'Tema: Tehlike',
+    'Tema: Soru');
+  CAutoColor = 'Otomatik (tema seçer)';
+  CNoTag = -1;
   CSwatchSize = 14;
 
 function View(ASelf: TRadDeskMenus): TRADDesktopView; inline;
@@ -175,7 +183,7 @@ begin
   LGroup := CurrentGroup(Self);
   if not Assigned(LGroup) then
     Exit;
-  BuildColors;
+  BuildColors(LGroup);
   BuildWidgets;
   miGroupDashboard.Visible := View(Self).AllowDashboards;
   if LGroup.Style = gsFolder then
@@ -220,30 +228,51 @@ begin
   Result.TransparentColor := clFuchsia;
 end;
 
-procedure TRadDeskMenus.BuildColors;
+function TRadDeskMenus.AddColorItem(const ACaption, AName: string; ATag: Integer; AColor: Cardinal;
+  AChecked: Boolean): TMenuItem;
 var
-  LTheme: TRadDeskTheme;
-  LItem: TMenuItem;
   LBmp: TBitmap;
+begin
+  Result := TMenuItem.Create(Self);
+  Result.Caption := ACaption;
+  Result.Hint := AName;
+  Result.Tag := ATag;
+  Result.RadioItem := True;
+  Result.Checked := AChecked;
+  Result.OnClick := ColorClick;
+  LBmp := SwatchBitmap(AColor);
+  try
+    Result.Bitmap.Assign(LBmp);
+  finally
+    LBmp.Free;
+  end;
+  miGroupColor.Add(Result);
+end;
+
+// Rebuilt on every popup: the skin colors are drawn as the current skin shows them.
+procedure TRadDeskMenus.BuildColors(AGroup: TObject);
+var
+  LGroup: TRadDeskGroup;
+  LFixed: TArray<Cardinal>;
+  LSep: TMenuItem;
+  LAuto: Boolean;
   I: Integer;
 begin
-  if miGroupColor.Count > 0 then
-    Exit;
-  LTheme := TRadDeskTheme.Dark;
-  for I := 0 to High(LTheme.Accents) do
-  begin
-    LItem := TMenuItem.Create(Self);
-    LItem.Caption := CColorNames[I mod Length(CColorNames)];
-    LItem.Tag := I;
-    LItem.OnClick := ColorClick;
-    LBmp := SwatchBitmap(LTheme.Accents[I]);
-    try
-      LItem.Bitmap.Assign(LBmp);
-    finally
-      LBmp.Free;
-    end;
-    miGroupColor.Add(LItem);
-  end;
+  LGroup := AGroup as TRadDeskGroup;
+  miGroupColor.Clear;
+  LAuto := ((LGroup.ColorName = '') or SameText(LGroup.ColorName, RAD_DESK_COLOR_DEFAULT)) and (LGroup.Color = 0);
+  AddColorItem(CAutoColor, RAD_DESK_COLOR_DEFAULT, CNoTag,
+    View(Self).Theme.Accent(0, View(Self).Layout.Groups.IndexOf(LGroup)), LAuto);
+  for I := 0 to High(RAD_DESK_SKIN_COLORS) do
+    AddColorItem(CSkinColorNames[I], RAD_DESK_SKIN_COLORS[I], CNoTag,
+      TRadDeskSkin.ColorOf(RAD_DESK_SKIN_COLORS[I], 0), SameText(LGroup.ColorName, RAD_DESK_SKIN_COLORS[I]));
+  LSep := TMenuItem.Create(Self);
+  LSep.Caption := cLineCaption;
+  miGroupColor.Add(LSep);
+  LFixed := TRadDeskTheme.Dark.Accents;
+  for I := 0 to High(LFixed) do
+    AddColorItem(CColorNames[I mod Length(CColorNames)], '', I, LFixed[I],
+      (LGroup.ColorName = '') and (LGroup.Color = LFixed[I]));
 end;
 
 procedure TRadDeskMenus.BuildWidgets;
@@ -272,7 +301,19 @@ begin
   LGroup := CurrentGroup(Self);
   if not Assigned(LGroup) then
     Exit;
-  LGroup.Color := TRadDeskTheme.Dark.Accents[TMenuItem(Sender).Tag];
+  if TMenuItem(Sender).Tag = CNoTag then
+  begin
+    // A skin color or clDefault: the name is stored, the color is looked up at paint time.
+    LGroup.Color := 0;
+    LGroup.ColorName := TMenuItem(Sender).Hint;
+    if SameText(LGroup.ColorName, RAD_DESK_COLOR_DEFAULT) then
+      LGroup.ColorName := '';
+  end
+  else
+  begin
+    LGroup.ColorName := '';
+    LGroup.Color := TRadDeskTheme.Dark.Accents[TMenuItem(Sender).Tag];
+  end;
   View(Self).Changed;
 end;
 

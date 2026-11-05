@@ -94,7 +94,8 @@ object RadDeskAppearanceForm: TRadDeskAppearanceForm
     Items.Strings = (
       'Uygulama varsay'#305'lan'#305
       'Koyu'
-      'A'#231#305'k')
+      'A'#231#305'k'
+      'Program'#305'n temas'#305'na uy (DevExpress)')
   end
   object cbBack: TComboBox
     Left = 140

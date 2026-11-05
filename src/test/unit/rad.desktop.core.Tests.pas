@@ -33,6 +33,8 @@ type
     [Test] procedure MoveItem_UnknownItem_ReturnsFalse;
     [Test] procedure Settings_RoundTrip_AndClamped;
     [Test] procedure IconStyle_RoundTrip_AndTwoByTwo;
+    [Test] procedure ColorName_RoundTrip_AndCloned;
+    [Test] procedure WidgetData_ColorName_InSignatureAndAssign;
   end;
 
   [TestFixture]
@@ -415,7 +417,7 @@ begin
     Assert.AreEqual(35, LDst.Settings.Dim);
     Assert.IsTrue(LDst.FromJson('{"schema":1,"settings":{"cellSize":500,"theme":9,"backKind":77,"dim":-4}}'));
     Assert.AreEqual(96, LDst.Settings.CellSize);
-    Assert.AreEqual(1, LDst.Settings.Theme);
+    Assert.AreEqual(RAD_DESK_THEME_SKIN, LDst.Settings.Theme, 'clamped to the last theme: the skin');
     Assert.IsTrue(LDst.Settings.BackKind = bkTheme, 'unknown kind keeps the default');
     Assert.AreEqual(0, LDst.Settings.Dim);
     LDst.Clear;
@@ -442,6 +444,57 @@ begin
   finally
     LDst.Free;
     LSrc.Free;
+  end;
+end;
+
+procedure TDesktopModelTests.ColorName_RoundTrip_AndCloned;
+var
+  LSrc, LDst: TRadDeskLayout;
+  G, LClone: TRadDeskGroup;
+begin
+  LSrc := TRadDeskLayout.Create;
+  LDst := TRadDeskLayout.Create;
+  try
+    G := LSrc.AddGroup('Satış', gsBox);
+    G.ColorName := '@Danger';
+    LSrc.AddGroup('Eski', gsBox).Color := $FF10B981;
+    Assert.IsTrue(LDst.FromJson(LSrc.ToJson));
+    Assert.AreEqual('@Danger', LDst.Groups[0].ColorName);
+    Assert.AreEqual('', LDst.Groups[1].ColorName, 'a fixed color has no name');
+    Assert.AreEqual(Cardinal($FF10B981), LDst.Groups[1].Color);
+    Assert.IsTrue(LDst.FromJson('{"schema":1,"groups":[{"id":"g1","title":"Eski kayit"}]}'),
+      'a layout saved before color names still loads');
+    Assert.AreEqual('', LDst.Groups[0].ColorName);
+    LClone := G.Clone;
+    try
+      Assert.AreEqual('@Danger', LClone.ColorName);
+    finally
+      LClone.Free;
+    end;
+  finally
+    LDst.Free;
+    LSrc.Free;
+  end;
+end;
+
+procedure TDesktopModelTests.WidgetData_ColorName_InSignatureAndAssign;
+var
+  A, B: TRadDeskWidgetData;
+  LBefore: string;
+begin
+  A := TRadDeskWidgetData.Create;
+  B := TRadDeskWidgetData.Create;
+  try
+    LBefore := A.Signature;
+    A.ColorName := '@Success';
+    Assert.AreNotEqual(LBefore, A.Signature, 'a new color must repaint');
+    B.Assign(A);
+    Assert.AreEqual('@Success', B.ColorName);
+    B.Clear;
+    Assert.AreEqual('', B.ColorName);
+  finally
+    B.Free;
+    A.Free;
   end;
 end;
 

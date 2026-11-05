@@ -2,8 +2,8 @@
 
 (* Script widgets of the ERP desktop (docs/specs/rad.desktop.md): every routine named
    '<Kod>_Yenile(W: TRadDeskWidgetData)' in a 'kutuphane' script becomes the widget provider
-   'script:<Kod>'. The script only fills W (Title, Value, SubText, Trend, AddLine, AddPoint,
-   Settings); the desktop draws it. Runs on the main thread under a deadline, so a stuck script
+   'script:<Kod>'. The script only fills W (Title, Value, SubText, Trend, ColorName, AddLine,
+   AddPoint, Settings); the desktop draws it. Runs on the main thread under a deadline, so a stuck script
    is cut by ERadScriptTimeout and shown as an error on its own tile. *)
 
 interface

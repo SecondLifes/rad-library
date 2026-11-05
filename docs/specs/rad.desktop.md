@@ -199,6 +199,24 @@ Kayıt anahtarları (`TRadStateKey`):
 - Sağ tık menüleri ve diyaloglar DFM'dedir: `rad.desktop.dialogs.pas/.dfm`.
 - Yeni kısayol seçicisinde aranabilir bir komut listesi vardır.
 
+### DevExpress tema renkleri (2026-11-05)
+
+- `src/component/rad.desktop.skin.pas`:
+  - `TRadDeskSkin.TryResolve`: `@Primary`, `@Success`, `@Warning`, `@Danger`, `@Question` adlarını
+    etkin DevExpress temasının paletinden çözer. Yöntem DevExpress'in kendi renk düzenleyicisinin
+    yöntemidir (`TdxColorData.GetDisplayAlphaColor`); tema yokken DevExpress'in yedek renkleri gelir
+    (`@Danger` = clRed). `#RRGGBB` ve `clRed` biçimleri de çözülür. `clDefault`: renk temaya bırakılır.
+  - `TRadDeskSkin.Theme`: masaüstü temasını etkin temadan kurar. Açık/koyu, temanın içerik renginden
+    seçilir; vurgu ve eğilim renkleri tema renkleridir.
+  - `TRadDeskSkinWatcher`: `RootLookAndFeel` dinleyicisi. Tema, palet ya da NativeStyle değişince
+    görünüm kendiliğinden yeniden çizilir.
+- Grup ve widget rengi ad olarak saklanır (`colorName`); renk çizimde çözülür, yani kullanıcının temasını
+  izler. Sayısal `color` eski kayıtlar için kalır; ad çözülürse ad kazanır.
+- `TRadDeskSettings.Theme = RAD_DESK_THEME_SKIN (2)` ve `ThemeKind = tkSkin`: masaüstü uygulamanın temasına
+  uyar. Görünüm penceresinde "Programın temasına uy (DevExpress)".
+- `TdxColorDataHelper` DevExpress'te "for internal use" işaretlidir. Bir sürümde değişirse derleme
+  hatası verir, sessizce yanlış renk vermez.
+
 ## Widget
 
 - `src/core/rad.desktop.widgets.pas`:

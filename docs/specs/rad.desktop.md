@@ -212,8 +212,15 @@ Kayıt anahtarları (`TRadStateKey`):
     görünüm kendiliğinden yeniden çizilir.
 - Grup ve widget rengi ad olarak saklanır (`colorName`); renk çizimde çözülür, yani kullanıcının temasını
   izler. Sayısal `color` eski kayıtlar için kalır; ad çözülürse ad kazanır.
-- `TRadDeskSettings.Theme = RAD_DESK_THEME_SKIN (2)` ve `ThemeKind = tkSkin`: masaüstü uygulamanın temasına
-  uyar. Görünüm penceresinde "Programın temasına uy (DevExpress)".
+- Varsayılan `ThemeKind = tkSkin`: masaüstü ayrıca seçilmeden uygulamanın temasına uyar. Görünüm
+  penceresinde ilk seçenek "Programın teması (varsayılan)"; Koyu ve Açık sabit temalardır.
+  `Settings.Theme = 2` eski kayıtlardan gelir, varsayılanla aynıdır.
+- Temadan alınan renkler: içerik rengi (açık/koyu kararı, duvar kağıdı tabanı, cam panel), içerik yazı
+  rengi (bütün yazılar), `@Primary` (duvar kağıdı tonu, ilk parıltı, odak, üzerine gelme, basma),
+  `@Success` (ikinci parıltı, yükselen eğilim), `@Danger` (düşen eğilim), `@Warning` (bozuk komut), beşi
+  birden (grup renkleri ve renk galerisinin ilk sırası).
+- Grup rengi `TRadDeskColorForm` (DevExpress Office galerisi) ile seçilir; temanın adlı renklerinden biri
+  seçilirse ad saklanır.
 - `TdxColorDataHelper` DevExpress'te "for internal use" işaretlidir. Bir sürümde değişirse derleme
   hatası verir, sessizce yanlış renk vermez.
 

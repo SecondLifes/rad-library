@@ -30,6 +30,9 @@ uses
   dxSkinWXI,
   dxSkinOffice2019Black,
   rad.desktop.skin,
+  rad.desktop.picker,
+  rad.desktop.appearance,
+  rad.desktop.color,
   rad.desktop;
 
 type
@@ -100,6 +103,10 @@ type
     [Test] procedure SkinTheme_FollowsSkinChangeLive;
     [Test] procedure GroupColorName_FollowsSkinChangeLive;
     [Test] procedure Widget_TimerRefreshAfterDue_NoOverflow;
+    [Test] procedure ThemeKind_DefaultFollowsSkin;
+    [Test] procedure Picker_CategoryChecksAll_SearchKeepsChecks;
+    [Test] procedure Appearance_LegacySkinValue_ShowsDefault;
+    [Test] procedure ColorForm_SkinColorStoredByName;
   end;
 
   [TestFixture]
@@ -858,6 +865,82 @@ begin
   end;
   Assert.AreEqual('', FAppError);
   Assert.IsTrue(LCount > LStart, 'the timer refreshed the widget again');
+end;
+
+procedure TDesktopViewTests.ThemeKind_DefaultFollowsSkin;
+begin
+  Assert.IsTrue(FView.ThemeKind = tkSkin, 'no setting needed to follow the program');
+  Assert.AreEqual(-1, FView.Layout.Settings.Theme);
+  UseSkin('Office2019Black');
+  Assert.IsTrue(Luma(FView.Theme.WallTop) < 128, 'dark skin, dark desktop');
+  UseSkin('WXI');
+  Assert.IsTrue(Luma(FView.Theme.WallTop) > 128, 'light skin, light desktop');
+  Assert.IsTrue(FView.Theme.GlassTint shr 24 >= $C0, 'on a light skin the panels are near-opaque');
+end;
+
+procedure TDesktopViewTests.Picker_CategoryChecksAll_SearchKeepsChecks;
+var
+  LForm: TRadDeskPickerForm;
+  LCmds: TRadDeskCommandInfos;
+  LIds: TArray<string>;
+begin
+  LCmds := [TRadDeskCommandInfo.Make('t:Fatura', 'Satış Faturası', 'Satış'),
+    TRadDeskCommandInfo.Make('t:Irsaliye', 'Satış İrsaliyesi', 'Satış'),
+    TRadDeskCommandInfo.Make('t:Kasa', 'Kasa Hareketleri', 'Finans')];
+  LForm := TRadDeskPickerForm.Create(nil);
+  try
+    LForm.Load(LCmds);
+    LForm.CheckCommand('t:Kasa', True);
+    LIds := LForm.CheckedIds;
+    Assert.AreEqual(1, Length(LIds));
+    LForm.edtSearch.Text := 'İRSALİYE';
+    Assert.AreEqual(1, LForm.tlCommands.Root.Count, 'Turkish-aware search leaves one category');
+    LForm.edtSearch.Text := '';
+    Assert.AreEqual(1, Length(LForm.CheckedIds), 'a filtered-out check survives');
+    LForm.tlCommands.Root.Items[0].Checked := True;
+    LIds := LForm.CheckedIds;
+    Assert.AreEqual(3, Length(LIds), 'checking Satış checks both of its commands');
+    Assert.AreEqual('t:Fatura', LIds[0], 'command order, not click order');
+  finally
+    LForm.Free;
+  end;
+end;
+
+procedure TDesktopViewTests.Appearance_LegacySkinValue_ShowsDefault;
+var
+  LForm: TRadDeskAppearanceForm;
+  S: TRadDeskSettings;
+begin
+  LForm := TRadDeskAppearanceForm.Create(nil);
+  try
+    S := TRadDeskSettings.Default;
+    S.Theme := RAD_DESK_THEME_SKIN;
+    LForm.Load(S);
+    Assert.AreEqual(0, LForm.cbTheme.ItemIndex, 'the old explicit skin value is now the default item');
+    S.Theme := 1;
+    LForm.Load(S);
+    Assert.AreEqual(2, LForm.cbTheme.ItemIndex);
+  finally
+    LForm.Free;
+  end;
+end;
+
+procedure TDesktopViewTests.ColorForm_SkinColorStoredByName;
+var
+  LForm: TRadDeskColorForm;
+begin
+  UseSkin('WXI');
+  LForm := TRadDeskColorForm.Create(nil);
+  try
+    LForm.PickColor(TRadDeskDraw.ToColor(TRadDeskSkin.ColorOf('@Danger', 0)));
+    Assert.AreEqual('@Danger', LForm.ChosenName, 'a skin colour is kept by name');
+    Assert.AreEqual(Cardinal(0), LForm.ChosenColor);
+    LForm.PickColor(clOlive);
+    Assert.AreEqual('', LForm.ChosenName);
+    Assert.AreEqual(TRadDeskDraw.FromColor(clOlive), LForm.ChosenColor, 'any other colour is fixed');
+  finally
+    LForm.Free;
+  end;
 end;
 
 { TDesktopStoreTests }

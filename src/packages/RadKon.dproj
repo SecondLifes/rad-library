@@ -242,6 +242,10 @@
             <Form>RadDeskAppearanceForm</Form>
             <FormType>dfm</FormType>
         </DCCReference>
+        <DCCReference Include="..\component\rad.desktop.color.pas">
+            <Form>RadDeskColorForm</Form>
+            <FormType>dfm</FormType>
+        </DCCReference>
         <DCCReference Include="..\component\rad.desktop.menutree.pas"/>
         <DCCReference Include="..\component\rad.desktop.pas"/>
         <DCCReference Include="..\core\rad.search.match.pas"/>

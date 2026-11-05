@@ -3,95 +3,102 @@ object RadDeskPickerForm: TRadDeskPickerForm
   Top = 0
   BorderIcons = [biSystemMenu]
   Caption = 'K'#305'sayol ekle'
-  ClientHeight = 520
-  ClientWidth = 560
+  ClientHeight = 540
+  ClientWidth = 580
   Color = clWindow
   Font.Charset = DEFAULT_CHARSET
   Font.Color = clWindowText
   Font.Height = -12
   Font.Name = 'Segoe UI'
   Font.Style = []
-  KeyPreview = False
   Position = poOwnerFormCenter
   TextHeight = 15
   object pnlTop: TPanel
     Left = 0
     Top = 0
-    Width = 560
-    Height = 48
+    Width = 580
+    Height = 52
     Align = alTop
     BevelOuter = bvNone
-    Padding.Left = 12
-    Padding.Top = 12
-    Padding.Right = 12
+    Padding.Left = 14
+    Padding.Top = 14
+    Padding.Right = 14
     Padding.Bottom = 8
     ParentColor = True
     TabOrder = 0
-    object edtSearch: TEdit
-      Left = 12
-      Top = 12
-      Width = 536
-      Height = 28
+    object edtSearch: TcxTextEdit
+      Left = 14
+      Top = 14
       Align = alClient
+      Properties.OnChange = edtSearchChange
       TabOrder = 0
       TextHint = 'Komut ya da kategori ara...'
-      OnChange = edtSearchChange
       OnKeyDown = edtSearchKeyDown
+      Width = 552
     end
   end
-  object lvCommands: TListView
+  object tlCommands: TcxTreeList
     AlignWithMargins = True
-    Left = 12
-    Top = 48
-    Width = 536
-    Height = 420
-    Margins.Left = 12
+    Left = 14
+    Top = 52
+    Width = 552
+    Height = 432
+    Margins.Left = 14
     Margins.Top = 0
-    Margins.Right = 12
+    Margins.Right = 14
     Margins.Bottom = 0
     Align = alClient
-    BorderStyle = bsNone
-    Checkboxes = True
-    Columns = <
+    Bands = <
       item
-        Caption = 'Komut'
-        Width = 320
-      end
-      item
-        Caption = 'Kategori'
-        Width = 190
       end>
-    GroupView = True
-    HideSelection = False
-    ReadOnly = True
-    RowSelect = True
+    Navigator.Buttons.CustomButtons = <>
+    OptionsCustomizing.BandCustomizing = False
+    OptionsCustomizing.ColumnMoving = False
+    OptionsData.Editing = False
+    OptionsData.Deleting = False
+    OptionsSelection.CellSelect = False
+    OptionsView.CheckGroups = True
+    OptionsView.ColumnAutoWidth = True
+    ScrollbarAnnotations.CustomAnnotations = <>
     TabOrder = 1
-    ViewStyle = vsReport
-    OnDblClick = lvCommandsDblClick
-    OnItemChecked = lvCommandsItemChecked
+    OnDblClick = tlCommandsDblClick
+    OnNodeCheckChanged = tlCommandsNodeCheckChanged
+    object colCaption: TcxTreeListColumn
+      Caption.Text = 'Komut'
+      Width = 340
+      Position.ColIndex = 0
+      Position.RowIndex = 0
+      Position.BandIndex = 0
+    end
+    object colCategory: TcxTreeListColumn
+      Caption.Text = 'Kategori'
+      Width = 190
+      Position.ColIndex = 1
+      Position.RowIndex = 0
+      Position.BandIndex = 0
+    end
   end
   object pnlBottom: TPanel
     Left = 0
-    Top = 468
-    Width = 560
-    Height = 52
+    Top = 484
+    Width = 580
+    Height = 56
     Align = alBottom
     BevelOuter = bvNone
     ParentColor = True
     TabOrder = 2
     DesignSize = (
-      560
-      52)
-    object lblCount: TLabel
-      Left = 12
+      580
+      56)
+    object lblCount: TcxLabel
+      Left = 14
       Top = 18
-      Width = 3
-      Height = 15
+      Transparent = True
     end
-    object btnOk: TButton
-      Left = 352
-      Top = 10
-      Width = 92
+    object btnOk: TcxButton
+      Left = 370
+      Top = 12
+      Width = 96
       Height = 32
       Anchors = [akTop, akRight]
       Caption = 'Ekle'
@@ -100,10 +107,10 @@ object RadDeskPickerForm: TRadDeskPickerForm
       ModalResult = 1
       TabOrder = 0
     end
-    object btnCancel: TButton
-      Left = 456
-      Top = 10
-      Width = 92
+    object btnCancel: TcxButton
+      Left = 472
+      Top = 12
+      Width = 96
       Height = 32
       Anchors = [akTop, akRight]
       Cancel = True

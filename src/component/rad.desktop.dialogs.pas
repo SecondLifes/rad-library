@@ -1,7 +1,8 @@
 ﻿unit rad.desktop.dialogs;
 
 (* Context menus of the ERP desktop. The menus are designed in the DFM; only the data-driven entries
-   (group colors, widget providers) are created in code. *)
+   (widget providers) are created in code. Standard popup menus: a TdxSkinController skins them
+   (UseSkinsInPopupMenus, True by default). Questions use the DevExpress input dialog. *)
 
 interface
 
@@ -52,6 +53,7 @@ type
     procedure miGroupAddClick(Sender: TObject);
     procedure miGroupDashboardClick(Sender: TObject);
     procedure miGroupRenameClick(Sender: TObject);
+    procedure miGroupColorClick(Sender: TObject);
     procedure miGroupStyleClick(Sender: TObject);
     procedure miGroupCollapseClick(Sender: TObject);
     procedure miGroupDeleteClick(Sender: TObject);
@@ -65,11 +67,7 @@ type
     FGroupId: string;
     FItemId: string;
     FCell: TPoint;
-    function AddColorItem(const ACaption, AName: string; ATag: Integer; AColor: Cardinal;
-      AChecked: Boolean): TMenuItem;
-    procedure BuildColors(AGroup: TObject);
     procedure BuildWidgets;
-    procedure ColorClick(Sender: TObject);
     procedure WidgetClick(Sender: TObject);
     procedure PrepareDesktop;
     procedure PrepareGroup;
@@ -86,22 +84,12 @@ implementation
 {$R *.dfm}
 
 uses
-  Vcl.Dialogs,
+  dxInputDialogs,
   rad.desktop.core,
   rad.desktop.widgets,
-  rad.desktop.paint,
-  rad.desktop.skin,
   rad.desktop.picker,
+  rad.desktop.color,
   rad.desktop.view;
-
-const
-  CColorNames: array[0..7] of string = ('Mavi', 'Yeşil', 'Turuncu', 'Kırmızı', 'Mor', 'Pembe', 'Turkuaz', 'Gri');
-  // Same order as RAD_DESK_SKIN_COLORS.
-  CSkinColorNames: array[0..4] of string = ('Tema: Birincil', 'Tema: Başarı', 'Tema: Uyarı', 'Tema: Tehlike',
-    'Tema: Soru');
-  CAutoColor = 'Otomatik (tema seçer)';
-  CNoTag = -1;
-  CSwatchSize = 14;
 
 function View(ASelf: TRadDeskMenus): TRADDesktopView; inline;
 begin
@@ -183,7 +171,6 @@ begin
   LGroup := CurrentGroup(Self);
   if not Assigned(LGroup) then
     Exit;
-  BuildColors(LGroup);
   BuildWidgets;
   miGroupDashboard.Visible := View(Self).AllowDashboards;
   if LGroup.Style = gsFolder then
@@ -215,66 +202,6 @@ begin
   miSizeLarge.Checked := LItem.Size = dsLarge;
 end;
 
-function SwatchBitmap(AColor: Cardinal): TBitmap;
-begin
-  Result := TBitmap.Create;
-  Result.SetSize(CSwatchSize, CSwatchSize);
-  Result.Canvas.Brush.Color := clFuchsia;
-  Result.Canvas.FillRect(Rect(0, 0, CSwatchSize, CSwatchSize));
-  Result.Canvas.Brush.Color := TRadDeskDraw.ToColor(AColor);
-  Result.Canvas.Pen.Color := TRadDeskDraw.ToColor(TRadDeskDraw.Shade(AColor, -0.3));
-  Result.Canvas.Ellipse(1, 1, CSwatchSize - 1, CSwatchSize - 1);
-  Result.Transparent := True;
-  Result.TransparentColor := clFuchsia;
-end;
-
-function TRadDeskMenus.AddColorItem(const ACaption, AName: string; ATag: Integer; AColor: Cardinal;
-  AChecked: Boolean): TMenuItem;
-var
-  LBmp: TBitmap;
-begin
-  Result := TMenuItem.Create(Self);
-  Result.Caption := ACaption;
-  Result.Hint := AName;
-  Result.Tag := ATag;
-  Result.RadioItem := True;
-  Result.Checked := AChecked;
-  Result.OnClick := ColorClick;
-  LBmp := SwatchBitmap(AColor);
-  try
-    Result.Bitmap.Assign(LBmp);
-  finally
-    LBmp.Free;
-  end;
-  miGroupColor.Add(Result);
-end;
-
-// Rebuilt on every popup: the skin colors are drawn as the current skin shows them.
-procedure TRadDeskMenus.BuildColors(AGroup: TObject);
-var
-  LGroup: TRadDeskGroup;
-  LFixed: TArray<Cardinal>;
-  LSep: TMenuItem;
-  LAuto: Boolean;
-  I: Integer;
-begin
-  LGroup := AGroup as TRadDeskGroup;
-  miGroupColor.Clear;
-  LAuto := ((LGroup.ColorName = '') or SameText(LGroup.ColorName, RAD_DESK_COLOR_DEFAULT)) and (LGroup.Color = 0);
-  AddColorItem(CAutoColor, RAD_DESK_COLOR_DEFAULT, CNoTag,
-    View(Self).Theme.Accent(0, View(Self).Layout.Groups.IndexOf(LGroup)), LAuto);
-  for I := 0 to High(RAD_DESK_SKIN_COLORS) do
-    AddColorItem(CSkinColorNames[I], RAD_DESK_SKIN_COLORS[I], CNoTag,
-      TRadDeskSkin.ColorOf(RAD_DESK_SKIN_COLORS[I], 0), SameText(LGroup.ColorName, RAD_DESK_SKIN_COLORS[I]));
-  LSep := TMenuItem.Create(Self);
-  LSep.Caption := cLineCaption;
-  miGroupColor.Add(LSep);
-  LFixed := TRadDeskTheme.Dark.Accents;
-  for I := 0 to High(LFixed) do
-    AddColorItem(CColorNames[I mod Length(CColorNames)], '', I, LFixed[I],
-      (LGroup.ColorName = '') and (LGroup.Color = LFixed[I]));
-end;
-
 procedure TRadDeskMenus.BuildWidgets;
 var
   LProvider: IRadDeskWidgetProvider;
@@ -294,26 +221,20 @@ begin
   end;
 end;
 
-procedure TRadDeskMenus.ColorClick(Sender: TObject);
+procedure TRadDeskMenus.miGroupColorClick(Sender: TObject);
 var
   LGroup: TRadDeskGroup;
+  LName: string;
+  LColor: Cardinal;
 begin
   LGroup := CurrentGroup(Self);
   if not Assigned(LGroup) then
     Exit;
-  if TMenuItem(Sender).Tag = CNoTag then
-  begin
-    // A skin color or clDefault: the name is stored, the color is looked up at paint time.
-    LGroup.Color := 0;
-    LGroup.ColorName := TMenuItem(Sender).Hint;
-    if SameText(LGroup.ColorName, RAD_DESK_COLOR_DEFAULT) then
-      LGroup.ColorName := '';
-  end
-  else
-  begin
-    LGroup.ColorName := '';
-    LGroup.Color := TRadDeskTheme.Dark.Accents[TMenuItem(Sender).Tag];
-  end;
+  // A skin colour is stored by name and looked up at paint time, so it follows the user's skin.
+  if not TRadDeskColorForm.Execute(LGroup.ColorName, LGroup.Color, LName, LColor) then
+    Exit;
+  LGroup.ColorName := LName;
+  LGroup.Color := LColor;
   View(Self).Changed;
 end;
 
@@ -327,7 +248,7 @@ var
   LTitle: string;
 begin
   LTitle := 'Yeni grup';
-  if InputQuery('Yeni grup', 'Grup adı:', LTitle) and (LTitle.Trim <> '') then
+  if dxInputQuery('Yeni grup', 'Grup adı:', LTitle) and (LTitle.Trim <> '') then
     View(Self).NewGroup(LTitle.Trim, gsBox, FCell);
 end;
 
@@ -336,7 +257,7 @@ var
   LTitle: string;
 begin
   LTitle := 'Yeni klasör';
-  if InputQuery('Yeni klasör', 'Klasör adı:', LTitle) and (LTitle.Trim <> '') then
+  if dxInputQuery('Yeni klasör', 'Klasör adı:', LTitle) and (LTitle.Trim <> '') then
     View(Self).NewGroup(LTitle.Trim, gsFolder, FCell);
 end;
 
@@ -380,7 +301,7 @@ var
   LName: string;
 begin
   LName := '';
-  if InputQuery('Dashboard ekle', 'Dashboard adı:', LName) then
+  if dxInputQuery('Dashboard ekle', 'Dashboard adı:', LName) then
     View(Self).AddDashboard(CurrentGroup(Self), LName);
 end;
 
@@ -393,7 +314,7 @@ begin
   if not Assigned(LGroup) then
     Exit;
   LTitle := LGroup.Title;
-  if InputQuery('Yeniden adlandır', 'Grup adı:', LTitle) and (LTitle.Trim <> '') then
+  if dxInputQuery('Yeniden adlandır', 'Grup adı:', LTitle) and (LTitle.Trim <> '') then
   begin
     LGroup.Title := LTitle.Trim;
     View(Self).Changed;
@@ -440,7 +361,7 @@ begin
   if not Assigned(LItem) then
     Exit;
   LCaption := LItem.Caption;
-  if InputQuery('Yeniden adlandır', 'Başlık (boş: komutun kendi adı):', LCaption) then
+  if dxInputQuery('Yeniden adlandır', 'Başlık (boş: komutun kendi adı):', LCaption) then
   begin
     LItem.Caption := LCaption.Trim;
     View(Self).Changed;

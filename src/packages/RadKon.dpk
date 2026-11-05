@@ -99,6 +99,7 @@ contains
   rad.desktop.picture in '..\component\rad.desktop.picture.pas',
   rad.desktop.skin in '..\component\rad.desktop.skin.pas',
   rad.desktop.appearance in '..\component\rad.desktop.appearance.pas' {RadDeskAppearanceForm},
+  rad.desktop.color in '..\component\rad.desktop.color.pas' {RadDeskColorForm},
   rad.desktop.menutree in '..\component\rad.desktop.menutree.pas',
   rad.desktop in '..\component\rad.desktop.pas',
   rad.search.match in '..\core\rad.search.match.pas',

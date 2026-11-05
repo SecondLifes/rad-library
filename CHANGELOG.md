@@ -26,6 +26,7 @@ that break something else in the kit.
 
 ### Added
 
+- `src/component/rad.desktop.color.pas`, `.dfm` — `TRadDeskColorForm` "Grup rengi" penceresi: DevExpress Office renk galerisi; ilk sıra o anki temanın renkleri (içerik, yazı, @Primary, @Success, @Warning, @Danger, @Question, mor, pembe, turkuaz) ve tonları, altta standart renkler, "Otomatik" ve "Diğer renkler..." (`TdxGlobalColorDialog`). Tema renklerinden biri seçilirse ad olarak saklanır ve temayla değişir. Grup menüsündeki renk alt menüsünün yerini aldı. `RadKon` paketine eklendi.
 - `src/component/rad.desktop.skin.pas` — `TRadDeskSkin` (DevExpress tema renklerini `@Primary`, `@Success`, `@Warning`, `@Danger`, `@Question` adıyla çözer; `#RRGGBB`, `clRed`; `clDefault` temaya bırakır), `TRadDeskSkin.Theme` (masaüstü temasını etkin temadan kurar) ve `TRadDeskSkinWatcher` (tema/palet değişikliğini dinler). `RadKon` paketine eklendi.
 - ERP masaüstü DevExpress temasına uyar: `ThemeKind = tkSkin` ya da Görünüm penceresinde "Programın temasına uy". Tema değişince masaüstü kendiliğinden yeniden çizilir. Grup rengi menüsünde "Otomatik", beş tema rengi ve sabit renkler var; tema renkleri o anki temanın renkleriyle gösterilir.
 - `TRadDeskGroup.ColorName` ve `TRadDeskWidgetData.ColorName` (script: `W.ColorName := '@Danger'`): renk ad olarak saklanır, kullanıcının temasını izler. JSON anahtarı `colorName`; eski kayıtlar değişmeden açılır.
@@ -124,6 +125,11 @@ that break something else in the kit.
 
 ### Changed
 
+- ERP masaüstü varsayılan olarak programın DevExpress temasına uyar: `TRADDesktopView.ThemeKind` varsayılanı `tkDark` yerine `tkSkin` (yayımlanmış `default` ile kurucu birlikte değişti; DFM'inde `ThemeKind` yazmayan form artık temaya uyar, koyu isteyen `tkDark` vermeli). Görünüm penceresindeki ayrı "Programın temasına uy" seçeneği kalktı; ilk seçenek "Programın teması (varsayılan)". Eski kayıtlardaki `theme: 2` bu seçenek olarak açılır.
+- Tema renkleri daha geniş kullanılıyor (açık temalarda kontrast azdı): duvar kağıdı temanın birincil rengiyle tonlanır; cam panel, kenarlık, üzerine gelme ve basma renkleri temadan gelir; açık temada paneller neredeyse opak, gölge daha belirgin. Grup başlık şeridi grubun rengiyle hafifçe boyanır (bütün temalarda).
+- Sürüklemede bırakılacak yer mavi dolgu yerine soluk, nötr bir yuva olarak gösterilir; mavi kutu imlecin arkasında takılan ikinci bir gölge gibi görünüyordu.
+- Görünüm penceresi ve "Kısayol ekle" DevExpress bileşenleriyle yeniden yapıldı, uygulama temasını izliyor: `TcxComboBox`, `TdxColorEdit` (galeride temanın renkleri) + "Diğer renkler...", `TcxButtonEdit`, `TcxTrackBar`, `TcxButton`; seçici `TcxTreeList` (kategori düğümünü işaretlemek içindeki bütün komutları seçer; Türkçe uyumlu arama korundu). Ad sorma `dxInputQuery`, onay `dxMessageDlg` ile. Sağ tık menüleri standart kaldı: `TdxSkinController.UseSkinsInPopupMenus` (varsayılan True) onları temalıyor. `TRadDeskPickerForm.CheckCommand`/`CheckedIds` ve `TRadDeskAppearanceForm.Load` test ve ekran görüntüsü için açıldı.
+- Demo `TdxSkinController` ile WXI temasında açılıyor (ERPPlus gibi); Görünüm ve Grup rengi pencerelerinin ekran görüntüleri eklendi.
 - `TRadDeskThemeKind` sona `tkSkin` değerini aldı (DFM uyumlu; varsayılan `tkDark` aynı). `TRadDeskSettings.Theme` artık 2'ye kadar (`RAD_DESK_THEME_SKIN`).
 - `TRadDeskWidgetData.Color` (ya da `ColorName`) verilmişse yalnız grafiği değil bütün widget kutucuğunu renklendiriyor; belgede zaten "vurgu rengi" yazıyordu.
 - Masaüstü test derlemesi `%DCCX%` ile ek derleyici bayrağı alıyor (ör. `-GD` map dosyası). Demo her hatayı adresiyle `bin\demo_errors.txt`'e yazıyor; `-pick` seçeneği kısayol penceresini birkaç saniye modal açıp kapatıyor.

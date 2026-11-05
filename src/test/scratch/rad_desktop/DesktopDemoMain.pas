@@ -67,6 +67,7 @@ type
   public
     procedure ShotBackgrounds(const AFolder: string);
     procedure ShotSkins(const AFolder: string);
+    procedure ShotForm(AForm: TForm; const AFile: string);
     procedure Shots(const AFolder: string);
   end;
 
@@ -85,11 +86,17 @@ uses
   rad.desktop.paint,
   rad.desktop.core,
   rad.desktop.picker,
+  rad.desktop.appearance,
+  rad.desktop.color,
+  dxSkinsForm,
   cxLookAndFeels,
   dxSkinsCore,
   dxSkinWXI,
   dxSkinOffice2019Black,
   Vcl.Imaging.pngimage;
+
+const
+  CDemoSkin = 'WXI';
 
 type
   TViewAccess = class(TRADDesktopView);
@@ -275,7 +282,12 @@ end;
 procedure TDemoForm.FormCreate(Sender: TObject);
 var
   LRoot: string;
+  LSkins: TdxSkinController;
 begin
+  // Like ERPPlus: a skin controller themes the forms, the popup menus and the desktop itself.
+  LSkins := TdxSkinController.Create(Self);
+  LSkins.NativeStyle := False;
+  LSkins.SkinName := CDemoSkin;
   BuildIcons;
   LRoot := TPath.Combine(ExtractFilePath(ParamStr(0)), 'desktop-state');
   if FindCmdLineSwitch('shot') and TDirectory.Exists(LRoot) then
@@ -397,9 +409,23 @@ begin
   Desktop.SaveSnapshot(TPath.Combine(AFolder, '11_tema_wxi.png'));
   RootLookAndFeel.SkinName := 'Office2019Black';
   Desktop.SaveSnapshot(TPath.Combine(AFolder, '12_tema_office_siyah.png'));
-  RootLookAndFeel.SkinName := '';
+  RootLookAndFeel.SkinName := CDemoSkin;
   for I := 0 to High(LOldNames) do
     Desktop.Layout.Groups[I].ColorName := LOldNames[I];
+end;
+
+procedure TDemoForm.ShotForm(AForm: TForm; const AFile: string);
+var
+  LBmp: TBitmap;
+begin
+  AForm.Show;
+  Application.ProcessMessages;
+  LBmp := AForm.GetFormImage;
+  try
+    SavePng(LBmp, AFile);
+  finally
+    LBmp.Free;
+  end;
 end;
 
 procedure TDemoForm.Shots(const AFolder: string);
@@ -432,7 +458,8 @@ procedure TDemoForm.Shots(const AFolder: string);
 var
   P, Q: TPoint;
   LPicker: TRadDeskPickerForm;
-  LBmp: TBitmap;
+  LLook: TRadDeskAppearanceForm;
+  LColor: TRadDeskColorForm;
 begin
   ForceDirectories(AFolder);
   Pump;
@@ -478,16 +505,23 @@ begin
   LPicker := TRadDeskPickerForm.Create(nil);
   try
     LPicker.Load(TRadDesktop.Commands.All);
-    LPicker.Show;
-    Pump;
-    LBmp := LPicker.GetFormImage;
-    try
-      SavePng(LBmp, TPath.Combine(AFolder, '06_kisayol_ekle.png'));
-    finally
-      LBmp.Free;
-    end;
+    ShotForm(LPicker, TPath.Combine(AFolder, '06_kisayol_ekle.png'));
   finally
     LPicker.Free;
+  end;
+  LLook := TRadDeskAppearanceForm.Create(nil);
+  try
+    LLook.Load(Desktop.Layout.Settings);
+    ShotForm(LLook, TPath.Combine(AFolder, '13_gorunum.png'));
+  finally
+    LLook.Free;
+  end;
+  LColor := TRadDeskColorForm.Create(nil);
+  try
+    LColor.Load('@Primary', 0);
+    ShotForm(LColor, TPath.Combine(AFolder, '14_grup_rengi.png'));
+  finally
+    LColor.Free;
   end;
 end;
 

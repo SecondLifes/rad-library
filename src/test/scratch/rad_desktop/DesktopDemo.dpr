@@ -22,6 +22,7 @@ uses
   rad.desktop.sources in '..\..\..\component\rad.desktop.sources.pas',
   rad.desktop.picture in '..\..\..\component\rad.desktop.picture.pas',
   rad.desktop.appearance in '..\..\..\component\rad.desktop.appearance.pas' {RadDeskAppearanceForm},
+  rad.desktop.color in '..\..\..\component\rad.desktop.color.pas' {RadDeskColorForm},
   rad.desktop in '..\..\..\component\rad.desktop.pas',
   DesktopDemoMain in 'DesktopDemoMain.pas' {DemoForm};
 

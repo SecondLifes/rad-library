@@ -10,6 +10,7 @@ uses
   System.SysUtils,
   System.Classes,
   Vcl.Graphics,
+  dxCore,
   cxLookAndFeels,
   rad.desktop.paint;
 
@@ -24,6 +25,11 @@ type
     /// <summary>Theme from the active skin: light or dark from its content color, accents and
     /// trend colors from its named colors. Without a skin, from the standard painter.</summary>
     class function Theme: TRadDeskTheme; static;
+    /// <summary>Puts the skin's colors in the first 10 slots (the theme row) of a DevExpress Office
+    /// color gallery set: content, text, the five named colors, purple, pink, teal.</summary>
+    class procedure FillGallery(var ASet: dxCore.TColors); static;
+    /// <summary>'@Primary'... when AColor is exactly what that name shows in the current skin, else ''.</summary>
+    class function NameOf(AColor: TColor): string; static;
   end;
 
   /// <summary>Calls OnChanged when the application skin, its palette or native style changes.</summary>
@@ -128,31 +134,70 @@ begin
     Result := AFallback;
 end;
 
+// Linear blend of two ARGB colours; alpha comes from A.
+function Mix(A, B: Cardinal; AAmount: Single): Cardinal;
+
+  function Channel(AShift: Integer): Byte;
+  var
+    LA, LB: Integer;
+  begin
+    LA := Integer((A shr AShift) and $FF);
+    LB := Integer((B shr AShift) and $FF);
+    Result := Byte(Round(LA + (LB - LA) * AAmount));
+  end;
+
+begin
+  Result := TRadDeskDraw.Argb(Byte(A shr 24), Channel(16), Channel(8), Channel(0));
+end;
+
+// Where the skin's colours go: content colour -> wallpaper base and glass panels; content text -> all
+// text; @Primary -> wallpaper tint, first glow, focus, hover, press; @Success -> second glow and
+// rising trends; @Danger -> falling trends; @Warning -> broken commands; all five -> group colours.
+procedure SkinWall(var ATheme: TRadDeskTheme; AContent, AText, APrimary: Cardinal; ADark: Boolean);
+begin
+  if ADark then
+  begin
+    ATheme.WallTop := TRadDeskDraw.Shade(AContent, -0.5);
+    ATheme.WallBottom := Mix(TRadDeskDraw.Shade(AContent, -0.2), APrimary, 0.28);
+    ATheme.GlassTint := TRadDeskDraw.WithAlpha(TRadDeskDraw.Shade(AContent, 0.1), $B8);
+    ATheme.GlassBorder := TRadDeskDraw.WithAlpha(AText, $38);
+    ATheme.GlassHighlight := TRadDeskDraw.WithAlpha(AText, $20);
+  end
+  else
+  begin
+    // Tinted wallpaper, near-opaque panels and a firmer shadow: on a white skin the groups must
+    // stand off the background, not dissolve into it.
+    ATheme.WallTop := Mix(AContent, APrimary, 0.08);
+    ATheme.WallBottom := Mix(TRadDeskDraw.Shade(AContent, -0.08), APrimary, 0.3);
+    ATheme.GlassTint := TRadDeskDraw.WithAlpha(AContent, $D8);
+    ATheme.GlassBorder := TRadDeskDraw.WithAlpha(TRadDeskDraw.Shade(AContent, -0.22), $E0);
+    ATheme.GlassHighlight := TRadDeskDraw.WithAlpha(AContent, $F0);
+    ATheme.Shadow := $34000000;
+  end;
+  ATheme.Hover := TRadDeskDraw.WithAlpha(APrimary, $30);
+  ATheme.Pressed := TRadDeskDraw.WithAlpha(APrimary, $50);
+end;
+
 class function TRadDeskSkin.Theme: TRadDeskTheme;
 var
   LPainter: TcxCustomLookAndFeelPainter;
   LContent, LText, LPrimary, LSuccess: Cardinal;
+  LDark: Boolean;
   LBase: TArray<Cardinal>;
 begin
   LPainter := RootLookAndFeel.Painter;
   LContent := TRadDeskDraw.FromColor(ColorToRGB(LPainter.DefaultContentColor));
   LText := TRadDeskDraw.FromColor(ColorToRGB(LPainter.DefaultContentTextColor));
-  if Luma(LContent) < CDarkLuma then
-  begin
-    Result := TRadDeskTheme.Dark;
-    Result.WallTop := TRadDeskDraw.Shade(LContent, -0.45);
-    Result.WallBottom := TRadDeskDraw.Shade(LContent, -0.12);
-  end
+  LDark := Luma(LContent) < CDarkLuma;
+  if LDark then
+    Result := TRadDeskTheme.Dark
   else
-  begin
     Result := TRadDeskTheme.Light;
-    Result.WallTop := TRadDeskDraw.Shade(LContent, -0.06);
-    Result.WallBottom := TRadDeskDraw.Shade(LContent, -0.16);
-  end;
   LBase := Result.Accents;
   Result.Kind := tkSkin;
   LPrimary := ColorOf('@Primary', Result.Focus);
   LSuccess := ColorOf('@Success', Result.Up);
+  SkinWall(Result, LContent, LText, LPrimary, LDark);
   // Skin colors are saturated: full-strength glows drown the groups and band on dark skins.
   Result.WallGlow1 := TRadDeskDraw.WithAlpha(LPrimary, CGlow1Alpha);
   Result.WallGlow2 := TRadDeskDraw.WithAlpha(LSuccess, CGlow2Alpha);
@@ -167,6 +212,38 @@ begin
   // Skin colors first; the theme's purple, pink, teal and gray keep many groups apart.
   Result.Accents := [LPrimary, LSuccess, Result.Broken, Result.Down, ColorOf('@Question', LBase[0]),
     LBase[4], LBase[5], LBase[6], LBase[7]];
+end;
+
+class procedure TRadDeskSkin.FillGallery(var ASet: dxCore.TColors);
+const
+  CGalleryThemeCount = 10;
+var
+  LPainter: TcxCustomLookAndFeelPainter;
+  LExtra: TArray<Cardinal>;
+  I: Integer;
+begin
+  if Length(ASet) < CGalleryThemeCount then
+    Exit;
+  LPainter := RootLookAndFeel.Painter;
+  ASet[0] := ColorToRGB(LPainter.DefaultContentColor);
+  ASet[1] := ColorToRGB(LPainter.DefaultContentTextColor);
+  for I := 0 to High(RAD_DESK_SKIN_COLORS) do
+    ASet[2 + I] := TRadDeskDraw.ToColor(ColorOf(RAD_DESK_SKIN_COLORS[I], 0));
+  LExtra := TRadDeskTheme.Dark.Accents;
+  ASet[7] := TRadDeskDraw.ToColor(LExtra[4]);
+  ASet[8] := TRadDeskDraw.ToColor(LExtra[5]);
+  ASet[9] := TRadDeskDraw.ToColor(LExtra[6]);
+end;
+
+class function TRadDeskSkin.NameOf(AColor: TColor): string;
+var
+  LName: string;
+  LArgb: Cardinal;
+begin
+  for LName in RAD_DESK_SKIN_COLORS do
+    if TryResolve(LName, LArgb) and (TRadDeskDraw.ToColor(LArgb) = ColorToRGB(AColor)) then
+      Exit(LName);
+  Result := '';
 end;
 
 { TRadDeskSkinWatcher }

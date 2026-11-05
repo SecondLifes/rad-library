@@ -58,7 +58,8 @@ object RadDeskMenus: TRadDeskMenus
       OnClick = miGroupRenameClick
     end
     object miGroupColor: TMenuItem
-      Caption = 'Renk'
+      Caption = 'Renk...'
+      OnClick = miGroupColorClick
     end
     object miGroupStyle: TMenuItem
       Caption = 'Klas'#246're d'#246'n'#252#351't'#252'r'

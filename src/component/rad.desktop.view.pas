@@ -281,7 +281,7 @@ type
     property Visible;
     property Images: TCustomImageList read FImages write SetImages;
     property Wallpaper: TPicture read FWallpaper write SetWallpaper;
-    property ThemeKind: TRadDeskThemeKind read FThemeKind write SetThemeKind default tkDark;
+    property ThemeKind: TRadDeskThemeKind read FThemeKind write SetThemeKind default tkSkin;
     /// <summary>Grid cell in 96-DPI pixels; a tile is two cells.</summary>
     property CellSize: Integer read FCellSize write SetCellSize default 48;
     /// <summary>No drag, no edit menu: the layout cannot change.</summary>
@@ -309,6 +309,7 @@ uses
   System.UITypes,
   Vcl.Forms,
   Vcl.Dialogs,
+  dxMessageDialog,
   Vcl.Imaging.pngimage,
   rad.desktop.picture,
   rad.desktop.appearance,
@@ -332,6 +333,9 @@ const
   CSmallFont = 11;
   CMonogram = 38;
   CScrollStep = 60;
+  CTitleBandAlpha = $2A;
+  CSlotFill = $16;
+  CSlotLine = $50;
   CHintEmptyDesktop = 'Masaüstü boş. Sağ tıklayıp bir grup ekleyin.';
   CHintEmptyGroup = 'Sağ tıklayıp kısayol ekleyin ya da buraya sürükleyin.';
   CNewGroupTitle = 'Yeni grup';
@@ -387,7 +391,7 @@ begin
   FTimer.OnTimer := TimerTick;
   FCellSize := 48;
   FAllowDashboards := True;
-  FThemeKind := tkDark;
+  FThemeKind := tkSkin;
   FTheme := TRadDeskTheme.ForKind(FThemeKind);
   Font.Name := 'Segoe UI';
   FSkinWatcher := TRadDeskSkinWatcher.Create(SkinChanged);
@@ -1053,6 +1057,7 @@ var
   LText: string;
   LBar: TGPRectF;
   LContent: TRect;
+  LPath: TGPGraphicsPath;
 begin
   R := TRadDeskDraw.RectF(AView.Rect);
   if not ReducedEffects then
@@ -1061,6 +1066,16 @@ begin
     TRadDeskDraw.FillRound(G, R, Px(CRadius), TRadDeskDraw.WithAlpha(FTheme.WallBottom, 235))
   else
     TRadDeskDraw.Glass(G, FWallBlur, R, Px(CRadius), FTheme, FTheme.GlassTint);
+  // The group's own colour on the title strip: a white skin otherwise leaves only a 4 px bar of it.
+  LPath := TRadDeskDraw.RoundPath(R, Px(CRadius));
+  try
+    G.SetClip(LPath, CombineModeIntersect);
+    TRadDeskDraw.FillRound(G, MakeRect(R.X, R.Y, R.Width, AView.TitleRect.Height), 0,
+      TRadDeskDraw.WithAlpha(AView.Accent, CTitleBandAlpha));
+    G.ResetClip;
+  finally
+    LPath.Free;
+  end;
   LBar := MakeRect(R.X + Px(12), R.Y + (AView.TitleRect.Height - Px(14)) / 2, Px(4), Px(14));
   TRadDeskDraw.FillRound(G, LBar, Px(2), AView.Accent);
   LTitle := MakeRect(R.X + Px(24), R.Y, R.Width - Px(64), AView.TitleRect.Height);
@@ -1460,13 +1475,14 @@ begin
   // Where it was: dimmed, so the dragged thing reads as lifted off its place.
   if not FGhostRect.IsEmpty then
     TRadDeskDraw.FillRound(G, TRadDeskDraw.RectF(FGhostRect), LRadius, TRadDeskDraw.WithAlpha(FTheme.WallTop, 150));
-  // Where it lands: faint fill + outline, snapped to the grid.
+  // Where it lands: a faint neutral slot in the wallpaper. A colored box here read as a second,
+  // lagging shadow of the ghost (user feedback 2026-11-05).
   LTarget := DragTargetRect;
   if not LTarget.IsEmpty then
   begin
-    TRadDeskDraw.FillRound(G, TRadDeskDraw.RectF(LTarget), LRadius, TRadDeskDraw.WithAlpha(FTheme.DropTarget, 60));
-    TRadDeskDraw.StrokeRound(G, TRadDeskDraw.RectF(LTarget), LRadius, Px(1) * 1.5,
-      TRadDeskDraw.WithAlpha(FTheme.Focus, 170));
+    TRadDeskDraw.FillRound(G, TRadDeskDraw.RectF(LTarget), LRadius, TRadDeskDraw.WithAlpha(FTheme.Text, CSlotFill));
+    TRadDeskDraw.StrokeRound(G, TRadDeskDraw.RectF(LTarget), LRadius, Px(1),
+      TRadDeskDraw.WithAlpha(FTheme.Text, CSlotLine));
   end;
   if not Assigned(FGhost) then
     Exit;
@@ -2126,7 +2142,7 @@ begin
     FOnConfirm(Self, AMessage, Result);
   end
   else
-    Result := MessageDlg(AMessage, mtConfirmation, [mbYes, mbNo], 0) = mrYes;
+    Result := dxMessageDlg(AMessage, mtConfirmation, [mbYes, mbNo], 0) = mrYes;
 end;
 
 function TRADDesktopView.RemoveGroup(AGroup: TRadDeskGroup): Boolean;

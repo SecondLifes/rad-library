@@ -152,6 +152,37 @@ Kayıt anahtarları (`TRadStateKey`):
 `src/component/rad.desktop.sources.pas` (VCL):
 - `act:`: `TCustomActionList` kaynağı. `Update` çağrılarak `Enabled` okunur.
 - `menu:`: `TMenu` kaynağı. Kategori, üst menü başlıklarından kurulur.
+- Görünürlük kuralı tek yerde: `TRadDeskMenuSource.IsShown` (ayraç değil, eylemi güncellendikten
+  sonra görünür) ve `IsCommand` (çocuğu yok, `OnClick` ya da eylem var). Arama dizini ve menü ağacı
+  ikisini de kullanır; bir öğe birinde görünüp diğerinde kaybolmaz.
+
+## Menü ağacı
+
+`src/component/rad.desktop.menutree.pas`, `TRadDeskMenuTree` (2026-11-05). Bir `TMenu`'yü
+`TcxTreeList`'e aktarır; ağaç ana menünün ikinci yüzüdür. `TRadDesktop.Kur` gerektirmez.
+
+- **Kurulum:** `TRadDesktop.MenuAgaci(ATree, AMenu, AImages, AOwner)` ağacı tek sütunlu, başlıksız,
+  salt okunur yapar; ağacın önceki `OnClick`/`OnKeyDown` olayları zincirde kalır. `Doldur` ayrı
+  çağrılır: girişten sonra, yetki ve menü değişikliğinden sonra.
+- **Aktarım:** gizli öğe, ayraç ve tıklanmayan yaprak atlanır; bütün çocukları atlanan grup
+  gösterilmez. Pasif öğe pasif düğümdür. Simge `ImageIndex` ile gelir; menü 32 px liste kullanıyorsa
+  ağaca aynı sıradaki 16 px liste verilir.
+- **Çalıştırma:** grup tek tıklamayla ya da Enter ile açılıp kapanır (`ExpandOnDblClick` kapalı).
+  Yaprak `TMenuItem.Click` ile çalışır, fare/klavye işlenişi bittikten sonra (`ForceQueue`); açılan
+  form odağı ağaca geri kaptırmaz. Eylemli öğede uygulamanın `OnActionExecute` sayacı çalışır.
+- **Yeniden kurulum:** `Doldur` açık grupları ve seçili satırı başlık yoluyla korur. İlk kurulumda
+  kök gruplar açıktır.
+- **Süzme:** `Suz(metin)` menü aramasının eşleştiricisini kullanır (`TRadSearchMatch`: Türkçe harf,
+  baş harf). Grup adları yola sayılır: `kasa` Kasa grubunun bütün yapraklarını bırakır. Eşleşen
+  yaprağın grupları açılır; boş metin süzmeden önceki açık/kapalı durumunu geri getirir.
+- **Ömür:** ağaç menü öğelerine işaret eder ama sahiplenmez. Her öğeye `FreeNotification` verilir;
+  serbest kalan öğenin düğümü silinir, sonra çalıştırılmaz. MDI birleştirmesi öğeleri serbest
+  bırakmadan değiştirir: bundan sonra `Doldur` çağrılmalıdır.
+- **Neden form tabanında değil:** ağaç bir kez, ana (MDI üst) formda kurulur. Formların ortak
+  tabanına (`TRadFormBase`, `base.form`) konsaydı her alt form kendi ağacını taşırdı; ERPPlus alt
+  formlarının ana menüsü yok.
+- **Testler:** `test/unit/rad.desktop.menutree.Tests.pas` (9), runner `RunMenuTreeTests`; yalnız
+  `rad.desktop` kullanır.
 
 ## Görünüm
 
@@ -190,6 +221,7 @@ Masaüstü ExpressDashboards'a bağımlı değildir; RDS'de yönetici bu öğe t
   - `TRADDesktopView`
   - `TRadDeskLayout`, `TRadDeskGroup`, `TRadDeskItem`
   - `IRadDeskCommandSource`, `TRadDeskCommands`
+  - `TRadDeskMenuSource`, `TRadDeskMenuTree`
   - `IRadDeskWidgetProvider`, `TRadDeskWidgetData`
   - `TRadDeskTheme`
 - **Cannot be aliased:** Enum değerleri. Bunlar `const` olarak yeniden verilir (`dkShortcut`, `gsBox`
@@ -198,6 +230,7 @@ Masaüstü ExpressDashboards'a bağımlı değildir; RDS'de yönetici bu öğe t
   - `TRadDesktop.Kur(AView, ARepository, AUser)` kaydı bağlar, şirket ve kullanıcı katmanlarını yükler.
   - `TRadDesktop.Ekle(ASource)` bir komut kaynağı ekler.
   - `TRadDesktop.Kapat` bekleyen kaydı yazar.
+  - `TRadDesktop.MenuAgaci(ATree, AMenu, AImages, AOwner)` menü ağacını bağlar; `Kur`'dan bağımsızdır.
 - **Acceptance:** Demo uygulaması yalnız `rad.desktop` unit'ini ekleyerek çalışır.
 
 ## Uygulama notları ve ölçümler (2026-11-04)

@@ -1,0 +1,481 @@
+﻿unit rad.desktop.menutree;
+
+(* Bir TMenu'yü TcxTreeList'e aktarır; ağaç menünün ikinci yüzü olur. Giriş birimi rad.desktop:
+
+     FMenuAgaci := TRadDesktop.MenuAgaci(cxTreeMenu, MainMenu, Img_X16, Self);
+     FMenuAgaci.Doldur;               // girişten ve yetki değişikliğinden sonra yeniden
+     FMenuAgaci.Suz(edtFiltre.Text);  // menü aramasıyla aynı eşleştirme (TRadSearchMatch)
+
+   Görünürlük kuralı menü aramasıyla aynıdır (TRadDeskMenuSource.IsShown/IsCommand). Tıklama ya da
+   Enter öğenin Click'ini çağırır, eylemi varsa eylem çalışır; uygulamanın OnActionExecute sayacı
+   bunu da sayar. Ağaç menü öğelerine işaret eder ama sahiplenmez: serbest kalan öğenin düğümü
+   silinir, MDI birleştirmesi gibi menü değişikliklerinden sonra Doldur yeniden çağrılır. *)
+
+interface
+
+uses
+  System.Classes,
+  System.SysUtils,
+  System.Generics.Collections,
+  Vcl.Controls,
+  Vcl.Menus,
+  Vcl.ImgList,
+  cxTL;
+
+type
+  TRadDeskMenuTree = class(TComponent)
+  private
+    FTree: TcxTreeList;
+    FMenu: TMenu;
+    FItems: TList<TMenuItem>;
+    FExpanded: TList<string>;
+    FFilter: string;
+    FFilled: Boolean;
+    FPending: TMenuItem;
+    FOldClick: TNotifyEvent;
+    FOldKeyDown: TKeyEvent;
+    procedure Track(AItem: TMenuItem);
+    procedure UntrackAll;
+    procedure AddItems(AParent: TcxTreeListNode; AMenuItem: TMenuItem);
+    function Nodes: TArray<TcxTreeListNode>;
+    procedure SaveExpanded;
+    procedure RestoreExpanded;
+    procedure ExpandTopLevel;
+    procedure ShowAll;
+    procedure ApplyView;
+    procedure FocusKey(const AKey: string);
+    function ApplyFilter(AParent: TcxTreeListNode; const APath: string): Boolean;
+    procedure Activate(ANode: TcxTreeListNode);
+    procedure RunPending;
+    procedure TreeClick(Sender: TObject);
+    procedure TreeKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
+    class function KeyOf(ANode: TcxTreeListNode): string; static;
+  protected
+    procedure Notification(AComponent: TComponent; Operation: TOperation); override;
+  public
+    constructor Create(AOwner: TComponent); override;
+    destructor Destroy; override;
+    /// <summary>Ağacı tek sütunlu, başlıksız, salt okunur gezinme ağacına çevirir ve tıklama/Enter'ı bağlar.
+    /// Ağacın önceki OnClick/OnKeyDown olayları zincirde kalır. Doldurmaz: ardından Doldur çağrılır.</summary>
+    procedure Bagla(ATree: TcxTreeList; AMenu: TMenu; AImages: TCustomImageList);
+    /// <summary>Olayları geri verir ve ağacı boşaltır.</summary>
+    procedure Coz;
+    /// <summary>Menüyü baştan aktarır. Görünmeyen öğe ve alt öğesi kalmayan grup atlanır; açık gruplar
+    /// ve etkin süzme korunur. Giriş, yetki ve menü değişikliğinden sonra çağrılır.</summary>
+    procedure Doldur;
+    /// <summary>Eşleşmeyen yaprakları gizler, eşleşenin gruplarını açar; boş metin süzmeyi kaldırır
+    /// ve süzmeden önceki açık/kapalı durumunu geri getirir.</summary>
+    procedure Suz(const AText: string);
+    /// <summary>Düğümün menü öğesini hemen çalıştırır. Grup, pasif ya da silinmiş öğede False.</summary>
+    function Calistir(ANode: TcxTreeListNode): Boolean;
+    /// <summary>Düğümün menü öğesi; yoksa nil.</summary>
+    function ItemOf(ANode: TcxTreeListNode): TMenuItem;
+    property Tree: TcxTreeList read FTree;
+    property Menu: TMenu read FMenu;
+    /// <summary>Etkin süzme, katlanmış haliyle; süzme yoksa boş.</summary>
+    property Filter: string read FFilter;
+  end;
+
+implementation
+
+uses
+  Winapi.Windows,
+  rad.search.match,
+  rad.desktop.sources;
+
+const
+  CKeySeparator = #31;
+
+{ TRadDeskMenuTree }
+
+constructor TRadDeskMenuTree.Create(AOwner: TComponent);
+begin
+  inherited Create(AOwner);
+  FItems := TList<TMenuItem>.Create;
+  FExpanded := TList<string>.Create;
+end;
+
+destructor TRadDeskMenuTree.Destroy;
+begin
+  TThread.RemoveQueuedEvents(RunPending);
+  Coz;
+  FreeAndNil(FExpanded);
+  FreeAndNil(FItems);
+  inherited Destroy;
+end;
+
+procedure TRadDeskMenuTree.Bagla(ATree: TcxTreeList; AMenu: TMenu; AImages: TCustomImageList);
+begin
+  if not Assigned(ATree) then
+    raise EArgumentNilException.Create('ATree');
+  if not Assigned(AMenu) then
+    raise EArgumentNilException.Create('AMenu');
+  Coz;
+  FTree := ATree;
+  FMenu := AMenu;
+  FTree.FreeNotification(Self);
+  FMenu.FreeNotification(Self);
+  FTree.Images := AImages;
+  if FTree.ColumnCount = 0 then
+    FTree.CreateColumn;
+  FTree.OptionsView.Headers := False;
+  FTree.OptionsView.ColumnAutoWidth := True;
+  FTree.OptionsView.Indicator := False;
+  FTree.OptionsData.Editing := False;
+  FTree.OptionsData.Deleting := False;
+  FTree.OptionsSelection.CellSelect := False;
+  FTree.OptionsBehavior.HotTrack := True;
+  // Grup tek tıklamayla açılıp kapanır; çift tıklama ikinci kez çevirmesin.
+  FTree.OptionsBehavior.ExpandOnDblClick := False;
+  FOldClick := FTree.OnClick;
+  FOldKeyDown := FTree.OnKeyDown;
+  FTree.OnClick := TreeClick;
+  FTree.OnKeyDown := TreeKeyDown;
+end;
+
+procedure TRadDeskMenuTree.Coz;
+begin
+  FPending := nil;
+  UntrackAll;
+  if Assigned(FTree) then
+  begin
+    FTree.RemoveFreeNotification(Self);
+    if not (csDestroying in FTree.ComponentState) then
+    begin
+      FTree.OnClick := FOldClick;
+      FTree.OnKeyDown := FOldKeyDown;
+      FTree.Clear;
+    end;
+  end;
+  if Assigned(FMenu) then
+    FMenu.RemoveFreeNotification(Self);
+  FTree := nil;
+  FMenu := nil;
+  FOldClick := nil;
+  FOldKeyDown := nil;
+  FFilled := False;
+  FFilter := '';
+  FExpanded.Clear;
+end;
+
+procedure TRadDeskMenuTree.Notification(AComponent: TComponent; Operation: TOperation);
+var
+  LNodes: TArray<TcxTreeListNode>;
+  I: Integer;
+begin
+  inherited Notification(AComponent, Operation);
+  if (Operation <> opRemove) or not Assigned(FItems) then
+    Exit;
+  if AComponent = FTree then
+  begin
+    FTree := nil;
+    Coz;
+  end
+  else if AComponent = FMenu then
+    Coz
+  else if (AComponent is TMenuItem) and Assigned(FItems) and (FItems.Remove(TMenuItem(AComponent)) >= 0) then
+  begin
+    if FPending = AComponent then
+      FPending := nil;
+    if Assigned(FTree) and not (csDestroying in FTree.ComponentState) then
+    begin
+      // Sondan başa: grubu silmek çocuklarını da siler, önceki düğümler etkilenmez.
+      LNodes := Nodes;
+      for I := High(LNodes) downto 0 do
+        if LNodes[I].Data = AComponent then
+          LNodes[I].Delete;
+    end;
+  end;
+end;
+
+procedure TRadDeskMenuTree.Track(AItem: TMenuItem);
+begin
+  if FItems.IndexOf(AItem) < 0 then
+  begin
+    FItems.Add(AItem);
+    AItem.FreeNotification(Self);
+  end;
+end;
+
+procedure TRadDeskMenuTree.UntrackAll;
+var
+  LItem: TMenuItem;
+begin
+  for LItem in FItems do
+    LItem.RemoveFreeNotification(Self);
+  FItems.Clear;
+end;
+
+function TRadDeskMenuTree.Nodes: TArray<TcxTreeListNode>;
+var
+  LList: TList<TcxTreeListNode>;
+  LNode: TcxTreeListNode;
+begin
+  LList := TList<TcxTreeListNode>.Create;
+  try
+    if Assigned(FTree) then
+    begin
+      LNode := FTree.Root.getFirstChild;
+      while Assigned(LNode) do
+      begin
+        LList.Add(LNode);
+        LNode := LNode.GetNext;
+      end;
+    end;
+    Result := LList.ToArray;
+  finally
+    LList.Free;
+  end;
+end;
+
+procedure TRadDeskMenuTree.AddItems(AParent: TcxTreeListNode; AMenuItem: TMenuItem);
+var
+  LItem: TMenuItem;
+  LNode: TcxTreeListNode;
+  I: Integer;
+begin
+  for I := 0 to AMenuItem.Count - 1 do
+  begin
+    LItem := AMenuItem.Items[I];
+    if not TRadDeskMenuSource.IsShown(LItem) then
+      Continue;
+    if (LItem.Count = 0) and not TRadDeskMenuSource.IsCommand(LItem) then
+      Continue;
+    LNode := AParent.AddChild;
+    LNode.Texts[0] := StripHotkey(LItem.Caption);
+    LNode.ImageIndex := LItem.ImageIndex;
+    LNode.SelectedIndex := LItem.ImageIndex;
+    LNode.Enabled := LItem.Enabled;
+    LNode.Data := LItem;
+    Track(LItem);
+    if LItem.Count > 0 then
+    begin
+      AddItems(LNode, LItem);
+      // Bütün çocukları gizli ya da yetkisiz grup boş klasör olarak görünmez.
+      if LNode.Count = 0 then
+        LNode.Delete;
+    end;
+  end;
+end;
+
+class function TRadDeskMenuTree.KeyOf(ANode: TcxTreeListNode): string;
+begin
+  Result := '';
+  while Assigned(ANode) and Assigned(ANode.Parent) do
+  begin
+    Result := ANode.Texts[0] + CKeySeparator + Result;
+    ANode := ANode.Parent;
+  end;
+end;
+
+procedure TRadDeskMenuTree.SaveExpanded;
+var
+  LNode: TcxTreeListNode;
+begin
+  FExpanded.Clear;
+  for LNode in Nodes do
+    if LNode.HasChildren and LNode.Expanded then
+      FExpanded.Add(KeyOf(LNode));
+end;
+
+procedure TRadDeskMenuTree.RestoreExpanded;
+var
+  LNode: TcxTreeListNode;
+begin
+  for LNode in Nodes do
+    if LNode.HasChildren then
+      LNode.Expanded := FExpanded.Contains(KeyOf(LNode));
+end;
+
+procedure TRadDeskMenuTree.ExpandTopLevel;
+var
+  LNode: TcxTreeListNode;
+begin
+  LNode := FTree.Root.getFirstChild;
+  while Assigned(LNode) do
+  begin
+    LNode.Expanded := True;
+    LNode := LNode.getNextSibling;
+  end;
+end;
+
+procedure TRadDeskMenuTree.ShowAll;
+var
+  LNode: TcxTreeListNode;
+begin
+  for LNode in Nodes do
+    LNode.Visible := True;
+end;
+
+function TRadDeskMenuTree.ApplyFilter(AParent: TcxTreeListNode; const APath: string): Boolean;
+var
+  LNode: TcxTreeListNode;
+  LShow: Boolean;
+begin
+  Result := False;
+  LNode := AParent.getFirstChild;
+  while Assigned(LNode) do
+  begin
+    if LNode.HasChildren then
+      // Grup adı yolda sayılır: 'kasa' yazınca Kasa grubunun bütün yaprakları kalır.
+      LShow := ApplyFilter(LNode, Trim(APath + ' ' + LNode.Texts[0]))
+    else
+      LShow := TRadSearchMatch.Score(FFilter, TRadSearchMatch.Key(LNode.Texts[0], APath)) > TRadSearchMatch.ScoreNone;
+    LNode.Visible := LShow;
+    Result := Result or LShow;
+    LNode := LNode.getNextSibling;
+  end;
+end;
+
+procedure TRadDeskMenuTree.Doldur;
+var
+  LFocus: string;
+begin
+  if not Assigned(FTree) or not Assigned(FMenu) then
+    Exit;
+  if FFilled and (FFilter = '') then
+    SaveExpanded;
+  // Her komut çalışınca Sık Kullanılanlar değişir ve ağaç yeniden kurulur; seçili satır yerinde kalsın.
+  LFocus := KeyOf(FTree.FocusedNode);
+  FTree.BeginUpdate;
+  try
+    FPending := nil;
+    FTree.Clear;
+    UntrackAll;
+    AddItems(FTree.Root, FMenu.Items);
+    ApplyView;
+    FocusKey(LFocus);
+  finally
+    FTree.EndUpdate;
+  end;
+  FFilled := True;
+end;
+
+procedure TRadDeskMenuTree.ApplyView;
+begin
+  if FFilter <> '' then
+  begin
+    ApplyFilter(FTree.Root, '');
+    FTree.FullExpand;
+  end
+  else if FFilled then
+    RestoreExpanded
+  else
+    ExpandTopLevel;
+end;
+
+procedure TRadDeskMenuTree.FocusKey(const AKey: string);
+var
+  LNode: TcxTreeListNode;
+begin
+  if AKey = '' then
+    Exit;
+  for LNode in Nodes do
+    if KeyOf(LNode) = AKey then
+    begin
+      LNode.Focused := True;
+      Exit;
+    end;
+end;
+
+procedure TRadDeskMenuTree.Suz(const AText: string);
+var
+  LFilter: string;
+begin
+  LFilter := TRadSearchMatch.Fold(Trim(AText));
+  if (LFilter = FFilter) or not Assigned(FTree) then
+    Exit;
+  if FFilter = '' then
+    SaveExpanded;
+  FFilter := LFilter;
+  FTree.BeginUpdate;
+  try
+    if FFilter = '' then
+    begin
+      ShowAll;
+      RestoreExpanded;
+    end
+    else
+    begin
+      ApplyFilter(FTree.Root, '');
+      FTree.FullExpand;
+    end;
+  finally
+    FTree.EndUpdate;
+  end;
+end;
+
+function TRadDeskMenuTree.ItemOf(ANode: TcxTreeListNode): TMenuItem;
+begin
+  Result := nil;
+  if Assigned(ANode) and Assigned(ANode.Data) and FItems.Contains(TMenuItem(ANode.Data)) then
+    Result := TMenuItem(ANode.Data);
+end;
+
+function TRadDeskMenuTree.Calistir(ANode: TcxTreeListNode): Boolean;
+var
+  LItem: TMenuItem;
+begin
+  LItem := ItemOf(ANode);
+  Result := Assigned(LItem) and LItem.Enabled and TRadDeskMenuSource.IsCommand(LItem);
+  if Result then
+    LItem.Click;
+end;
+
+procedure TRadDeskMenuTree.Activate(ANode: TcxTreeListNode);
+var
+  LRun: TThreadMethod;
+begin
+  if not Assigned(ANode) then
+    Exit;
+  if ANode.HasChildren then
+  begin
+    ANode.Expanded := not ANode.Expanded;
+    Exit;
+  end;
+  FPending := ItemOf(ANode);
+  if not Assigned(FPending) then
+    Exit;
+  // Fare/klavye işlenişi bittikten sonra çalışır; açılan form odağı ağaca geri kaptırmaz.
+  LRun := RunPending;
+  TThread.ForceQueue(nil, LRun);
+end;
+
+procedure TRadDeskMenuTree.RunPending;
+var
+  LItem: TMenuItem;
+  LNode: TcxTreeListNode;
+begin
+  LItem := FPending;
+  FPending := nil;
+  if not Assigned(LItem) then
+    Exit;
+  for LNode in Nodes do
+    if LNode.Data = LItem then
+    begin
+      Calistir(LNode);
+      Exit;
+    end;
+end;
+
+procedure TRadDeskMenuTree.TreeClick(Sender: TObject);
+begin
+  if Assigned(FOldClick) then
+    FOldClick(Sender);
+  // Genişletme düğmesine tıklama ağacın kendi işidir; iki kez çevrilmesin.
+  if Assigned(FTree) and FTree.HitTest.HitAtNode and not FTree.HitTest.HitAtButton then
+    Activate(FTree.HitTest.HitNode);
+end;
+
+procedure TRadDeskMenuTree.TreeKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
+begin
+  if Assigned(FOldKeyDown) then
+    FOldKeyDown(Sender, Key, Shift);
+  if (Key = VK_RETURN) and (Shift = []) and Assigned(FTree) and Assigned(FTree.FocusedNode) then
+  begin
+    Activate(FTree.FocusedNode);
+    Key := 0;
+  end;
+end;
+
+end.

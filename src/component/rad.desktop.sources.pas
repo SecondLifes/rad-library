@@ -46,6 +46,11 @@ type
     class function PathOf(AItem: TMenuItem): string; static;
   public
     constructor Create(AMenu: TMenu; const APrefix: string = 'menu');
+    /// <summary>Shared by the search index and the menu tree: not a separator and visible. The item's
+    /// action is updated first, so an OnUpdate that hides it is honoured.</summary>
+    class function IsShown(AItem: TMenuItem): Boolean; static;
+    /// <summary>A leaf that does something when clicked: no children, an OnClick or an action.</summary>
+    class function IsCommand(AItem: TMenuItem): Boolean; static;
     function Prefix: string;
     procedure Enumerate(AList: TList<TRadDeskCommandInfo>);
     function Find(const AName: string; out AInfo: TRadDeskCommandInfo): Boolean;
@@ -208,7 +213,7 @@ begin
   for I := 0 to AParent.Count - 1 do
   begin
     LItem := AParent.Items[I];
-    if LItem.IsLine or not LItem.Visible then
+    if not IsShown(LItem) then
       Continue;
     if LItem.Count > 0 then
     begin
@@ -217,9 +222,23 @@ begin
         LPath := APath + CPathSeparator + LPath;
       Walk(LItem, LPath, AList);
     end
-    else if (LItem.Name <> '') and (Assigned(LItem.OnClick) or Assigned(LItem.Action)) then
+    else if (LItem.Name <> '') and IsCommand(LItem) then
       AList.Add(InfoOf(LItem, APath));
   end;
+end;
+
+class function TRadDeskMenuSource.IsShown(AItem: TMenuItem): Boolean;
+begin
+  if AItem.IsLine then
+    Exit(False);
+  if Assigned(AItem.Action) then
+    AItem.Action.Update;
+  Result := AItem.Visible;
+end;
+
+class function TRadDeskMenuSource.IsCommand(AItem: TMenuItem): Boolean;
+begin
+  Result := (AItem.Count = 0) and not AItem.IsLine and (Assigned(AItem.OnClick) or Assigned(AItem.Action));
 end;
 
 procedure TRadDeskMenuSource.Enumerate(AList: TList<TRadDeskCommandInfo>);

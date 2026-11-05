@@ -26,6 +26,8 @@ that break something else in the kit.
 
 ### Added
 
+- `src/component/rad.desktop.menutree.pas` — `TRadDeskMenuTree`: ana menüyü `TcxTreeList`'e aktarır; tıklama/Enter öğeyi çalıştırır, `Suz` menü aramasının eşleştiricisiyle süzer, `Doldur` açık grupları ve seçili satırı korur, serbest kalan menü öğesinin düğümünü siler. `rad.desktop` giriş biriminden `TRadDesktop.MenuAgaci` ile kurulur; `RadKon` paketine eklendi.
+- `src/test/unit/rad.desktop.menutree.Tests.pas`, `src/test/scratch/rad_desktop/RunMenuTreeTests.dpr` — menü ağacının 9 testi.
 - `docs/specs/rad.search.md` — menü/kayıt araması: eşleştirme kuralları ve puan tablosu, kararlar (repository item yerine denetleyici, yalnız dizin önbelleği), 2. aşama (cari/stok) açık işleri.
 - `src/core/rad.search.match.pas` — Türkçe harf katlama (`ş/s`, `İ/ı/i`...), kelime ve baş harf (`yisf`), beş kademeli puan.
 - `src/core/rad.search.core.pas` — `IRadSearchProvider`, `TRadSearchEngine` (gruplu, puan/kullanım/uzunluk sıralı sonuç, sık kullanılanlar), `TRadSearchUsage`, `TRadDeskCommands` üzerinden komut kaynağı.
@@ -108,6 +110,7 @@ that break something else in the kit.
 
 ### Changed
 
+- `TRadDeskMenuSource.IsShown`/`IsCommand`: menü öğesinin görünürlük ve "çalıştırılabilir yaprak" kuralı herkese açık sınıf yöntemi oldu; arama dizini ve menü ağacı aynı kuralı kullanıyor. `IsShown` öğenin eylemini görünürlüğe bakmadan önce günceller (önceden yalnız yaprak bilgisi okunurken güncelleniyordu), böylece `OnUpdate` ile gizlenen grup da atlanır.
 - `TRadConfig.RecordLoad<T>`/`RecordSave<T>`: kilitli, canlı belgede kayıt okuma/yazma. `Json` `d00e92f`'den beri kopya döndürdüğü için `Config.Json.Value._RecordSave` hiçbir şey kaydetmiyordu; tüketiciler bu iki yönteme geçmeli.
 - `TRadDeskNav.Fold` artık `TRadSearchMatch.Fold`'u kullanıyor: masaüstünde yazarak bulma `ş/s`, `ğ/g`, `ü/u`, `ö/o`, `ç/c`'yi de aynı sayar. `Fold_TurkishI_AndAccelerator` testi yeni kurala göre güncellendi.
 - Form düzenleme oturumu, kullanıcı geri bildirimi (2026-11-03):

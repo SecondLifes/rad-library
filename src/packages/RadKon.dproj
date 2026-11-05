@@ -236,6 +236,7 @@
             <FormType>dfm</FormType>
         </DCCReference>
         <DCCReference Include="..\component\rad.desktop.sources.pas"/>
+        <DCCReference Include="..\component\rad.desktop.menutree.pas"/>
         <DCCReference Include="..\component\rad.desktop.pas"/>
         <DCCReference Include="..\core\rad.search.match.pas"/>
         <DCCReference Include="..\core\rad.search.core.pas"/>

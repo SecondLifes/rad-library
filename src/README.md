@@ -180,6 +180,7 @@ TRadDesktop.Kapat;                                    // writes a pending change
 | `component/rad.desktop.view` | `TRADDesktopView` (GDI+, cached scene, drag and drop, keyboard) |
 | `component/rad.desktop.dialogs/.picker` | context menus and the shortcut picker (DFM) |
 | `component/rad.desktop.sources` | `TActionList` and `TMenu` sources |
+| `component/rad.desktop.menutree` | `TMenu` as a `TcxTreeList` navigation tree: run, filter, keep state (`TRadDesktop.MenuAgaci`) |
 | `component/rad.desktop` | entry unit: aliases and `TRadDesktop` |
 | `vendor/tms/rad.desktop.script` | `<Kod>_Yenile(W)` routines of library scripts become `script:<Kod>` widgets |
 
@@ -188,4 +189,4 @@ record; `TRadDesktop.VarsayilanYap` saves the current layout as the company laye
 desktop session blur is off and widget refreshes are at least 5 s apart (`Effects = deAuto`).
 Spec and measurements: `docs/specs/rad.desktop.md`. Tests and demo:
 `test/scratch/rad_desktop/build_and_run.bat Win32|Win64 <runner>` with `RunDesktopTests`,
-`RunDesktopVclTests`, `RunDesktopScriptTests`; `DesktopDemo.exe -shot <folder>` writes snapshots.
+`RunDesktopVclTests`, `RunDesktopScriptTests`, `RunMenuTreeTests`; `DesktopDemo.exe -shot <folder>` writes snapshots.

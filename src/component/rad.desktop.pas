@@ -7,6 +7,7 @@
      TRadDesktop.EkleAksiyonlar(ActionList1);
      TRadDesktop.EkleMenu(MainMenu1);
      ...
+     TRadDesktop.MenuAgaci(TreeList1, MainMenu1, Images, Self).Doldur;   // Kur gerekmez
      TRadDesktop.Kapat;   // writes a pending save
 
    Saves are debounced: a change is written 1.5 s after the last edit, never in a destructor. *)
@@ -19,6 +20,8 @@ uses
   Vcl.ExtCtrls,
   Vcl.ActnList,
   Vcl.Menus,
+  Vcl.ImgList,
+  cxTL,
   rad.formstate.store,
   rad.desktop.core,
   rad.desktop.commands,
@@ -26,6 +29,7 @@ uses
   rad.desktop.paint,
   rad.desktop.store,
   rad.desktop.sources,
+  rad.desktop.menutree,
   rad.desktop.view;
 
 type
@@ -48,6 +52,7 @@ type
   TRadDeskCmdSource = rad.desktop.commands.TRadDeskCmdSource;
   TRadDeskActionSource = rad.desktop.sources.TRadDeskActionSource;
   TRadDeskMenuSource = rad.desktop.sources.TRadDeskMenuSource;
+  TRadDeskMenuTree = rad.desktop.menutree.TRadDeskMenuTree;
   IRadDeskWidgetProvider = rad.desktop.widgets.IRadDeskWidgetProvider;
   TRadDeskWidgetData = rad.desktop.widgets.TRadDeskWidgetData;
   TRadDeskWidgets = rad.desktop.widgets.TRadDeskWidgets;
@@ -104,6 +109,11 @@ type
     class procedure EkleAksiyonlar(AList: TCustomActionList); static;
     /// <summary>Adds the clickable leaves of AMenu under the 'menu:' prefix.</summary>
     class procedure EkleMenu(AMenu: TMenu); static;
+    /// <summary>Shows AMenu as a navigation tree in ATree (click/Enter runs the item, Suz filters it).
+    /// Independent of Kur. The returned object belongs to AOwner; call Doldur after login and after
+    /// permission or menu changes.</summary>
+    class function MenuAgaci(ATree: TcxTreeList; AMenu: TMenu; AImages: TCustomImageList;
+      AOwner: TComponent): TRadDeskMenuTree; static;
     class procedure EkleWidget(const AProvider: IRadDeskWidgetProvider); static;
     /// <summary>Permission asked for every shortcut on every paint and before every execute.</summary>
     class procedure Izin(const AAllow: TRadDeskAllowFunc); static;
@@ -183,6 +193,18 @@ end;
 class procedure TRadDesktop.EkleMenu(AMenu: TMenu);
 begin
   Ekle(TRadDeskMenuSource.Create(AMenu));
+end;
+
+class function TRadDesktop.MenuAgaci(ATree: TcxTreeList; AMenu: TMenu; AImages: TCustomImageList;
+  AOwner: TComponent): TRadDeskMenuTree;
+begin
+  Result := TRadDeskMenuTree.Create(AOwner);
+  try
+    Result.Bagla(ATree, AMenu, AImages);
+  except
+    Result.Free;
+    raise;
+  end;
 end;
 
 class procedure TRadDesktop.EkleWidget(const AProvider: IRadDeskWidgetProvider);

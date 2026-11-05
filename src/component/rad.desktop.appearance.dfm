@@ -3,8 +3,8 @@ object RadDeskAppearanceForm: TRadDeskAppearanceForm
   Top = 0
   BorderStyle = bsDialog
   Caption = 'Masa'#252'st'#252' g'#246'r'#252'n'#252'm'#252
-  ClientHeight = 404
-  ClientWidth = 452
+  ClientHeight = 560
+  ClientWidth = 480
   Color = clWindow
   Font.Charset = DEFAULT_CHARSET
   Font.Color = clWindowText
@@ -13,211 +13,296 @@ object RadDeskAppearanceForm: TRadDeskAppearanceForm
   Font.Style = []
   Position = poOwnerFormCenter
   TextHeight = 15
-  object lblSize: TcxLabel
-    Left = 20
-    Top = 22
-    Caption = 'Kutucuk boyutu'
-    Transparent = True
-  end
-  object cbSize: TcxComboBox
-    Left = 150
-    Top = 20
-    Properties.DropDownListStyle = lsFixedList
-    Properties.Items.Strings = (
-      'K'#252#231#252'k'
-      'Orta'
-      'B'#252'y'#252'k'
-      #199'ok b'#252'y'#252'k')
-    Properties.OnChange = SettingChanged
+  object pcMain: TcxPageControl
+    AlignWithMargins = True
+    Left = 10
+    Top = 10
+    Width = 460
+    Height = 494
+    Margins.Left = 10
+    Margins.Top = 10
+    Margins.Right = 10
+    Margins.Bottom = 8
+    Align = alClient
     TabOrder = 0
-    Width = 282
-  end
-  object lblTheme: TcxLabel
-    Left = 20
-    Top = 62
-    Caption = 'Tema'
-    Transparent = True
-  end
-  object cbTheme: TcxComboBox
-    Left = 150
-    Top = 60
-    Properties.DropDownListStyle = lsFixedList
-    Properties.Items.Strings = (
-      'Program'#305'n temas'#305' (varsay'#305'lan)'
-      'Koyu'
-      'A'#231#305'k'
-      #214'zel')
-    Properties.OnChange = SettingChanged
-    TabOrder = 1
-    Width = 196
-  end
-  object btnPalette: TcxButton
-    Left = 352
-    Top = 59
-    Width = 80
-    Height = 25
-    Hint = 'Renkleri d'#252'zenle'
-    Caption = 'Renkler...'
-    ParentShowHint = False
-    ShowHint = True
-    Enabled = False
-    TabOrder = 11
-    OnClick = btnPaletteClick
-  end
-  object lblBack: TcxLabel
-    Left = 20
-    Top = 112
-    Caption = 'Arka plan'
-    Transparent = True
-  end
-  object cbBack: TcxComboBox
-    Left = 150
-    Top = 110
-    Properties.DropDownListStyle = lsFixedList
-    Properties.Items.Strings = (
-      'Tema'
-      'D'#252'z renk'
-      'Renk ge'#231'i'#351'i'
-      'Resim')
-    Properties.OnChange = SettingChanged
-    TabOrder = 2
-    Width = 282
-  end
-  object lblColor1: TcxLabel
-    Left = 20
-    Top = 152
-    Caption = 'Renk'
-    Transparent = True
-  end
-  object cbColor1: TdxColorEdit
-    Left = 150
-    Top = 150
-    Properties.ColorSet = csCustom
-    Properties.OnChange = SettingChanged
-    Properties.OnGetCustomColorSet = SkinColorSet
-    TabOrder = 3
-    Width = 242
-  end
-  object btnMore1: TcxButton
-    Left = 398
-    Top = 149
-    Width = 34
-    Height = 25
-    Hint = 'Di'#287'er renkler...'
-    Caption = '...'
-    ParentShowHint = False
-    ShowHint = True
-    TabOrder = 4
-    OnClick = btnMoreClick
-  end
-  object lblColor2: TcxLabel
-    Left = 20
-    Top = 192
-    Caption = 'Alt renk'
-    Transparent = True
-  end
-  object cbColor2: TdxColorEdit
-    Left = 150
-    Top = 190
-    Properties.ColorSet = csCustom
-    Properties.OnChange = SettingChanged
-    Properties.OnGetCustomColorSet = SkinColorSet
-    TabOrder = 5
-    Width = 242
-  end
-  object btnMore2: TcxButton
-    Left = 398
-    Top = 189
-    Width = 34
-    Height = 25
-    Hint = 'Di'#287'er renkler...'
-    Caption = '...'
-    ParentShowHint = False
-    ShowHint = True
-    TabOrder = 6
-    OnClick = btnMoreClick
-  end
-  object lblPicture: TcxLabel
-    Left = 20
-    Top = 242
-    Caption = 'Resim'
-    Transparent = True
-  end
-  object edtPicture: TcxButtonEdit
-    Left = 150
-    Top = 240
-    Properties.Buttons = <
-      item
-        Default = True
-        Kind = bkEllipsis
-      end>
-    Properties.OnButtonClick = edtPictureButtonClick
-    TabOrder = 7
-    TextHint = 'jpg, png, webp, svg...'
-    OnExit = SettingChanged
-    Width = 282
-  end
-  object lblMode: TcxLabel
-    Left = 20
-    Top = 282
-    Caption = 'Yerle'#351'im'
-    Transparent = True
-  end
-  object cbMode: TcxComboBox
-    Left = 150
-    Top = 280
-    Properties.DropDownListStyle = lsFixedList
-    Properties.Items.Strings = (
-      'Doldur'
-      'S'#305#287'd'#305'r'
-      'Uzat'
-      'Ortala'
-      'D'#246#351'e')
-    Properties.OnChange = SettingChanged
-    TabOrder = 8
-    Width = 282
-  end
-  object lblDim: TcxLabel
-    Left = 20
-    Top = 324
-    Caption = 'Karartma'
-    Transparent = True
-  end
-  object tbDim: TcxTrackBar
-    Left = 144
-    Top = 318
-    Properties.Frequency = 10
-    Properties.Max = 80
-    Properties.OnChange = SettingChanged
-    TabOrder = 9
-    Transparent = True
-    Height = 32
-    Width = 294
+    Properties.ActivePage = tsGeneral
+    object tsGeneral: TcxTabSheet
+      Caption = 'Genel'
+      object lblSize: TcxLabel
+        Left = 12
+        Top = 18
+        Caption = 'Kutucuk boyutu'
+        Transparent = True
+      end
+      object cbSize: TcxComboBox
+        Left = 142
+        Top = 16
+        Properties.DropDownListStyle = lsFixedList
+        Properties.Items.Strings = (
+          'K'#252#231#252'k'
+          'Orta'
+          'B'#252'y'#252'k'
+          #199'ok b'#252'y'#252'k')
+        Properties.OnChange = SettingChanged
+        TabOrder = 0
+        Width = 296
+      end
+      object lblTheme: TcxLabel
+        Left = 12
+        Top = 58
+        Caption = 'Tema'
+        Transparent = True
+      end
+      object cbTheme: TcxComboBox
+        Left = 142
+        Top = 56
+        Properties.DropDownListStyle = lsFixedList
+        Properties.Items.Strings = (
+          'Program'#305'n temas'#305' (varsay'#305'lan)'
+          'Koyu'
+          'A'#231#305'k'
+          #214'zel (Renkler sekmesi)')
+        Properties.OnChange = SettingChanged
+        TabOrder = 1
+        Width = 296
+      end
+      object lblBack: TcxLabel
+        Left = 12
+        Top = 108
+        Caption = 'Arka plan'
+        Transparent = True
+      end
+      object cbBack: TcxComboBox
+        Left = 142
+        Top = 106
+        Properties.DropDownListStyle = lsFixedList
+        Properties.Items.Strings = (
+          'Tema'
+          'D'#252'z renk'
+          'Renk ge'#231'i'#351'i'
+          'Resim')
+        Properties.OnChange = SettingChanged
+        TabOrder = 2
+        Width = 296
+      end
+      object lblColor1: TcxLabel
+        Left = 12
+        Top = 148
+        Caption = 'Renk'
+        Transparent = True
+      end
+      object cbColor1: TdxColorEdit
+        Left = 142
+        Top = 146
+        Properties.ColorSet = csCustom
+        Properties.OnChange = SettingChanged
+        Properties.OnGetCustomColorSet = SkinColorSet
+        TabOrder = 3
+        Width = 256
+      end
+      object btnMore1: TcxButton
+        Left = 404
+        Top = 145
+        Width = 34
+        Height = 25
+        Hint = 'Di'#287'er renkler...'
+        Caption = '...'
+        ParentShowHint = False
+        ShowHint = True
+        TabOrder = 4
+        OnClick = btnMoreClick
+      end
+      object lblColor2: TcxLabel
+        Left = 12
+        Top = 188
+        Caption = 'Alt renk'
+        Transparent = True
+      end
+      object cbColor2: TdxColorEdit
+        Left = 142
+        Top = 186
+        Properties.ColorSet = csCustom
+        Properties.OnChange = SettingChanged
+        Properties.OnGetCustomColorSet = SkinColorSet
+        TabOrder = 5
+        Width = 256
+      end
+      object btnMore2: TcxButton
+        Left = 404
+        Top = 185
+        Width = 34
+        Height = 25
+        Hint = 'Di'#287'er renkler...'
+        Caption = '...'
+        ParentShowHint = False
+        ShowHint = True
+        TabOrder = 6
+        OnClick = btnMoreClick
+      end
+      object lblPicture: TcxLabel
+        Left = 12
+        Top = 238
+        Caption = 'Resim'
+        Transparent = True
+      end
+      object edtPicture: TcxButtonEdit
+        Left = 142
+        Top = 236
+        Properties.Buttons = <
+          item
+            Default = True
+            Kind = bkEllipsis
+          end>
+        Properties.OnButtonClick = edtPictureButtonClick
+        TabOrder = 7
+        TextHint = 'jpg, png, webp, svg...'
+        OnExit = SettingChanged
+        Width = 296
+      end
+      object lblMode: TcxLabel
+        Left = 12
+        Top = 278
+        Caption = 'Yerle'#351'im'
+        Transparent = True
+      end
+      object cbMode: TcxComboBox
+        Left = 142
+        Top = 276
+        Properties.DropDownListStyle = lsFixedList
+        Properties.Items.Strings = (
+          'Doldur'
+          'S'#305#287'd'#305'r'
+          'Uzat'
+          'Ortala'
+          'D'#246#351'e')
+        Properties.OnChange = SettingChanged
+        TabOrder = 8
+        Width = 296
+      end
+      object lblDim: TcxLabel
+        Left = 12
+        Top = 320
+        Caption = 'Karartma'
+        Transparent = True
+      end
+      object tbDim: TcxTrackBar
+        Left = 136
+        Top = 314
+        Properties.Frequency = 10
+        Properties.Max = 80
+        Properties.OnChange = SettingChanged
+        TabOrder = 9
+        Transparent = True
+        Height = 32
+        Width = 308
+      end
+    end
+    object tsColors: TcxTabSheet
+      Caption = 'Renkler'
+      object pnlColorTools: TPanel
+        Left = 0
+        Top = 0
+        Width = 456
+        Height = 80
+        Align = alTop
+        BevelOuter = bvNone
+        ParentColor = True
+        TabOrder = 0
+        object lblPreset: TcxLabel
+          Left = 10
+          Top = 13
+          Caption = 'Haz'#305'r renkler'
+          Transparent = True
+        end
+        object cbPreset: TcxComboBox
+          Left = 104
+          Top = 11
+          Properties.DropDownListStyle = lsFixedList
+          Properties.DropDownRows = 20
+          Properties.OnChange = cbPresetChange
+          TabOrder = 0
+          Width = 238
+        end
+        object btnApply: TcxButton
+          Left = 348
+          Top = 10
+          Width = 96
+          Height = 25
+          Hint = 'Se'#231'ili renkleri palete al; birka'#231' d'#252'zeltmeyle kendi paletiniz olur'
+          Caption = 'Uygula'
+          ParentShowHint = False
+          ShowHint = True
+          TabOrder = 1
+          OnClick = btnApplyClick
+        end
+        object btnSaveTemplate: TcxButton
+          Left = 104
+          Top = 44
+          Width = 170
+          Height = 25
+          Caption = #350'ablon olarak kaydet...'
+          TabOrder = 2
+          OnClick = btnSaveTemplateClick
+        end
+        object btnDeleteTemplate: TcxButton
+          Left = 280
+          Top = 44
+          Width = 164
+          Height = 25
+          Caption = #350'ablonu sil'
+          Enabled = False
+          TabOrder = 3
+          OnClick = btnDeleteTemplateClick
+        end
+      end
+      object vgColors: TcxVerticalGrid
+        AlignWithMargins = True
+        Left = 8
+        Top = 80
+        Width = 440
+        Height = 380
+        Margins.Left = 8
+        Margins.Top = 0
+        Margins.Right = 8
+        Margins.Bottom = 8
+        Align = alClient
+        OptionsView.RowHeaderWidth = 170
+        OptionsBehavior.AlwaysShowEditor = True
+        TabOrder = 1
+        OnEditValueChanged = vgColorsEditValueChanged
+        Version = 1
+      end
+    end
   end
   object pnlButtons: TPanel
     Left = 0
-    Top = 356
-    Width = 452
+    Top = 512
+    Width = 480
     Height = 48
     Align = alBottom
     BevelOuter = bvNone
     ParentColor = True
-    TabOrder = 10
+    TabOrder = 1
+    DesignSize = (
+      480
+      48)
     object btnOk: TcxButton
-      Left = 236
-      Top = 8
+      Left = 270
+      Top = 6
       Width = 96
       Height = 32
+      Anchors = [akTop, akRight]
       Caption = 'Tamam'
       Default = True
       ModalResult = 1
       TabOrder = 0
     end
     object btnCancel: TcxButton
-      Left = 338
-      Top = 8
+      Left = 372
+      Top = 6
       Width = 96
       Height = 32
+      Anchors = [akTop, akRight]
       Cancel = True
       Caption = 'Vazge'#231
       ModalResult = 2
@@ -227,6 +312,6 @@ object RadDeskAppearanceForm: TRadDeskAppearanceForm
   object dlgPicture: TOpenDialog
     Options = [ofHideReadOnly, ofFileMustExist, ofEnableSizing]
     Left = 24
-    Top = 360
+    Top = 516
   end
 end

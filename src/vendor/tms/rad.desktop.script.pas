@@ -14,8 +14,7 @@ uses
   System.Generics.Collections,
   rad.script,
   rad.script.engine,
-  rad.desktop.core,
-  rad.desktop.widgets;
+  rad.desktop.core;
 
 const
   RAD_DESK_SCRIPT_SUFFIX = '_Yenile';

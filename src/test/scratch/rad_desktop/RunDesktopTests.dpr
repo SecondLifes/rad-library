@@ -11,7 +11,6 @@ uses
   DUnitX.Loggers.Console,
   rad.desktop.core in '..\..\..\core\rad.desktop.core.pas',
   rad.desktop.commands in '..\..\..\core\rad.desktop.commands.pas',
-  rad.desktop.widgets in '..\..\..\core\rad.desktop.widgets.pas',
   rad.desktop.core.Tests in '..\..\unit\rad.desktop.core.Tests.pas';
 
 var

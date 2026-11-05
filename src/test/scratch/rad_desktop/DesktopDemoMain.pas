@@ -84,12 +84,11 @@ uses
   System.Math,
   Winapi.GDIPAPI,
   Winapi.GDIPOBJ,
-  rad.desktop.paint,
+  rad.desktop.theme,
   rad.desktop.core,
   rad.desktop.picker,
   rad.desktop.appearance,
   rad.desktop.color,
-  rad.desktop.paletteedit,
   dxSkinsForm,
   cxLookAndFeels,
   dxSkinsCore,
@@ -478,7 +477,6 @@ var
   LPicker: TRadDeskPickerForm;
   LLook: TRadDeskAppearanceForm;
   LColor: TRadDeskColorForm;
-  LPalette: TRadDeskPaletteForm;
 begin
   ForceDirectories(AFolder);
   Pump;
@@ -542,12 +540,17 @@ begin
   finally
     LColor.Free;
   end;
-  LPalette := TRadDeskPaletteForm.Create(nil);
+  // The colours page with a skin's colours applied and one saved template.
+  LLook := TRadDeskAppearanceForm.Create(nil);
   try
-    LPalette.Load('', Desktop.CustomBase);
-    ShotForm(LPalette, TPath.Combine(AFolder, '15_renk_paleti.png'));
+    LLook.Base := Desktop.CustomBase;
+    LLook.Load(Desktop.Layout.Settings);
+    LLook.ApplyPreset('Tema: Office2019Black');
+    LLook.SaveTemplate('Gece mavisi');
+    LLook.pcMain.ActivePage := LLook.tsColors;
+    ShotForm(LLook, TPath.Combine(AFolder, '15_renk_paleti.png'));
   finally
-    LPalette.Free;
+    LLook.Free;
   end;
   ShotCustom(AFolder);
 end;

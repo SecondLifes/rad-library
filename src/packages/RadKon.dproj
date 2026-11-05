@@ -222,9 +222,7 @@
         <DCCReference Include="..\core\rad.script.pas"/>
         <DCCReference Include="..\core\rad.desktop.core.pas"/>
         <DCCReference Include="..\core\rad.desktop.commands.pas"/>
-        <DCCReference Include="..\core\rad.desktop.widgets.pas"/>
-        <DCCReference Include="..\core\rad.desktop.store.pas"/>
-        <DCCReference Include="..\component\rad.desktop.paint.pas"/>
+        <DCCReference Include="..\component\rad.desktop.theme.pas"/>
         <DCCReference Include="..\component\rad.desktop.view.pas"/>
         <DCCReference Include="..\component\rad.desktop.dialogs.pas">
             <Form>RadDeskMenus</Form>
@@ -236,19 +234,12 @@
             <FormType>dfm</FormType>
         </DCCReference>
         <DCCReference Include="..\component\rad.desktop.sources.pas"/>
-        <DCCReference Include="..\component\rad.desktop.picture.pas"/>
-        <DCCReference Include="..\component\rad.desktop.skin.pas"/>
         <DCCReference Include="..\component\rad.desktop.appearance.pas">
             <Form>RadDeskAppearanceForm</Form>
             <FormType>dfm</FormType>
         </DCCReference>
         <DCCReference Include="..\component\rad.desktop.color.pas">
             <Form>RadDeskColorForm</Form>
-            <FormType>dfm</FormType>
-        </DCCReference>
-        <DCCReference Include="..\component\rad.desktop.palette.pas"/>
-        <DCCReference Include="..\component\rad.desktop.paletteedit.pas">
-            <Form>RadDeskPaletteForm</Form>
             <FormType>dfm</FormType>
         </DCCReference>
         <DCCReference Include="..\component\rad.desktop.menutree.pas"/>

@@ -64,8 +64,7 @@ implementation
 uses
   System.Math,
   dxColorDialog,
-  rad.desktop.paint,
-  rad.desktop.skin;
+  rad.desktop.theme;
 
 class function TRadDeskColorForm.Execute(const AName: string; AColor: Cardinal; out ANewName: string;
   out ANewColor: Cardinal): Boolean;

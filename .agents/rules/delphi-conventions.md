@@ -282,6 +282,31 @@ and Firebird with three different syntax errors that all pointed at the wrong
 place. Once one specifier carries an index, index the ones after it explicitly
 (`%16:s`) — or avoid mixing the two forms in one format string.
 
+## Few units: merge small helpers (user rule 2026-11-05)
+
+The user does not want a system spread over many small files. Before adding a unit, and when
+reviewing one, merge what can be merged:
+
+- **Into the main class.** A helper used only by one class, small, and with no state or lifetime of
+  its own (a picture loader, a colour converter) becomes private methods of that class.
+- **Into the main class's unit, as its own class.** When the main class is already large (the view of
+  `rad.desktop` is ~2,400 lines), do not grow it further: that breaks the God-class and 20-line rules.
+  Put the helper class in the same unit instead.
+- **Small helper units of one system into one unit per concern.** Same layer, same dependencies, a
+  few hundred lines each: `rad.desktop.paint` + `skin` + `palette` + `picture` became
+  `rad.desktop.theme`; `core` + `widgets` + `store` became `rad.desktop.core`.
+
+Keep apart only what has a reason to be apart, and say the reason in the unit header:
+
+- A form, frame or data module: one DFM per unit is a Delphi limit. Merge dialogs as pages of one form
+  instead (the palette editor is a page of the look dialog).
+- A unit another system uses (`rad.desktop.commands` is also the search's catalogue).
+- Layer and vendor boundaries: core (RTL + mORMot) never takes a component or vendor unit.
+
+When merging, watch identifier shadowing: a later unit in `uses` hides an earlier one's names.
+Measured here: `dxGDIPlusClasses` (needed for SVG pictures) hid `Winapi.GDIPAPI.FontStyleBold`
+with a different type (E2010); the merged unit qualifies the GDI+ constants.
+
 ## Library code must survive `{$Q+}` and `{$R+}` hosts (measured)
 
 Hosts such as ERPPlus build with overflow and range checks on. A `Cardinal` expression that

@@ -194,14 +194,15 @@ Kayıt anahtarları (`TRadStateKey`):
   - Klavye.
   - Klasör paneli.
   - Düzenleme işlemleri: grup ekle, sil, yeniden adlandır, renk.
-- `src/component/rad.desktop.paint.pas`: tema ve GDI+ çizim yardımcıları (yuvarlak dikdörtgen, gölge,
-  cam, klasör glifi).
+- `src/component/rad.desktop.theme.pas`: görünümle ilgili her şey tek birimde (kural "Few units",
+  `.agents/rules/delphi-conventions.md`): tema ve GDI+ çizim yardımcıları (yuvarlak dikdörtgen, gölge,
+  cam, klasör glifi), DevExpress tema renkleri, `TRadDeskPalette`, duvar kağıdı resimleri.
 - Sağ tık menüleri ve diyaloglar DFM'dedir: `rad.desktop.dialogs.pas/.dfm`.
 - Yeni kısayol seçicisinde aranabilir bir komut listesi vardır.
 
 ### DevExpress tema renkleri (2026-11-05)
 
-- `src/component/rad.desktop.skin.pas`:
+- `TRadDeskSkin` (`rad.desktop.theme.pas`):
   - `TRadDeskSkin.TryResolve`: `@Primary`, `@Success`, `@Warning`, `@Danger`, `@Question` adlarını
     etkin DevExpress temasının paletinden çözer. Yöntem DevExpress'in kendi renk düzenleyicisinin
     yöntemidir (`TdxColorData.GetDisplayAlphaColor`); tema yokken DevExpress'in yedek renkleri gelir
@@ -224,7 +225,7 @@ Kayıt anahtarları (`TRadStateKey`):
 
 ### Özel palet (2026-11-05)
 
-- `TRadDeskPalette` (`rad.desktop.palette.pas`): masaüstünün her rengi bir özellik; `clDefault` temaya
+- `TRadDeskPalette` (`rad.desktop.theme.pas`): masaüstünün her rengi bir özellik; `clDefault` temaya
   bırakır, yani palet temanın üstüne konan bir değişiklik kümesidir. Saydamlık rol başına temadan
   gelir; kullanıcı yalnız kutu opaklığını ayarlar.
 - İki kaynak: `TRADDesktopView.Palette` (geliştirici, `ThemeKind = tkCustom`) ve Görünüm → "Özel"
@@ -232,13 +233,21 @@ Kayıt anahtarları (`TRadStateKey`):
   kullanıcı paleti.
 - Kutu içi yazı (`Text`), masaüstü yazısı (`WallText`) ve grup başlığı (`GroupTitle`) ayrı roller: koyu duvar
   kağıdı + açık kutu bir arada okunabilsin. `Title` widget değerleri için kalır.
-- Düzenleyici `TRadDeskPaletteForm`: satırlar rol tablosundan üretilir, renk seçimi `TdxColorEdit`.
+- Düzenleme Görünüm penceresinin "Renkler" sekmesinde: satırlar rol tablosundan üretilir, renk seçimi
+  `TdxColorEdit`; bir renk değişince tema "Özel"e geçer.
+- Hazır renkler: Programın teması, Koyu, Açık, uygulamaya bağlı her DevExpress teması
+  (`TRadDeskSkin.ThemeOfSkin` o temayı etkinleştirmeden boyayıcısından okur) ve kayıtlı şablonlar.
+  "Uygula" paleti doldurur; birkaç düzeltmeyle yeni palet olur.
+- Şablonlar kullanıcıya özel, layout'la birlikte saklanır (`Settings.Templates`), en sade biçimde:
+  `{"Mor":[2132,45435,...,216]}`; rol sırasıyla birer `TColor`, sonda kutu opaklığı, -1 "temaya bırak".
+  Bu yüzden rol sırası değişmez, yeni rol yalnız sona eklenir; daha kısa (eski) bir şablonda eksik
+  roller temaya kalır.
 - `TdxColorDataHelper` DevExpress'te "for internal use" işaretlidir. Bir sürümde değişirse derleme
   hatası verir, sessizce yanlış renk vermez.
 
 ## Widget
 
-- `src/core/rad.desktop.widgets.pas`:
+- `src/core/rad.desktop.core.pas` (widget bölümü):
   - `TRadDeskWidgetData`: başlık, değer, alt metin, eğilim, liste, seri.
   - `IRadDeskWidgetProvider` ve kayıt.
   - Hazır sağlayıcı: `clock`.

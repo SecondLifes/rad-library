@@ -1,8 +1,8 @@
 ﻿unit rad.desktop.core;
 
-(* Model of the ERP desktop (docs/specs/rad.desktop.md): groups of shortcuts and widgets placed on a
-   cell grid, JSON round trip, company/user layer merge, grid packing and keyboard navigation.
-   RTL + mORMot only; the VCL view lives in rad.desktop.view. *)
+(* Model of the ERP desktop (docs/specs/rad.desktop.md): layout (groups, items, look settings, JSON,
+   company/user merge), grid packing and keyboard navigation, widget data and providers, and the
+   per-user store over TRadStateRepository. RTL and mORMot only. *)
 
 interface
 
@@ -12,7 +12,14 @@ uses
   System.Types,
   System.Generics.Collections,
   mormot.core.base,
-  mormot.core.variants;
+  mormot.core.variants,
+  rad.formstate.core,
+  rad.formstate.store;
+
+// ===== rad.desktop.core =====
+(* Model of the ERP desktop (docs/specs/rad.desktop.md): groups of shortcuts and widgets placed on a
+   cell grid, JSON round trip, company/user layer merge, grid packing and keyboard navigation.
+   RTL + mORMot only; the VCL view lives in rad.desktop.view. *)
 
 const
   RAD_DESK_SCHEMA = 1;
@@ -131,6 +138,8 @@ type
     /// <summary>JSON object of the user's colours (TRadDeskPalette.ToJson); used when Theme is
     /// RAD_DESK_THEME_CUSTOM. Opaque here: the core has no colour roles.</summary>
     Palette: string;
+    /// <summary>The user's saved palettes, compact: {"Mor":[2132,45435,...,216]} (TRadDeskPalette.ToValues).</summary>
+    Templates: string;
     class function Default: TRadDeskSettings; static;
   end;
 
@@ -222,6 +231,153 @@ type
     class function NewId: string; static;
   end;
 
+// ===== rad.desktop.widgets =====
+(* Widget data and providers of the ERP desktop (docs/specs/rad.desktop.md). A provider fills data;
+   the view's templates draw it. A provider never paints, so a slow or broken one cannot damage the
+   desktop: its error is shown on its own tile. RTL only. *)
+
+type
+  TRadDeskTrend = (dtNone, dtUp, dtDown);
+
+  /// <summary>What a provider fills. Plain members only: scripts call these (no overloads, no defaults).</summary>
+  TRadDeskWidgetData = class(TPersistent)
+  private
+    FTitle: string;
+    FValue: string;
+    FSubText: string;
+    FTrend: TRadDeskTrend;
+    FColor: Cardinal;
+    FColorName: string;
+    FLines: TStrings;
+    FPoints: TList<Double>;
+    FError: string;
+    FUpdated: TDateTime;
+    FSettings: string;
+    function GetPoint(AIndex: Integer): Double;
+    function GetPointCount: Integer;
+  public
+    constructor Create;
+    destructor Destroy; override;
+    procedure Clear;
+    procedure Assign(ASource: TPersistent); override;
+    /// <summary>One row of a list widget.</summary>
+    procedure AddLine(const AText: string);
+    /// <summary>One value of the mini chart.</summary>
+    procedure AddPoint(AValue: Double);
+    /// <summary>Text of everything drawn; equal signatures need no repaint.</summary>
+    function Signature: string;
+    property Points[AIndex: Integer]: Double read GetPoint;
+    property PointCount: Integer read GetPointCount;
+    property Lines: TStrings read FLines;
+  published
+    property Title: string read FTitle write FTitle;
+    /// <summary>The big text of a KPI tile ('₺1,2M').</summary>
+    property Value: string read FValue write FValue;
+    property SubText: string read FSubText write FSubText;
+    property Trend: TRadDeskTrend read FTrend write FTrend;
+    /// <summary>ARGB accent; 0 uses the group's color.</summary>
+    property Color: Cardinal read FColor write FColor;
+    /// <summary>'@Danger', '@Success'... (DevExpress skin colors), '#RRGGBB' or 'clRed'; wins over Color.</summary>
+    property ColorName: string read FColorName write FColorName;
+    /// <summary>Set by the desktop when Fetch raised; drawn instead of the content.</summary>
+    property Error: string read FError write FError;
+    property Updated: TDateTime read FUpdated write FUpdated;
+    /// <summary>The item's own settings JSON, given to the provider before Fetch (read it from a script).</summary>
+    property Settings: string read FSettings write FSettings;
+  end;
+
+  IRadDeskWidgetProvider = interface
+    ['{2C7E9B14-5A3D-4F18-9E62-7D1B0A4C8F35}']
+    function Id: string;
+    function Caption: string;
+    function DefaultSize: TRadDeskSize;
+    /// <summary>Refresh period in milliseconds; 0 fetches once.</summary>
+    function Interval: Integer;
+    /// <summary>Called on the main thread; ASettings is the item's opaque JSON.</summary>
+    procedure Fetch(const ASettings: string; AData: TRadDeskWidgetData);
+  end;
+
+  TRadDeskWidgets = class
+  private
+    FProviders: TList<IRadDeskWidgetProvider>;
+  public
+    constructor Create;
+    destructor Destroy; override;
+    /// <summary>Replaces a provider with the same id.</summary>
+    procedure Add(const AProvider: IRadDeskWidgetProvider);
+    procedure Remove(const AId: string);
+    function Find(const AId: string): IRadDeskWidgetProvider;
+    function All: TArray<IRadDeskWidgetProvider>;
+    /// <summary>Fetches into AData; an exception becomes AData.Error and never escapes.</summary>
+    class procedure SafeFetch(const AProvider: IRadDeskWidgetProvider; const ASettings: string;
+      AData: TRadDeskWidgetData); static;
+  end;
+
+  /// <summary>Built-in provider 'clock': time as value, long date as subtext.</summary>
+  TRadDeskClockWidget = class(TInterfacedObject, IRadDeskWidgetProvider)
+  public
+    function Id: string;
+    function Caption: string;
+    function DefaultSize: TRadDeskSize;
+    function Interval: Integer;
+    procedure Fetch(const ASettings: string; AData: TRadDeskWidgetData);
+  end;
+
+  /// <summary>Provider whose Fetch is an anonymous method; handy for hosts and tests.</summary>
+  TRadDeskFuncWidget = class(TInterfacedObject, IRadDeskWidgetProvider)
+  private
+    FId: string;
+    FCaption: string;
+    FSize: TRadDeskSize;
+    FInterval: Integer;
+    FFetch: TProc<string, TRadDeskWidgetData>;
+  public
+    constructor Create(const AId, ACaption: string; ASize: TRadDeskSize; AInterval: Integer;
+      const AFetch: TProc<string, TRadDeskWidgetData>);
+    function Id: string;
+    function Caption: string;
+    function DefaultSize: TRadDeskSize;
+    function Interval: Integer;
+    procedure Fetch(const ASettings: string; AData: TRadDeskWidgetData);
+  end;
+
+// ===== rad.desktop.store =====
+(* Persistence of the ERP desktop over TRadStateRepository (rad.formstate.store): one company
+   layer 'desktop\base' and one record per user 'desktop\user.<name>'. The user record is a full
+   layout plus the ids it removed; loading merges new company groups and items into it. *)
+
+const
+  RAD_DESK_STATE_SCOPE = 'desktop';
+  RAD_DESK_STATE_BASE = 'base';
+  RAD_DESK_STATE_USER_PREFIX = 'user.';
+
+type
+  TRadDeskStore = class
+  private
+    FRepository: TRadStateRepository;
+    FUser: string;
+    function UserKey: TRadStateKey;
+    function BaseKey: TRadStateKey;
+    function Read(const AKey: TRadStateKey; ALayout: TRadDeskLayout): Boolean;
+    function Write(const AKey: TRadStateKey; ALayout: TRadDeskLayout): Boolean;
+  public
+    /// <summary>The repository is not owned and must outlive the store.</summary>
+    constructor Create(ARepository: TRadStateRepository; const AUser: string);
+    /// <summary>The company layer alone; False (layout cleared) when there is none.</summary>
+    function LoadBase(ALayout: TRadDeskLayout): Boolean;
+    /// <summary>The user's layout with new company content merged in, or the company layer when the
+    /// user never saved one. False when neither exists (layout cleared).</summary>
+    function Load(ALayout: TRadDeskLayout): Boolean;
+    /// <summary>False when nothing changed since the last load or save.</summary>
+    function SaveUser(ALayout: TRadDeskLayout): Boolean;
+    /// <summary>Writes ALayout as the company layer with the next version; the removed list is dropped.</summary>
+    procedure SaveBase(ALayout: TRadDeskLayout);
+    procedure ResetUser;
+    function HasUserLayout: Boolean;
+    property User: string read FUser;
+    property Repository: TRadStateRepository read FRepository;
+  end;
+
 implementation
 
 uses
@@ -230,6 +386,8 @@ uses
   mormot.core.unicode,
   mormot.core.json,
   rad.search.match;
+
+// ===== rad.desktop.core =====
 
 const
   CKindCodes: array[TRadDeskItemKind] of RawUtf8 = ('shortcut', 'widget', 'dashboard');
@@ -449,12 +607,18 @@ begin
     'backKind', Ord(FSettings.BackKind), 'backColor1', Int64(FSettings.BackColor1),
     'backColor2', Int64(FSettings.BackColor2), 'backPicture', FSettings.BackPicture,
     'pictureMode', Ord(FSettings.PictureMode), 'dim', FSettings.Dim]);
-  // Nested object, not an escaped string: the saved layout stays readable.
+  // Nested JSON, not escaped strings: the saved layout stays readable.
   if FSettings.Palette <> '' then
   begin
     LPalette := _JsonFast(StringToUtf8(FSettings.Palette));
     if _Safe(LPalette)^.IsObject then
       _Safe(Result)^.AddValue('palette', LPalette);
+  end;
+  if FSettings.Templates <> '' then
+  begin
+    LPalette := _JsonFast(StringToUtf8(FSettings.Templates));
+    if _Safe(LPalette)^.IsObject then
+      _Safe(Result)^.AddValue('templates', LPalette);
   end;
 end;
 
@@ -471,6 +635,8 @@ begin
     FSettings.Theme := EnsureRange(LInt, -1, RAD_DESK_THEME_CUSTOM);
   if AObj^.GetAsObject('palette', LPalette) then
     FSettings.Palette := Utf8ToString(LPalette^.ToJson);
+  if AObj^.GetAsObject('templates', LPalette) then
+    FSettings.Templates := Utf8ToString(LPalette^.ToJson);
   if AObj^.GetAsInteger('backKind', LInt) and (LInt >= 0) and (LInt <= Ord(High(TRadDeskBackKind))) then
     FSettings.BackKind := TRadDeskBackKind(LInt);
   if AObj^.GetAsInt64('backColor1', LNum) then
@@ -956,6 +1122,339 @@ begin
       if (LPass = 1) and Fold(ACaptions[LIndex]).Contains(LNeedle) then
         Exit(LIndex);
     end;
+end;
+
+// ===== rad.desktop.widgets =====
+
+const
+  CClockInterval = 1000;
+
+{ TRadDeskWidgetData }
+
+constructor TRadDeskWidgetData.Create;
+begin
+  inherited Create;
+  FLines := TStringList.Create;
+  FPoints := TList<Double>.Create;
+end;
+
+destructor TRadDeskWidgetData.Destroy;
+begin
+  FPoints.Free;
+  FLines.Free;
+  inherited Destroy;
+end;
+
+procedure TRadDeskWidgetData.Clear;
+begin
+  FTitle := '';
+  FValue := '';
+  FSubText := '';
+  FTrend := dtNone;
+  FColor := 0;
+  FColorName := '';
+  FError := '';
+  FLines.Clear;
+  FPoints.Clear;
+end;
+
+procedure TRadDeskWidgetData.Assign(ASource: TPersistent);
+var
+  LSrc: TRadDeskWidgetData;
+begin
+  if not (ASource is TRadDeskWidgetData) then
+  begin
+    inherited Assign(ASource);
+    Exit;
+  end;
+  LSrc := TRadDeskWidgetData(ASource);
+  FTitle := LSrc.FTitle;
+  FValue := LSrc.FValue;
+  FSubText := LSrc.FSubText;
+  FTrend := LSrc.FTrend;
+  FColor := LSrc.FColor;
+  FColorName := LSrc.FColorName;
+  FError := LSrc.FError;
+  FUpdated := LSrc.FUpdated;
+  FSettings := LSrc.FSettings;
+  FLines.Assign(LSrc.FLines);
+  FPoints.Clear;
+  FPoints.AddRange(LSrc.FPoints);
+end;
+
+procedure TRadDeskWidgetData.AddLine(const AText: string);
+begin
+  FLines.Add(AText);
+end;
+
+procedure TRadDeskWidgetData.AddPoint(AValue: Double);
+begin
+  FPoints.Add(AValue);
+end;
+
+function TRadDeskWidgetData.Signature: string;
+var
+  LPoint: Double;
+  LBuilder: TStringBuilder;
+begin
+  LBuilder := TStringBuilder.Create;
+  try
+    LBuilder.Append(FTitle).Append(#1).Append(FValue).Append(#1).Append(FSubText).Append(#1)
+      .Append(Ord(FTrend)).Append(#1).Append(FColor).Append(#1).Append(FColorName).Append(#1).Append(FError).Append(#1).Append(FLines.Text);
+    for LPoint in FPoints do
+      LBuilder.Append(#1).Append(LPoint);
+    Result := LBuilder.ToString;
+  finally
+    LBuilder.Free;
+  end;
+end;
+
+function TRadDeskWidgetData.GetPoint(AIndex: Integer): Double;
+begin
+  Result := FPoints[AIndex];
+end;
+
+function TRadDeskWidgetData.GetPointCount: Integer;
+begin
+  Result := FPoints.Count;
+end;
+
+{ TRadDeskWidgets }
+
+constructor TRadDeskWidgets.Create;
+begin
+  inherited Create;
+  FProviders := TList<IRadDeskWidgetProvider>.Create;
+end;
+
+destructor TRadDeskWidgets.Destroy;
+begin
+  FProviders.Free;
+  inherited Destroy;
+end;
+
+procedure TRadDeskWidgets.Add(const AProvider: IRadDeskWidgetProvider);
+begin
+  if not Assigned(AProvider) then
+    raise EArgumentNilException.Create('AProvider');
+  Remove(AProvider.Id);
+  FProviders.Add(AProvider);
+end;
+
+procedure TRadDeskWidgets.Remove(const AId: string);
+var
+  I: Integer;
+begin
+  for I := FProviders.Count - 1 downto 0 do
+    if SameText(FProviders[I].Id, AId) then
+      FProviders.Delete(I);
+end;
+
+function TRadDeskWidgets.Find(const AId: string): IRadDeskWidgetProvider;
+var
+  LProvider: IRadDeskWidgetProvider;
+begin
+  for LProvider in FProviders do
+    if SameText(LProvider.Id, AId) then
+      Exit(LProvider);
+  Result := nil;
+end;
+
+function TRadDeskWidgets.All: TArray<IRadDeskWidgetProvider>;
+begin
+  Result := FProviders.ToArray;
+end;
+
+class procedure TRadDeskWidgets.SafeFetch(const AProvider: IRadDeskWidgetProvider;
+  const ASettings: string; AData: TRadDeskWidgetData);
+begin
+  AData.Clear;
+  AData.Settings := ASettings;
+  try
+    AProvider.Fetch(ASettings, AData);
+  except
+    // Top-level boundary: one widget's failure is drawn on its tile and must not reach the host.
+    on E: Exception do
+    begin
+      AData.Clear;
+      AData.Error := E.Message;
+    end;
+  end;
+  AData.Updated := Now;
+end;
+
+{ TRadDeskClockWidget }
+
+function TRadDeskClockWidget.Id: string;
+begin
+  Result := 'clock';
+end;
+
+function TRadDeskClockWidget.Caption: string;
+begin
+  Result := 'Saat';
+end;
+
+function TRadDeskClockWidget.DefaultSize: TRadDeskSize;
+begin
+  Result := dsWide;
+end;
+
+function TRadDeskClockWidget.Interval: Integer;
+begin
+  Result := CClockInterval;
+end;
+
+procedure TRadDeskClockWidget.Fetch(const ASettings: string; AData: TRadDeskWidgetData);
+begin
+  AData.Title := Caption;
+  AData.Value := FormatDateTime('hh:nn', Now);
+  AData.SubText := FormatDateTime('dddd, d mmmm yyyy', Now);
+end;
+
+{ TRadDeskFuncWidget }
+
+constructor TRadDeskFuncWidget.Create(const AId, ACaption: string; ASize: TRadDeskSize;
+  AInterval: Integer; const AFetch: TProc<string, TRadDeskWidgetData>);
+begin
+  inherited Create;
+  FId := AId;
+  FCaption := ACaption;
+  FSize := ASize;
+  FInterval := AInterval;
+  FFetch := AFetch;
+end;
+
+function TRadDeskFuncWidget.Id: string;
+begin
+  Result := FId;
+end;
+
+function TRadDeskFuncWidget.Caption: string;
+begin
+  Result := FCaption;
+end;
+
+function TRadDeskFuncWidget.DefaultSize: TRadDeskSize;
+begin
+  Result := FSize;
+end;
+
+function TRadDeskFuncWidget.Interval: Integer;
+begin
+  Result := FInterval;
+end;
+
+procedure TRadDeskFuncWidget.Fetch(const ASettings: string; AData: TRadDeskWidgetData);
+begin
+  if Assigned(FFetch) then
+    FFetch(ASettings, AData);
+end;
+
+// ===== rad.desktop.store =====
+
+constructor TRadDeskStore.Create(ARepository: TRadStateRepository; const AUser: string);
+begin
+  inherited Create;
+  if not Assigned(ARepository) then
+    raise EArgumentNilException.Create('ARepository');
+  if AUser.Trim = '' then
+    raise EArgumentException.Create('AUser is empty');
+  FRepository := ARepository;
+  FUser := AUser.Trim;
+end;
+
+function TRadDeskStore.UserKey: TRadStateKey;
+begin
+  Result := TRadStateKey.Make(RAD_DESK_STATE_SCOPE, StringToUtf8(RAD_DESK_STATE_USER_PREFIX +
+    System.SysUtils.LowerCase(FUser)));
+end;
+
+function TRadDeskStore.BaseKey: TRadStateKey;
+begin
+  Result := TRadStateKey.Make(RAD_DESK_STATE_SCOPE, RAD_DESK_STATE_BASE);
+end;
+
+function TRadDeskStore.Read(const AKey: TRadStateKey; ALayout: TRadDeskLayout): Boolean;
+var
+  LDoc: IDocDict;
+begin
+  Result := FRepository.Load(AKey, LDoc) and ALayout.FromJson(LDoc.Json);
+end;
+
+function TRadDeskStore.Write(const AKey: TRadStateKey; ALayout: TRadDeskLayout): Boolean;
+var
+  LData: TDocVariantData;
+begin
+  if not LData.InitJson(ALayout.ToJson, JSON_FAST_FLOAT) then
+    raise ERadDesktop.Create('Desktop layout produced invalid JSON');
+  Result := FRepository.Save(AKey, DocDictCopy(LData));
+end;
+
+function TRadDeskStore.LoadBase(ALayout: TRadDeskLayout): Boolean;
+begin
+  Result := Read(BaseKey, ALayout);
+  if not Result then
+    ALayout.Clear;
+end;
+
+function TRadDeskStore.Load(ALayout: TRadDeskLayout): Boolean;
+var
+  LBase: TRadDeskLayout;
+  LHasBase: Boolean;
+begin
+  LBase := TRadDeskLayout.Create;
+  try
+    LHasBase := Read(BaseKey, LBase);
+    if Read(UserKey, ALayout) then
+    begin
+      if LHasBase then
+        ALayout.MergeBase(LBase);
+      Exit(True);
+    end;
+    ALayout.Clear;
+    if LHasBase then
+      ALayout.Assign(LBase);
+    Result := LHasBase;
+  finally
+    LBase.Free;
+  end;
+end;
+
+function TRadDeskStore.SaveUser(ALayout: TRadDeskLayout): Boolean;
+begin
+  Result := Write(UserKey, ALayout);
+end;
+
+procedure TRadDeskStore.SaveBase(ALayout: TRadDeskLayout);
+var
+  LOld, LNew: TRadDeskLayout;
+begin
+  LOld := TRadDeskLayout.Create;
+  LNew := TRadDeskLayout.Create;
+  try
+    Read(BaseKey, LOld);
+    LNew.Assign(ALayout);
+    LNew.Removed.Clear;
+    LNew.BaseVersion := LOld.BaseVersion + 1;
+    Write(BaseKey, LNew);
+    ALayout.BaseVersion := LNew.BaseVersion;
+  finally
+    LNew.Free;
+    LOld.Free;
+  end;
+end;
+
+procedure TRadDeskStore.ResetUser;
+begin
+  FRepository.Delete(UserKey);
+end;
+
+function TRadDeskStore.HasUserLayout: Boolean;
+var
+  LDoc: IDocDict;
+begin
+  Result := FRepository.Load(UserKey, LDoc);
 end;
 
 end.

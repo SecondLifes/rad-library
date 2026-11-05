@@ -22,10 +22,7 @@ uses
   Winapi.GDIPOBJ,
   rad.desktop.core,
   rad.desktop.commands,
-  rad.desktop.widgets,
-  rad.desktop.paint,
-  rad.desktop.skin,
-  rad.desktop.palette;
+  rad.desktop.theme;
 
 type
   TRadDeskHitKind = (hkNone, hkDesktop, hkGroupTitle, hkGroupBody, hkGroupGrip, hkFolder, hkPanel, hkItem);
@@ -323,7 +320,6 @@ uses
   Vcl.Dialogs,
   dxMessageDialog,
   Vcl.Imaging.pngimage,
-  rad.desktop.picture,
   rad.desktop.appearance,
   rad.desktop.dialogs;
 

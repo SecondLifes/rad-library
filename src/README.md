@@ -173,11 +173,11 @@ TRadDesktop.Kapat;                                    // writes a pending change
 
 | Unit | Role |
 |---|---|
-| `core/rad.desktop.core` | model, JSON, company/user merge, grid packing and resolve, keyboard navigation |
+| `core/rad.desktop.core` | model, JSON, company/user merge, grid packing and resolve, keyboard navigation; widget data and providers (a failing provider stays on its own tile); the store (`desktop\base`, `desktop\user.<name>` over `TRadStateRepository`) |
 | `core/rad.desktop.commands` | command sources (`prefix:name`), permission on every resolve and execute |
-| `core/rad.desktop.widgets` | widget data and providers; a failing provider stays on its own tile |
-| `core/rad.desktop.store` | `desktop\base` and `desktop\user.<name>` over `TRadStateRepository` |
 | `component/rad.desktop.view` | `TRADDesktopView` (GDI+, cached scene, drag and drop, keyboard) |
+| `component/rad.desktop.theme` | look: theme record and GDI+ drawing, DevExpress skin colours, `TRadDeskPalette` (every colour as a property), wallpaper pictures |
+| `component/rad.desktop.appearance/.color` | look dialog (Genel + Renkler: ready-made colours, templates) and the group colour gallery (DFM) |
 | `component/rad.desktop.dialogs/.picker` | context menus and the shortcut picker (DFM) |
 | `component/rad.desktop.sources` | `TActionList` and `TMenu` sources |
 | `component/rad.desktop.menutree` | `TMenu` as a `TcxTreeList` navigation tree: run, filter, keep state (`TRadDesktop.MenuAgaci`) |

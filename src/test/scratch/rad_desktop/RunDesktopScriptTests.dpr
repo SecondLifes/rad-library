@@ -13,7 +13,6 @@ uses
   rad.script,
   rad.script.engine,
   rad.desktop.core in '..\..\..\core\rad.desktop.core.pas',
-  rad.desktop.widgets in '..\..\..\core\rad.desktop.widgets.pas',
   rad.desktop.script in '..\..\..\vendor\tms\rad.desktop.script.pas';
 
 type

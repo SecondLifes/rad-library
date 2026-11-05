@@ -86,7 +86,6 @@ implementation
 uses
   dxInputDialogs,
   rad.desktop.core,
-  rad.desktop.widgets,
   rad.desktop.picker,
   rad.desktop.color,
   rad.desktop.view;

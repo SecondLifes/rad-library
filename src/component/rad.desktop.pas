@@ -25,11 +25,7 @@ uses
   rad.formstate.store,
   rad.desktop.core,
   rad.desktop.commands,
-  rad.desktop.widgets,
-  rad.desktop.paint,
-  rad.desktop.skin,
-  rad.desktop.palette,
-  rad.desktop.store,
+  rad.desktop.theme,
   rad.desktop.sources,
   rad.desktop.menutree,
   rad.desktop.view;
@@ -55,18 +51,18 @@ type
   TRadDeskActionSource = rad.desktop.sources.TRadDeskActionSource;
   TRadDeskMenuSource = rad.desktop.sources.TRadDeskMenuSource;
   TRadDeskMenuTree = rad.desktop.menutree.TRadDeskMenuTree;
-  IRadDeskWidgetProvider = rad.desktop.widgets.IRadDeskWidgetProvider;
-  TRadDeskWidgetData = rad.desktop.widgets.TRadDeskWidgetData;
-  TRadDeskWidgets = rad.desktop.widgets.TRadDeskWidgets;
-  TRadDeskFuncWidget = rad.desktop.widgets.TRadDeskFuncWidget;
-  TRadDeskClockWidget = rad.desktop.widgets.TRadDeskClockWidget;
-  TRadDeskTrend = rad.desktop.widgets.TRadDeskTrend;
-  TRadDeskTheme = rad.desktop.paint.TRadDeskTheme;
-  TRadDeskThemeKind = rad.desktop.paint.TRadDeskThemeKind;
-  TRadDeskSkin = rad.desktop.skin.TRadDeskSkin;
-  TRadDeskPalette = rad.desktop.palette.TRadDeskPalette;
-  TRadDeskPaletteRole = rad.desktop.palette.TRadDeskPaletteRole;
-  TRadDeskStore = rad.desktop.store.TRadDeskStore;
+  IRadDeskWidgetProvider = rad.desktop.core.IRadDeskWidgetProvider;
+  TRadDeskWidgetData = rad.desktop.core.TRadDeskWidgetData;
+  TRadDeskWidgets = rad.desktop.core.TRadDeskWidgets;
+  TRadDeskFuncWidget = rad.desktop.core.TRadDeskFuncWidget;
+  TRadDeskClockWidget = rad.desktop.core.TRadDeskClockWidget;
+  TRadDeskTrend = rad.desktop.core.TRadDeskTrend;
+  TRadDeskTheme = rad.desktop.theme.TRadDeskTheme;
+  TRadDeskThemeKind = rad.desktop.theme.TRadDeskThemeKind;
+  TRadDeskSkin = rad.desktop.theme.TRadDeskSkin;
+  TRadDeskPalette = rad.desktop.theme.TRadDeskPalette;
+  TRadDeskPaletteRole = rad.desktop.theme.TRadDeskPaletteRole;
+  TRadDeskStore = rad.desktop.core.TRadDeskStore;
 
 const
   dkShortcut = rad.desktop.core.dkShortcut;
@@ -77,15 +73,15 @@ const
   dsSmall = rad.desktop.core.dsSmall;
   dsWide = rad.desktop.core.dsWide;
   dsLarge = rad.desktop.core.dsLarge;
-  dtNone = rad.desktop.widgets.dtNone;
-  dtUp = rad.desktop.widgets.dtUp;
-  dtDown = rad.desktop.widgets.dtDown;
-  tkDark = rad.desktop.paint.tkDark;
-  tkLight = rad.desktop.paint.tkLight;
+  dtNone = rad.desktop.core.dtNone;
+  dtUp = rad.desktop.core.dtUp;
+  dtDown = rad.desktop.core.dtDown;
+  tkDark = rad.desktop.theme.tkDark;
+  tkLight = rad.desktop.theme.tkLight;
   /// <summary>Follow the application's DevExpress skin and palette, live.</summary>
-  tkSkin = rad.desktop.paint.tkSkin;
+  tkSkin = rad.desktop.theme.tkSkin;
   /// <summary>The skin theme with the view's Palette (and the user's own palette) laid over it.</summary>
-  tkCustom = rad.desktop.paint.tkCustom;
+  tkCustom = rad.desktop.theme.tkCustom;
   RAD_DESK_THEME_CUSTOM = rad.desktop.core.RAD_DESK_THEME_CUSTOM;
   RAD_DESK_THEME_SKIN = rad.desktop.core.RAD_DESK_THEME_SKIN;
   RAD_DESK_COLOR_DEFAULT = rad.desktop.core.RAD_DESK_COLOR_DEFAULT;

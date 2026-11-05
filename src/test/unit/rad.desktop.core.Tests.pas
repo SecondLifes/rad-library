@@ -12,8 +12,7 @@ uses
   mormot.core.unicode,
   rad.cmd,
   rad.desktop.core,
-  rad.desktop.commands,
-  rad.desktop.widgets;
+  rad.desktop.commands;
 
 type
   [TestFixture]
@@ -499,6 +498,11 @@ begin
     Assert.IsTrue(LDst.Settings.Palette.Contains('"wallTop":"#102030"'));
     Assert.IsTrue(LDst.FromJson('{"schema":1,"settings":{"theme":1}}'), 'a layout without a palette');
     Assert.AreEqual('', LDst.Settings.Palette);
+    S.Templates := '{"Mor":[2132,45435,-1,216]}';
+    LSrc.Settings := S;
+    Assert.IsTrue(LDst.FromJson(LSrc.ToJson));
+    Assert.IsTrue(LDst.Settings.Templates.Contains('"Mor":[2132,45435,-1,216]'),
+      'saved templates travel with the layout, compact: ' + LDst.Settings.Templates);
     S.Palette := 'bozuk json';
     LSrc.Settings := S;
     Assert.IsTrue(LDst.FromJson(LSrc.ToJson), 'a broken palette is dropped, not the layout');

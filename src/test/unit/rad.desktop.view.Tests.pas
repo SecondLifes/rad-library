@@ -17,11 +17,8 @@ uses
   rad.formstate.store,
   rad.desktop.core,
   rad.desktop.commands,
-  rad.desktop.widgets,
-  rad.desktop.store,
   rad.desktop.view,
-  rad.desktop.paint,
-  rad.desktop.picture,
+  rad.desktop.theme,
   Vcl.Graphics,
   cxLookAndFeels,
   cxLookAndFeelPainters,
@@ -29,12 +26,9 @@ uses
   dxSkinsCore,
   dxSkinWXI,
   dxSkinOffice2019Black,
-  rad.desktop.skin,
   rad.desktop.picker,
   rad.desktop.appearance,
   rad.desktop.color,
-  rad.desktop.palette,
-  rad.desktop.paletteedit,
   rad.desktop;
 
 type
@@ -115,6 +109,8 @@ type
     [Test] procedure Custom_DeveloperPalette_ThenUserPaletteWins;
     [Test] procedure PaletteForm_EditRow_ChangesPalette;
     [Test] procedure Appearance_CustomItem_IsThemeThree;
+    [Test] procedure Appearance_PresetsAndTemplates;
+    [Test] procedure Palette_Values_CompactAndOlderShorter;
   end;
 
   [TestFixture]
@@ -1059,15 +1055,21 @@ end;
 
 procedure TDesktopViewTests.PaletteForm_EditRow_ChangesPalette;
 var
-  LForm: TRadDeskPaletteForm;
+  LForm: TRadDeskAppearanceForm;
+  S: TRadDeskSettings;
 begin
-  LForm := TRadDeskPaletteForm.Create(nil);
+  LForm := TRadDeskAppearanceForm.Create(nil);
   try
-    LForm.Load('', TRadDeskTheme.Dark);
-    Assert.IsFalse(LForm.Palette.IsEmpty, 'an empty palette starts from the current look');
+    LForm.Base := TRadDeskTheme.Dark;
+    LForm.Load(TRadDeskSettings.Default);
     LForm.EditRole(prGroupBorder, clFuchsia);
     Assert.AreEqual(Integer(clFuchsia), Integer(LForm.Palette.GroupBorder));
-    Assert.IsTrue(LForm.Json.Contains('"groupBorder":"#FF00FF"'), LForm.Json);
+    Assert.AreEqual(3, LForm.cbTheme.ItemIndex, 'editing a colour switches the theme to "Özel"');
+    Assert.AreEqual(Integer(TRadDeskDraw.ToColor(TRadDeskTheme.Dark.WallTop)), Integer(LForm.Palette.WallTop),
+      'the other colours start from the current look');
+    S := LForm.Read;
+    Assert.AreEqual(RAD_DESK_THEME_CUSTOM, S.Theme);
+    Assert.IsTrue(S.Palette.Contains('"groupBorder":"#FF00FF"'), S.Palette);
   finally
     LForm.Free;
   end;
@@ -1085,9 +1087,70 @@ begin
     S.Palette := '{"wallTop":"#102030"}';
     LForm.Load(S);
     Assert.AreEqual(3, LForm.cbTheme.ItemIndex);
-    Assert.IsTrue(LForm.btnPalette.Enabled);
+    Assert.AreEqual(Integer($00302010), Integer(LForm.Palette.WallTop));
   finally
     LForm.Free;
+  end;
+end;
+
+procedure TDesktopViewTests.Appearance_PresetsAndTemplates;
+var
+  LForm: TRadDeskAppearanceForm;
+  S: TRadDeskSettings;
+  LCaptions: TArray<string>;
+  LDark: TRadDeskTheme;
+begin
+  UseSkin('WXI');
+  LForm := TRadDeskAppearanceForm.Create(nil);
+  try
+    LForm.Load(TRadDeskSettings.Default);
+    LCaptions := LForm.PresetCaptions;
+    Assert.IsTrue(TArray.IndexOf<string>(LCaptions, 'Tema: Office2019Black') >= 0, 'every linked skin is offered');
+    // Another skin's colours, while WXI stays the program's skin.
+    Assert.IsTrue(LForm.ApplyPreset('Tema: Office2019Black'));
+    Assert.IsTrue(TRadDeskSkin.ThemeOfSkin('Office2019Black', LDark));
+    Assert.AreEqual(Integer(TRadDeskDraw.ToColor(LDark.WallTop)), Integer(LForm.Palette.WallTop));
+    Assert.IsTrue(Luma(TRadDeskSkin.Theme.WallTop) > 128, 'the active skin did not change');
+    Assert.AreEqual(3, LForm.cbTheme.ItemIndex, 'applying colours makes the theme "Özel"');
+    LForm.EditRole(prGroupTitleBack, clMaroon);
+    LForm.SaveTemplate('Bordo');
+    S := LForm.Read;
+    Assert.IsTrue(S.Templates.StartsWith('{"Bordo":['), 'compact: name -> values. ' + S.Templates);
+    Assert.IsFalse(S.Templates.Contains('#'), 'numbers, not colour strings');
+    Assert.IsTrue(TArray.IndexOf<string>(LForm.PresetCaptions, 'Şablon: Bordo') >= 0);
+    LForm.ApplyPreset('Koyu');
+    Assert.AreNotEqual(Integer(clMaroon), Integer(LForm.Palette.GroupTitleBack));
+    Assert.IsTrue(LForm.ApplyPreset('Şablon: Bordo'));
+    Assert.AreEqual(Integer(clMaroon), Integer(LForm.Palette.GroupTitleBack), 'a template brings its colours back');
+    LForm.DeleteTemplate('Bordo');
+    Assert.AreEqual('', LForm.Read.Templates);
+  finally
+    LForm.Free;
+  end;
+end;
+
+procedure TDesktopViewTests.Palette_Values_CompactAndOlderShorter;
+var
+  P: TRadDeskPalette;
+  LValues: TArray<Integer>;
+begin
+  P := TRadDeskPalette.Create;
+  try
+    P.WallTop := $00302010;
+    P.GroupOpacity := 200;
+    LValues := P.ToValues;
+    Assert.AreEqual(Ord(High(TRadDeskPaletteRole)) + 2, Length(LValues), 'one per role + opacity');
+    Assert.AreEqual($00302010, LValues[0]);
+    Assert.AreEqual(-1, LValues[1], 'unset: the theme decides');
+    Assert.AreEqual(200, LValues[High(LValues)]);
+    // Saved before later roles existed: only two colours, then the opacity.
+    P.FromValues([$00102030, $00405060, 150]);
+    Assert.AreEqual($00102030, Integer(P.WallTop));
+    Assert.AreEqual($00405060, Integer(P.WallBottom));
+    Assert.AreEqual(Integer(clDefault), Integer(P.WallGlow1), 'the opacity is not read as a colour');
+    Assert.AreEqual(150, P.GroupOpacity);
+  finally
+    P.Free;
   end;
 end;
 

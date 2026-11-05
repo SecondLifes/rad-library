@@ -30,7 +30,8 @@ type
   ERadDesktop = class(Exception);
 
   TRadDeskItemKind = (dkShortcut, dkWidget, dkDashboard);
-  TRadDeskGroupStyle = (gsBox, gsFolder);
+  /// <summary>gsIcon: one shortcut lying on the desktop itself, no frame (2x2 cells).</summary>
+  TRadDeskGroupStyle = (gsBox, gsFolder, gsIcon);
   /// <summary>Widget size in tiles: 1x1, 2x1, 2x2.</summary>
   TRadDeskSize = (dsSmall, dsWide, dsLarge);
   TRadDeskDirection = (ddLeft, ddUp, ddRight, ddDown);
@@ -96,12 +97,36 @@ type
 
   TRadDeskGroups = TObjectList<TRadDeskGroup>;
 
-  TRadDeskLayout = class
-  private
+  /// <summary>bkTheme: the theme's own wallpaper.</summary>
+  TRadDeskBackKind = (bkTheme, bkColor, bkGradient, bkPicture);
+  TRadDeskPictureMode = (pmFill, pmFit, pmStretch, pmCenter, pmTile);
+
+  /// <summary>The user's look: saved with the layout, so it follows the user to every machine.</summary>
+  TRadDeskSettings = record
+    /// <summary>Grid cell in 96-DPI pixels; 0 = the view's CellSize.</summary>
+    CellSize: Integer;
+    /// <summary>-1 = the view's ThemeKind, 0 dark, 1 light.</summary>
+    Theme: Integer;
+    BackKind: TRadDeskBackKind;
+    /// <summary>ARGB. bkColor uses Color1; bkGradient goes Color1 (top) to Color2 (bottom).</summary>
+    BackColor1: Cardinal;
+    BackColor2: Cardinal;
+    /// <summary>File path (jpg, png, bmp, gif, tif, webp with codec, svg).</summary>
+    BackPicture: string;
+    PictureMode: TRadDeskPictureMode;
+    /// <summary>0..80: percent of darkening over a picture so text stays readable.</summary>
+    Dim: Integer;
+    class function Default: TRadDeskSettings; static;
+  end;
+
+  TRadDeskLayout = class  private
     FGroups: TRadDeskGroups;
     FRemoved: TStringList;
     FBaseVersion: Integer;
+    FSettings: TRadDeskSettings;
     procedure ReadGroups(const AArr: PDocVariantData);
+    procedure ReadSettings(const AObj: PDocVariantData);
+    function SettingsToDoc: Variant;
     function GroupToDoc(AGroup: TRadDeskGroup): Variant;
   public
     constructor Create;
@@ -128,6 +153,7 @@ type
     property Removed: TStringList read FRemoved;
     /// <summary>Version of the company layer; the user layer records the one it was merged with.</summary>
     property BaseVersion: Integer read FBaseVersion write FBaseVersion;
+    property Settings: TRadDeskSettings read FSettings write FSettings;
   end;
 
   TRadDeskSpans = TArray<TPoint>;
@@ -192,7 +218,7 @@ uses
 
 const
   CKindCodes: array[TRadDeskItemKind] of RawUtf8 = ('shortcut', 'widget', 'dashboard');
-  CStyleCodes: array[TRadDeskGroupStyle] of RawUtf8 = ('box', 'folder');
+  CStyleCodes: array[TRadDeskGroupStyle] of RawUtf8 = ('box', 'folder', 'icon');
   CSizeCodes: array[TRadDeskSize] of RawUtf8 = ('small', 'wide', 'large');
   CMaxResolvePasses = 1000;
   /// Secondary axis offset weighs this much more than the primary distance.
@@ -224,11 +250,13 @@ begin
 end;
 
 class function TRadDeskCodes.StyleOf(const ACode: RawUtf8): TRadDeskGroupStyle;
+var
+  LStyle: TRadDeskGroupStyle;
 begin
-  if ACode = CStyleCodes[gsFolder] then
-    Result := gsFolder
-  else
-    Result := gsBox;
+  for LStyle := Low(TRadDeskGroupStyle) to High(TRadDeskGroupStyle) do
+    if CStyleCodes[LStyle] = ACode then
+      Exit(LStyle);
+  Result := gsBox;
 end;
 
 class function TRadDeskCodes.SizeCode(ASize: TRadDeskSize): RawUtf8;
@@ -249,6 +277,17 @@ end;
 class function TRadDeskCodes.NewId: string;
 begin
   Result := System.SysUtils.LowerCase(TGUID.NewGuid.ToString.Substring(1, 13).Replace('-', ''));
+end;
+
+{ TRadDeskSettings }
+
+class function TRadDeskSettings.Default: TRadDeskSettings;
+begin
+  Result := System.Default(TRadDeskSettings);
+  Result.Theme := -1;
+  Result.BackColor1 := $FF0B1E33;
+  Result.BackColor2 := $FF123A4E;
+  Result.Dim := 20;
 end;
 
 { TRadDeskItem }
@@ -356,6 +395,7 @@ begin
   FRemoved := TStringList.Create;
   FRemoved.Sorted := True;
   FRemoved.Duplicates := dupIgnore;
+  FSettings := TRadDeskSettings.Default;
 end;
 
 destructor TRadDeskLayout.Destroy;
@@ -370,6 +410,7 @@ begin
   FGroups.Clear;
   FRemoved.Clear;
   FBaseVersion := 0;
+  FSettings := TRadDeskSettings.Default;
 end;
 
 procedure TRadDeskLayout.Assign(ASource: TRadDeskLayout);
@@ -381,6 +422,39 @@ begin
     FGroups.Add(LGroup.Clone);
   FRemoved.Assign(ASource.FRemoved);
   FBaseVersion := ASource.FBaseVersion;
+  FSettings := ASource.FSettings;
+end;
+
+function TRadDeskLayout.SettingsToDoc: Variant;
+begin
+  Result := _ObjFast(['cellSize', FSettings.CellSize, 'theme', FSettings.Theme,
+    'backKind', Ord(FSettings.BackKind), 'backColor1', Int64(FSettings.BackColor1),
+    'backColor2', Int64(FSettings.BackColor2), 'backPicture', FSettings.BackPicture,
+    'pictureMode', Ord(FSettings.PictureMode), 'dim', FSettings.Dim]);
+end;
+
+procedure TRadDeskLayout.ReadSettings(const AObj: PDocVariantData);
+var
+  LInt: Integer;
+  LNum: Int64;
+  LText: RawUtf8;
+begin
+  if AObj^.GetAsInteger('cellSize', LInt) then
+    FSettings.CellSize := EnsureRange(LInt, 0, 96);
+  if AObj^.GetAsInteger('theme', LInt) then
+    FSettings.Theme := EnsureRange(LInt, -1, 1);
+  if AObj^.GetAsInteger('backKind', LInt) and (LInt >= 0) and (LInt <= Ord(High(TRadDeskBackKind))) then
+    FSettings.BackKind := TRadDeskBackKind(LInt);
+  if AObj^.GetAsInt64('backColor1', LNum) then
+    FSettings.BackColor1 := Cardinal(LNum);
+  if AObj^.GetAsInt64('backColor2', LNum) then
+    FSettings.BackColor2 := Cardinal(LNum);
+  if AObj^.GetAsRawUtf8('backPicture', LText) then
+    FSettings.BackPicture := Utf8ToString(LText);
+  if AObj^.GetAsInteger('pictureMode', LInt) and (LInt >= 0) and (LInt <= Ord(High(TRadDeskPictureMode))) then
+    FSettings.PictureMode := TRadDeskPictureMode(LInt);
+  if AObj^.GetAsInteger('dim', LInt) then
+    FSettings.Dim := EnsureRange(LInt, 0, 80);
 end;
 
 function TRadDeskLayout.GroupToDoc(AGroup: TRadDeskGroup): Variant;
@@ -415,6 +489,7 @@ begin
   LDoc.AddValue('baseVersion', FBaseVersion);
   LDoc.AddValue('removed', Variant(LRemoved));
   LDoc.AddValue('groups', Variant(LGroups));
+  LDoc.AddValue('settings', SettingsToDoc);
   Result := LDoc.ToJson;
 end;
 
@@ -516,6 +591,8 @@ begin
       FRemoved.Add(VariantToString(LArr^.Values[I]));
   if LDoc.GetAsArray('groups', LArr) then
     ReadGroups(LArr);
+  if LDoc.GetAsObject('settings', LArr) then
+    ReadSettings(LArr);
 end;
 
 function TRadDeskLayout.IndexOfGroup(const AId: string): Integer;
@@ -688,7 +765,7 @@ end;
 
 class function TRadDeskGrid.GroupRows(AGroup: TRadDeskGroup; AContentTileRows: Integer): Integer;
 begin
-  if AGroup.Style = gsFolder then
+  if AGroup.Style in [gsFolder, gsIcon] then
     Exit(RAD_DESK_FOLDER_CELLS);
   Result := 1;
   if not AGroup.Collapsed then

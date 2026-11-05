@@ -79,15 +79,29 @@ type
       AColor: Cardinal); static;
     class procedure Text(G: TGPGraphics; const AText, AFontName: string; ASize: Single; AStyle: Integer;
       const ARect: TGPRectF; AColor: Cardinal; AAlign, ALineAlign: TStringAlignment; AWrap: Boolean); static;
+    /// <summary>Largest size from AMax down to AMin at which AText, wrapped to AWidth, fits AHeight.</summary>
+    class function FitWrapped(G: TGPGraphics; const AText, AFontName: string; AMax, AMin: Single;
+      AStyle: Integer; AWidth, AHeight: Single): Single; static;
     /// <summary>One-line width of AText in pixels.</summary>
     class function TextWidth(G: TGPGraphics; const AText, AFontName: string; ASize: Single; AStyle: Integer): Single; static;
     /// <summary>Largest size from AMax down to AMin (step 1px) at which AText fits AWidth on one line.</summary>
     class function FitSize(G: TGPGraphics; const AText, AFontName: string; AMax, AMin: Single; AStyle: Integer;
       AWidth: Single): Single; static;
+    /// <summary>User gradient: AColor1 (top) to AColor2 (bottom) with one soft glow of AColor1's light tone.</summary>
+    class procedure Gradient(G: TGPGraphics; const ARect: TGPRectF; AColor1, AColor2: Cardinal); static;
     /// <summary>Procedural wallpaper: vertical gradient and two soft radial glows.</summary>
     class procedure Wallpaper(G: TGPGraphics; const ARect: TGPRectF; const ATheme: TRadDeskTheme); static;
     /// <summary>Blur by downscaling 1/AFactor and scaling back with bicubic filtering. Caller frees.</summary>
     class function Blurred(ASource: TGPBitmap; AFactor: Integer): TGPBitmap; static;
+    /// <summary>Adds +-AAmount of fixed-seed noise to every channel of a pf32bit bitmap: breaks the
+    /// visible steps (banding) of dark gradients. Same seed, same pixels: a rebuild does not shimmer.</summary>
+    class procedure Dither(ABitmap: TBitmap; AAmount: Integer); static;
+    /// <summary>Separable box blur of a pf32bit bitmap, APasses times (3 passes approximate a gaussian).</summary>
+    class procedure BoxBlur(ABitmap: TBitmap; ARadius, APasses: Integer); static;
+    /// <summary>Frosted backdrop: downscale by AFactor, box blur, scale back, dither. Caller frees.</summary>
+    class function Frosted(ASource: TBitmap; AFactor, ARadius: Integer): TBitmap; static;
+    /// <summary>Stretches ASmall over the whole of ATarget with bicubic filtering.</summary>
+    class procedure ScaleUp(ASmall, ATarget: TBitmap); static;
     /// <summary>Anti-aliased, ClearType text, half-pixel offset.</summary>
     class procedure Prepare(G: TGPGraphics); static;
   end;
@@ -114,7 +128,7 @@ begin
   Result.GlassTint := $26FFFFFF;
   Result.GlassBorder := $40FFFFFF;
   Result.GlassHighlight := $30FFFFFF;
-  Result.Shadow := $FF000000;
+  Result.Shadow := $24000000;
   Result.Title := $FFF4F7FB;
   Result.Text := $FFEFF3F8;
   Result.SubText := $B0E2E8F0;
@@ -140,7 +154,7 @@ begin
   Result.GlassTint := $8CFFFFFF;
   Result.GlassBorder := $B0FFFFFF;
   Result.GlassHighlight := $C0FFFFFF;
-  Result.Shadow := $FF1E3A5F;
+  Result.Shadow := $161E3A5F;
   Result.Title := $FF16243A;
   Result.Text := $FF1B2A41;
   Result.SubText := $B0475569;
@@ -280,7 +294,7 @@ begin
   begin
     LRect := MakeRect(ARect.X - I * LStep * 0.6, ARect.Y - I * LStep * 0.3 + ASize * 0.35,
       ARect.Width + I * LStep * 1.2, ARect.Height + I * LStep * 1.2);
-    FillRound(G, LRect, ARadius + I * LStep, WithAlpha(AColor, Round(36 / I)));
+    FillRound(G, LRect, ARadius + I * LStep, WithAlpha(AColor, Round((AColor shr 24) / I)));
   end;
 end;
 
@@ -496,6 +510,34 @@ begin
   end;
 end;
 
+class function TRadDeskDraw.FitWrapped(G: TGPGraphics; const AText, AFontName: string; AMax, AMin: Single;
+  AStyle: Integer; AWidth, AHeight: Single): Single;
+var
+  LFont: TGPFont;
+  LFormat: TGPStringFormat;
+  LBox: TGPRectF;
+begin
+  Result := AMax;
+  LFormat := TGPStringFormat.Create(0);
+  try
+    while Result > AMin do
+    begin
+      LFont := TGPFont.Create(AFontName, Result, AStyle, UnitPixel);
+      try
+        G.MeasureString(AText, Length(AText), LFont, MakeRect(0.0, 0, AWidth, 10000), LFormat, LBox);
+      finally
+        LFont.Free;
+      end;
+      if LBox.Height <= AHeight then
+        Exit;
+      Result := Result - 0.5;
+    end;
+  finally
+    LFormat.Free;
+  end;
+  Result := AMin;
+end;
+
 class function TRadDeskDraw.FitSize(G: TGPGraphics; const AText, AFontName: string; AMax, AMin: Single;
   AStyle: Integer; AWidth: Single): Single;
 begin
@@ -551,6 +593,21 @@ begin
   Glow(G, ARect.X + ARect.Width * 0.12, ARect.Y + ARect.Height * 0.95, LSide * 0.45, ATheme.WallGlow2);
 end;
 
+class procedure TRadDeskDraw.Gradient(G: TGPGraphics; const ARect: TGPRectF; AColor1, AColor2: Cardinal);
+var
+  LBrush: TGPLinearGradientBrush;
+begin
+  LBrush := TGPLinearGradientBrush.Create(MakeRect(ARect.X, ARect.Y - 1, ARect.Width, ARect.Height + 2),
+    WithAlpha(AColor1, 255), WithAlpha(AColor2, 255), LinearGradientModeVertical);
+  try
+    G.FillRectangle(LBrush, ARect);
+  finally
+    LBrush.Free;
+  end;
+  Glow(G, ARect.X + ARect.Width * 0.8, ARect.Y + ARect.Height * 0.15, Max(ARect.Width, ARect.Height) * 0.5,
+    WithAlpha(Shade(AColor1, 0.35), 70));
+end;
+
 class function TRadDeskDraw.Blurred(ASource: TGPBitmap; AFactor: Integer): TGPBitmap;
 var
   LSmall: TGPBitmap;
@@ -580,6 +637,159 @@ begin
     end;
   finally
     LSmall.Free;
+  end;
+end;
+
+type
+  TBgra = packed record
+    B, G, R, A: Byte;
+  end;
+  PBgra = ^TBgra;
+
+class procedure TRadDeskDraw.Dither(ABitmap: TBitmap; AAmount: Integer);
+var
+  X, Y, LNoise: Integer;
+  LSeed: Cardinal;
+  P: PBgra;
+
+  function Clip(AValue: Integer): Byte; inline;
+  begin
+    if AValue < 0 then
+      Result := 0
+    else if AValue > 255 then
+      Result := 255
+    else
+      Result := AValue;
+  end;
+
+begin
+  if (AAmount <= 0) or (ABitmap.PixelFormat <> pf32bit) then
+    Exit;
+  LSeed := $2545F491;
+  for Y := 0 to ABitmap.Height - 1 do
+  begin
+    P := ABitmap.ScanLine[Y];
+    for X := 0 to ABitmap.Width - 1 do
+    begin
+      // Two uniform draws make a triangular distribution: noise the eye does not see as grain.
+      LSeed := LSeed * 1664525 + 1013904223;
+      LNoise := Integer((LSeed shr 24) mod Cardinal(AAmount + 1)) + Integer((LSeed shr 16) and $FF) mod (AAmount + 1)
+        - AAmount;
+      P^.B := Clip(P^.B + LNoise);
+      P^.G := Clip(P^.G + LNoise);
+      P^.R := Clip(P^.R + LNoise);
+      Inc(P);
+    end;
+  end;
+end;
+
+procedure BlurLine(ASrc, ADst: PBgra; ACount, AStride, ARadius: Integer);
+var
+  I, LLeft, LRight, LWidth: Integer;
+  SB, SG, SR: Integer;
+
+  function At(AIndex: Integer): PBgra;
+  begin
+    Result := PBgra(NativeInt(ASrc) + NativeInt(EnsureRange(AIndex, 0, ACount - 1)) * AStride);
+  end;
+
+begin
+  SB := 0;
+  SG := 0;
+  SR := 0;
+  for I := -ARadius to ARadius do
+  begin
+    Inc(SB, At(I)^.B);
+    Inc(SG, At(I)^.G);
+    Inc(SR, At(I)^.R);
+  end;
+  LWidth := 2 * ARadius + 1;
+  for I := 0 to ACount - 1 do
+  begin
+    PBgra(NativeInt(ADst) + NativeInt(I) * AStride)^.B := SB div LWidth;
+    PBgra(NativeInt(ADst) + NativeInt(I) * AStride)^.G := SG div LWidth;
+    PBgra(NativeInt(ADst) + NativeInt(I) * AStride)^.R := SR div LWidth;
+    PBgra(NativeInt(ADst) + NativeInt(I) * AStride)^.A := 255;
+    LLeft := I - ARadius;
+    LRight := I + ARadius + 1;
+    Inc(SB, At(LRight)^.B - At(LLeft)^.B);
+    Inc(SG, At(LRight)^.G - At(LLeft)^.G);
+    Inc(SR, At(LRight)^.R - At(LLeft)^.R);
+  end;
+end;
+
+class procedure TRadDeskDraw.BoxBlur(ABitmap: TBitmap; ARadius, APasses: Integer);
+var
+  LTemp: TArray<TBgra>;
+  LPass, X, Y, W, H, LStride: Integer;
+  LBase: PBgra;
+begin
+  W := ABitmap.Width;
+  H := ABitmap.Height;
+  if (ARadius <= 0) or (W < 2) or (H < 2) or (ABitmap.PixelFormat <> pf32bit) then
+    Exit;
+  // ScanLine[H-1] is the lowest address of a bottom-up DIB; rows are W*4 bytes apart, no padding at 32 bpp.
+  LBase := ABitmap.ScanLine[H - 1];
+  LStride := W * SizeOf(TBgra);
+  SetLength(LTemp, W * H);
+  for LPass := 1 to APasses do
+  begin
+    for Y := 0 to H - 1 do
+      BlurLine(PBgra(NativeInt(LBase) + NativeInt(Y) * LStride), @LTemp[Y * W], W, SizeOf(TBgra), ARadius);
+    for X := 0 to W - 1 do
+      BlurLine(@LTemp[X], PBgra(NativeInt(LBase) + NativeInt(X) * SizeOf(TBgra)), H, LStride, ARadius);
+  end;
+end;
+
+class function TRadDeskDraw.Frosted(ASource: TBitmap; AFactor, ARadius: Integer): TBitmap;
+var
+  LSmall: TBitmap;
+  W, H: Integer;
+begin
+  AFactor := Max(1, AFactor);
+  W := Max(2, ASource.Width div AFactor);
+  H := Max(2, ASource.Height div AFactor);
+  LSmall := TBitmap.Create;
+  try
+    LSmall.PixelFormat := pf32bit;
+    LSmall.SetSize(W, H);
+    SetStretchBltMode(LSmall.Canvas.Handle, HALFTONE);
+    StretchBlt(LSmall.Canvas.Handle, 0, 0, W, H, ASource.Canvas.Handle, 0, 0, ASource.Width, ASource.Height, SRCCOPY);
+    BoxBlur(LSmall, ARadius, 3);
+    Result := TBitmap.Create;
+    try
+      Result.PixelFormat := pf32bit;
+      Result.SetSize(ASource.Width, ASource.Height);
+      ScaleUp(LSmall, Result);
+      Dither(Result, 2);
+    except
+      Result.Free;
+      raise;
+    end;
+  finally
+    LSmall.Free;
+  end;
+end;
+
+class procedure TRadDeskDraw.ScaleUp(ASmall, ATarget: TBitmap);
+var
+  G: TGPGraphics;
+  LImage: TGPBitmap;
+begin
+  // GDI+ bicubic up-scaling keeps the blurred colours smooth; GDI HALFTONE would show blocks.
+  LImage := TGPBitmap.Create(ASmall.Handle, 0);
+  try
+    G := TGPGraphics.Create(ATarget.Canvas.Handle);
+    try
+      G.SetInterpolationMode(InterpolationModeHighQualityBicubic);
+      G.SetPixelOffsetMode(PixelOffsetModeHalf);
+      G.DrawImage(LImage, MakeRect(0.0, 0, ATarget.Width, ATarget.Height), -0.5, -0.5, ASmall.Width,
+        ASmall.Height, UnitPixel);
+    finally
+      G.Free;
+    end;
+  finally
+    LImage.Free;
   end;
 end;
 

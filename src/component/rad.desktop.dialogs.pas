@@ -18,9 +18,8 @@ type
     miNewGroup: TMenuItem;
     miNewFolder: TMenuItem;
     miDeskSep1: TMenuItem;
+    miAddLoose: TMenuItem;
     miTheme: TMenuItem;
-    miThemeDark: TMenuItem;
-    miThemeLight: TMenuItem;
     miDeskSep2: TMenuItem;
     miReset: TMenuItem;
     miSaveBase: TMenuItem;
@@ -46,8 +45,8 @@ type
     miItemRemove: TMenuItem;
     procedure miNewGroupClick(Sender: TObject);
     procedure miNewFolderClick(Sender: TObject);
-    procedure miThemeDarkClick(Sender: TObject);
-    procedure miThemeLightClick(Sender: TObject);
+    procedure miAddLooseClick(Sender: TObject);
+    procedure miThemeClick(Sender: TObject);
     procedure miResetClick(Sender: TObject);
     procedure miSaveBaseClick(Sender: TObject);
     procedure miGroupAddClick(Sender: TObject);
@@ -164,8 +163,7 @@ begin
   miNewGroup.Visible := not LLocked;
   miNewFolder.Visible := not LLocked;
   miDeskSep1.Visible := not LLocked;
-  miThemeDark.Checked := View(Self).ThemeKind = tkDark;
-  miThemeLight.Checked := View(Self).ThemeKind = tkLight;
+  miAddLoose.Visible := not LLocked and Assigned(View(Self).Commands);
   miReset.Visible := not LLocked;
   miSaveBase.Visible := View(Self).CanEditBase;
 end;
@@ -301,14 +299,17 @@ begin
     View(Self).NewGroup(LTitle.Trim, gsFolder, FCell);
 end;
 
-procedure TRadDeskMenus.miThemeDarkClick(Sender: TObject);
+procedure TRadDeskMenus.miAddLooseClick(Sender: TObject);
+var
+  LIds: TArray<string>;
 begin
-  View(Self).ThemeKind := tkDark;
+  if TRadDeskPickerForm.Execute(View(Self).Commands.All, LIds) then
+    View(Self).AddLooseShortcuts(LIds, FCell);
 end;
 
-procedure TRadDeskMenus.miThemeLightClick(Sender: TObject);
+procedure TRadDeskMenus.miThemeClick(Sender: TObject);
 begin
-  View(Self).ThemeKind := tkLight;
+  View(Self).EditAppearance;
 end;
 
 procedure TRadDeskMenus.miResetClick(Sender: TObject);

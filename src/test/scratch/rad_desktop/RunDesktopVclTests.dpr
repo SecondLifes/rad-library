@@ -19,6 +19,8 @@ uses
   rad.desktop.dialogs in '..\..\..\component\rad.desktop.dialogs.pas' {RadDeskMenus: TDataModule},
   rad.desktop.picker in '..\..\..\component\rad.desktop.picker.pas' {RadDeskPickerForm},
   rad.desktop.sources in '..\..\..\component\rad.desktop.sources.pas',
+  rad.desktop.picture in '..\..\..\component\rad.desktop.picture.pas',
+  rad.desktop.appearance in '..\..\..\component\rad.desktop.appearance.pas' {RadDeskAppearanceForm},
   rad.desktop in '..\..\..\component\rad.desktop.pas',
   rad.desktop.view.Tests in '..\..\unit\rad.desktop.view.Tests.pas';
 

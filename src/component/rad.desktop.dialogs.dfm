@@ -13,21 +13,16 @@ object RadDeskMenus: TRadDeskMenus
       Caption = 'Yeni klas'#246'r...'
       OnClick = miNewFolderClick
     end
+    object miAddLoose: TMenuItem
+      Caption = 'Masa'#252'st'#252'ne k'#305'sayol ekle...'
+      OnClick = miAddLooseClick
+    end
     object miDeskSep1: TMenuItem
       Caption = '-'
     end
     object miTheme: TMenuItem
-      Caption = 'G'#246'r'#252'n'#252'm'
-      object miThemeDark: TMenuItem
-        Caption = 'Koyu'
-        RadioItem = True
-        OnClick = miThemeDarkClick
-      end
-      object miThemeLight: TMenuItem
-        Caption = 'A'#231#305'k'
-        RadioItem = True
-        OnClick = miThemeLightClick
-      end
+      Caption = 'G'#246'r'#252'n'#252'm ve arka plan...'
+      OnClick = miThemeClick
     end
     object miDeskSep2: TMenuItem
       Caption = '-'

@@ -31,6 +31,8 @@ type
     [Test] procedure MergeBase_TwiceAddsNothing;
     [Test] procedure MoveItem_WithinAndAcrossGroups;
     [Test] procedure MoveItem_UnknownItem_ReturnsFalse;
+    [Test] procedure Settings_RoundTrip_AndClamped;
+    [Test] procedure IconStyle_RoundTrip_AndTwoByTwo;
   end;
 
   [TestFixture]
@@ -381,6 +383,65 @@ begin
     Assert.IsFalse(LLayout.MoveItem('i1', nil, 0));
   finally
     LLayout.Free;
+  end;
+end;
+
+procedure TDesktopModelTests.Settings_RoundTrip_AndClamped;
+var
+  LSrc, LDst: TRadDeskLayout;
+  S: TRadDeskSettings;
+begin
+  LSrc := TRadDeskLayout.Create;
+  LDst := TRadDeskLayout.Create;
+  try
+    Assert.AreEqual(-1, LSrc.Settings.Theme, 'default follows the view');
+    S := LSrc.Settings;
+    S.CellSize := 56;
+    S.Theme := 1;
+    S.BackKind := bkPicture;
+    S.BackColor1 := $FF112233;
+    S.BackColor2 := $FF445566;
+    S.BackPicture := 'C:\Duvar Kağıtları\deniz.svg';
+    S.PictureMode := pmTile;
+    S.Dim := 35;
+    LSrc.Settings := S;
+    Assert.IsTrue(LDst.FromJson(LSrc.ToJson));
+    Assert.AreEqual(56, LDst.Settings.CellSize);
+    Assert.AreEqual(1, LDst.Settings.Theme);
+    Assert.IsTrue(LDst.Settings.BackKind = bkPicture);
+    Assert.AreEqual(Cardinal($FF445566), LDst.Settings.BackColor2);
+    Assert.AreEqual('C:\Duvar Kağıtları\deniz.svg', LDst.Settings.BackPicture);
+    Assert.IsTrue(LDst.Settings.PictureMode = pmTile);
+    Assert.AreEqual(35, LDst.Settings.Dim);
+    Assert.IsTrue(LDst.FromJson('{"schema":1,"settings":{"cellSize":500,"theme":9,"backKind":77,"dim":-4}}'));
+    Assert.AreEqual(96, LDst.Settings.CellSize);
+    Assert.AreEqual(1, LDst.Settings.Theme);
+    Assert.IsTrue(LDst.Settings.BackKind = bkTheme, 'unknown kind keeps the default');
+    Assert.AreEqual(0, LDst.Settings.Dim);
+    LDst.Clear;
+    Assert.AreEqual(-1, LDst.Settings.Theme, 'Clear resets the look');
+  finally
+    LDst.Free;
+    LSrc.Free;
+  end;
+end;
+
+procedure TDesktopModelTests.IconStyle_RoundTrip_AndTwoByTwo;
+var
+  LSrc, LDst: TRadDeskLayout;
+  G: TRadDeskGroup;
+begin
+  LSrc := TRadDeskLayout.Create;
+  LDst := TRadDeskLayout.Create;
+  try
+    G := LSrc.AddGroup('', gsIcon);
+    G.Items.Add(TRadDeskItem.Create(dkShortcut, 'act:x'));
+    Assert.IsTrue(LDst.FromJson(LSrc.ToJson));
+    Assert.IsTrue(LDst.Groups[0].Style = gsIcon);
+    Assert.AreEqual(RAD_DESK_FOLDER_CELLS, TRadDeskGrid.GroupRows(LDst.Groups[0], 3));
+  finally
+    LDst.Free;
+    LSrc.Free;
   end;
 end;
 

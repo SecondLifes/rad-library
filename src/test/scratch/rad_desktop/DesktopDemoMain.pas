@@ -65,6 +65,7 @@ type
     procedure SeedLayout;
     procedure DashboardOpen(Sender: TObject; AItem: TRadDeskItem);
   public
+    procedure ShotBackgrounds(const AFolder: string);
     procedure Shots(const AFolder: string);
   end;
 
@@ -253,6 +254,16 @@ begin
   G := L.AddGroup('Sistem', gsFolder);
   G.Col := 19; G.Row := 4; G.Color := $FF64748B;
   Add(G, 'act:actAyarlar'); Add(G, 'act:actPersonel');
+  // Shortcuts lying on the desktop itself, no group.
+  G := L.AddGroup('', gsIcon);
+  G.Col := 23; G.Row := 0;
+  Add(G, 'act:actCari');
+  G := L.AddGroup('', gsIcon);
+  G.Col := 25; G.Row := 0;
+  Add(G, 'act:actBanka');
+  G := L.AddGroup('', gsIcon);
+  G.Col := 23; G.Row := 2;
+  Add(G, 'act:actTransfer');
   Desktop.Changed;
 end;
 
@@ -318,6 +329,47 @@ begin
   end;
 end;
 
+const
+  CWallSvg =
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900">' +
+    '<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">' +
+    '<stop offset="0" stop-color="#1a1446"/><stop offset="0.55" stop-color="#3b1d6e"/>' +
+    '<stop offset="1" stop-color="#0d4f6b"/></linearGradient>' +
+    '<radialGradient id="g1" cx="0.8" cy="0.2" r="0.6"><stop offset="0" stop-color="#ff7ab6" stop-opacity="0.55"/>' +
+    '<stop offset="1" stop-color="#ff7ab6" stop-opacity="0"/></radialGradient>' +
+    '<radialGradient id="g2" cx="0.15" cy="0.9" r="0.6"><stop offset="0" stop-color="#2ee6c5" stop-opacity="0.45"/>' +
+    '<stop offset="1" stop-color="#2ee6c5" stop-opacity="0"/></radialGradient></defs>' +
+    '<rect width="1600" height="900" fill="url(#bg)"/><rect width="1600" height="900" fill="url(#g1)"/>' +
+    '<rect width="1600" height="900" fill="url(#g2)"/>' +
+    '<path d="M0 640 C 300 560 520 760 860 680 S 1380 540 1600 610 L1600 900 L0 900 Z" fill="#ffffff" fill-opacity="0.06"/>' +
+    '<path d="M0 720 C 360 650 600 820 960 760 S 1420 650 1600 700 L1600 900 L0 900 Z" fill="#ffffff" fill-opacity="0.07"/>' +
+    '</svg>';
+
+procedure TDemoForm.ShotBackgrounds(const AFolder: string);
+var
+  LSettings, LOld: TRadDeskSettings;
+  LSvg: string;
+begin
+  LOld := Desktop.Layout.Settings;
+  LSvg := TPath.Combine(AFolder, 'duvar.svg');
+  TFile.WriteAllText(LSvg, CWallSvg, TEncoding.UTF8);
+  LSettings := LOld;
+  LSettings.BackKind := bkPicture;
+  LSettings.BackPicture := LSvg;
+  LSettings.PictureMode := pmFill;
+  LSettings.Dim := 10;
+  Desktop.ApplySettings(LSettings);
+  Desktop.SaveSnapshot(TPath.Combine(AFolder, '09_arka_plan_svg.png'));
+  LSettings := LOld;
+  LSettings.BackKind := bkGradient;
+  LSettings.BackColor1 := $FF2D1B4E;
+  LSettings.BackColor2 := $FF0F3D3E;
+  LSettings.CellSize := 56;
+  Desktop.ApplySettings(LSettings);
+  Desktop.SaveSnapshot(TPath.Combine(AFolder, '10_renk_buyuk_kutucuk.png'));
+  Desktop.ApplySettings(LOld);
+end;
+
 procedure TDemoForm.Shots(const AFolder: string);
 
   procedure Pump;
@@ -368,6 +420,16 @@ begin
   Desktop.SaveSnapshot(TPath.Combine(AFolder, '03_surukle.png'));
   Desktop.Perform(WM_KEYDOWN, VK_ESCAPE, 0);
   Desktop.Perform(WM_LBUTTONUP, 0, MakeLParam(Q.X, Q.Y));
+  // A group lifted by its title: the ghost follows the cursor, the target cell is outlined.
+  P := Point(Desktop.GroupViews[2].TitleRect.Left + 60, Desktop.GroupViews[2].TitleRect.CenterPoint.Y);
+  Q := Point(P.X + 470, P.Y + 230);
+  Desktop.Perform(WM_LBUTTONDOWN, MK_LBUTTON, MakeLParam(P.X, P.Y));
+  Desktop.Perform(WM_MOUSEMOVE, MK_LBUTTON, MakeLParam(P.X + 20, P.Y + 20));
+  Desktop.Perform(WM_MOUSEMOVE, MK_LBUTTON, MakeLParam(Q.X, Q.Y));
+  Desktop.SaveSnapshot(TPath.Combine(AFolder, '08_grup_surukle.png'));
+  Desktop.Perform(WM_KEYDOWN, VK_ESCAPE, 0);
+  Desktop.Perform(WM_LBUTTONUP, 0, MakeLParam(Q.X, Q.Y));
+  ShotBackgrounds(AFolder);
   Desktop.ThemeKind := tkLight;
   Desktop.SaveSnapshot(TPath.Combine(AFolder, '04_masaustu_acik.png'));
   Desktop.ThemeKind := tkDark;

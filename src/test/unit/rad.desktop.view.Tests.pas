@@ -20,6 +20,9 @@ uses
   rad.desktop.widgets,
   rad.desktop.store,
   rad.desktop.view,
+  rad.desktop.paint,
+  rad.desktop.picture,
+  Vcl.Graphics,
   rad.desktop;
 
 type
@@ -71,6 +74,16 @@ type
     [Test] procedure Narrow_GroupsStayVisible_StoredCellKept;
     [Test] procedure Reduced_InRemoteOrForced;
     [Test] procedure Perf_200Tiles_SceneAndOverlay;
+    [Test] procedure LooseShortcuts_AreIconGroups;
+    [Test] procedure Icon_DropOnIcon_MakesFolder;
+    [Test] procedure Icon_DragToDesktop_MovesWithoutNewGroup;
+    [Test] procedure Item_DraggedOutOfIcon_RemovesEmptyIcon;
+    [Test] procedure Group_Drag_GhostAndTargetPainted;
+    [Test] procedure Hover_ShowsFullCaptionAsHint;
+    [Test] procedure Settings_CellSize_ScalesTiles;
+    [Test] procedure Background_BadPicture_FallsBackToTheme;
+    [Test] procedure Picture_Place_Modes;
+    [Test] procedure Dither_SameSeedSamePixels;
   end;
 
   [TestFixture]
@@ -528,6 +541,171 @@ begin
     [SizeOf(Pointer) * 8, FView.ClientWidth, FView.ClientHeight, LScene, LOverlay]) + sLineBreak);
   Assert.AreEqual(200, FView.Tiles.Count);
   Assert.IsTrue(LOverlay < LScene, 'hover/focus repaint must not rebuild the scene');
+end;
+
+function IconCount(ALayout: TRadDeskLayout): Integer;
+var
+  G: TRadDeskGroup;
+begin
+  Result := 0;
+  for G in ALayout.Groups do
+    if G.Style = gsIcon then
+      Inc(Result);
+end;
+
+procedure TDesktopViewTests.LooseShortcuts_AreIconGroups;
+begin
+  FView.AddLooseShortcuts(['t:Senet', 't:Cek'], Point(0, 14));
+  Assert.AreEqual(2, IconCount(FView.Layout));
+  Assert.AreEqual(1, FChanges);
+  Assert.IsTrue(TileOf('t:Senet').Group.Style = gsIcon);
+  Assert.IsTrue(TileOf('t:Senet').Rect.Width > 60, 'an icon tile is a whole tile wide, not a quarter');
+  Click(TileOf('t:Senet').Rect.CenterPoint);
+  Assert.AreEqual('Senet', FRan.Ran[0]);
+end;
+
+procedure TDesktopViewTests.Icon_DropOnIcon_MakesFolder;
+var
+  LGroups: Integer;
+begin
+  FView.AddLooseShortcuts(['t:Senet'], Point(0, 14));
+  FView.AddLooseShortcuts(['t:Cek'], Point(6, 14));
+  LGroups := FView.Layout.Groups.Count;
+  Drag(TileOf('t:Senet').Rect.CenterPoint, TileOf('t:Cek').Rect.CenterPoint);
+  Assert.AreEqual(0, IconCount(FView.Layout), 'both icons went into the folder');
+  Assert.AreEqual(LGroups - 1, FView.Layout.Groups.Count);
+  Assert.IsTrue(FView.Layout.Groups.Last.Style = gsFolder);
+  Assert.AreEqual(2, FView.Layout.Groups.Last.Items.Count);
+end;
+
+procedure TDesktopViewTests.Icon_DragToDesktop_MovesWithoutNewGroup;
+var
+  LIcon: TRadDeskGroup;
+  LGroups, LRowBefore: Integer;
+  LTo: TPoint;
+begin
+  FView.AddLooseShortcuts(['t:Senet'], Point(0, 14));
+  LIcon := TileOf('t:Senet').Group;
+  LGroups := FView.Layout.Groups.Count;
+  LRowBefore := LIcon.Row;
+  LTo := Point(FView.ClientWidth - 80, FView.ClientHeight - 80);
+  Drag(TileOf('t:Senet').Rect.CenterPoint, LTo);
+  Assert.AreEqual(LGroups, FView.Layout.Groups.Count);
+  Assert.IsTrue((LIcon.Col <> 0) or (LIcon.Row <> LRowBefore), 'the icon moved to the dropped cell');
+end;
+
+procedure TDesktopViewTests.Item_DraggedOutOfIcon_RemovesEmptyIcon;
+begin
+  FView.AddLooseShortcuts(['t:Senet'], Point(0, 14));
+  Drag(TileOf('t:Senet').Rect.CenterPoint, TileOf('t:Fatura').Rect.CenterPoint);
+  Assert.AreEqual(0, IconCount(FView.Layout));
+  Assert.AreEqual(4, FView.Layout.Groups[0].Items.Count);
+end;
+
+procedure TDesktopViewTests.Group_Drag_GhostAndTargetPainted;
+var
+  LFrom: TPoint;
+  LFile: string;
+begin
+  FView.HitTest(Point(0, 0));
+  LFrom := Point(FView.GroupViews[0].TitleRect.Left + 60, FView.GroupViews[0].TitleRect.CenterPoint.Y);
+  FView.Perform(WM_LBUTTONDOWN, MK_LBUTTON, MakeLParam(LFrom.X, LFrom.Y));
+  FView.Perform(WM_MOUSEMOVE, MK_LBUTTON, MakeLParam(LFrom.X + 30, LFrom.Y + 30));
+  FView.Perform(WM_MOUSEMOVE, MK_LBUTTON, MakeLParam(LFrom.X + 300, LFrom.Y + 260));
+  Assert.IsTrue(FView.DragMode = dmGroup);
+  LFile := TPath.Combine(TPath.GetTempPath, 'raddesk_ghost.png');
+  FView.SaveSnapshot(LFile);
+  Assert.IsTrue(TFile.Exists(LFile));
+  TFile.Delete(LFile);
+  FView.Perform(WM_KEYDOWN, VK_ESCAPE, 0);
+  FView.Perform(WM_LBUTTONUP, 0, MakeLParam(LFrom.X + 300, LFrom.Y + 260));
+  Assert.IsTrue(FView.DragMode = dmNone);
+  Assert.AreEqual(0, FChanges, 'Esc cancels the move');
+end;
+
+procedure TDesktopViewTests.Hover_ShowsFullCaptionAsHint;
+var
+  P: TPoint;
+begin
+  P := TileOf('t:Irsaliye').Rect.CenterPoint;
+  FView.Perform(WM_MOUSEMOVE, 0, MakeLParam(P.X, P.Y));
+  Assert.AreEqual('Irsaliye', FView.Hint);
+  FView.Perform(WM_MOUSEMOVE, 0, MakeLParam(FView.ClientWidth - 5, FView.ClientHeight - 5));
+  Assert.AreEqual('', FView.Hint);
+end;
+
+procedure TDesktopViewTests.Settings_CellSize_ScalesTiles;
+var
+  S: TRadDeskSettings;
+  LBefore: Integer;
+begin
+  LBefore := TileOf('t:Fatura').Rect.Width;
+  S := FView.Layout.Settings;
+  S.CellSize := 64;
+  FView.ApplySettings(S);
+  Assert.IsTrue(TileOf('t:Fatura').Rect.Width > LBefore * 1.2);
+  Assert.AreEqual(1, FChanges, 'a look change is saved like a layout change');
+end;
+
+procedure TDesktopViewTests.Background_BadPicture_FallsBackToTheme;
+var
+  S: TRadDeskSettings;
+  LFile: string;
+begin
+  S := FView.Layout.Settings;
+  S.BackKind := bkPicture;
+  S.BackPicture := 'Z:\yok\boyle-bir-dosya.png';
+  FView.ApplySettings(S);
+  LFile := TPath.Combine(TPath.GetTempPath, 'raddesk_badpic.png');
+  FView.SaveSnapshot(LFile);
+  Assert.IsTrue(TFile.Exists(LFile));
+  TFile.Delete(LFile);
+  Assert.IsNull(TRadDeskPicture.Load(S.BackPicture));
+  Assert.IsNull(TRadDeskPicture.Load(ParamStr(0)), 'an exe is not a picture');
+end;
+
+procedure TDesktopViewTests.Picture_Place_Modes;
+var
+  LTarget: TRect;
+begin
+  LTarget := Rect(0, 0, 400, 200);
+  Assert.AreEqual<TRect>(Rect(0, -100, 400, 300), TRadDeskPicture.Place(100, 100, LTarget, pmFill));
+  Assert.AreEqual<TRect>(Rect(100, 0, 300, 200), TRadDeskPicture.Place(100, 100, LTarget, pmFit));
+  Assert.AreEqual<TRect>(LTarget, TRadDeskPicture.Place(100, 100, LTarget, pmStretch));
+  Assert.AreEqual<TRect>(Rect(150, 50, 250, 150), TRadDeskPicture.Place(100, 100, LTarget, pmCenter));
+  Assert.AreEqual<TRect>(Rect(0, 0, 100, 100), TRadDeskPicture.Place(100, 100, LTarget, pmTile));
+end;
+
+procedure TDesktopViewTests.Dither_SameSeedSamePixels;
+var
+  A, B: TBitmap;
+  Y: Integer;
+  LSame, LChanged: Boolean;
+begin
+  A := TBitmap.Create;
+  B := TBitmap.Create;
+  try
+    A.PixelFormat := pf32bit;
+    A.SetSize(64, 64);
+    A.Canvas.Brush.Color := $00303030;
+    A.Canvas.FillRect(Rect(0, 0, 64, 64));
+    B.Assign(A);
+    B.PixelFormat := pf32bit;
+    TRadDeskDraw.Dither(A, 3);
+    TRadDeskDraw.Dither(B, 3);
+    LSame := True;
+    LChanged := False;
+    for Y := 0 to 63 do
+    begin
+      LSame := LSame and CompareMem(A.ScanLine[Y], B.ScanLine[Y], 64 * 4);
+      LChanged := LChanged or (PCardinal(A.ScanLine[Y])^ and $FFFFFF <> $303030);
+    end;
+    Assert.IsTrue(LSame, 'a rebuild must not shimmer');
+    Assert.IsTrue(LChanged, 'noise was added');
+  finally
+    B.Free;
+    A.Free;
+  end;
 end;
 
 { TDesktopStoreTests }

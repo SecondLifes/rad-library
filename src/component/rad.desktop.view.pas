@@ -89,6 +89,9 @@ type
     FWall: TGPBitmap;
     FWallBlur: TGPBitmap;
     FWallValid: Boolean;
+    FWallSignature: string;
+    FPicture: TGraphic;
+    FPicturePath: string;
     FScene: TBitmap;
     FSceneValid: Boolean;
     FBuffer: TBitmap;
@@ -100,6 +103,9 @@ type
     FDragMode: TRadDeskDragMode;
     FDragPoint: TPoint;
     FDragOffset: TPoint;
+    FGhost: TGPBitmap;
+    FGhostRect: TRect;
+    FDirty: TRect;
     FData: TObjectDictionary<string, TRadDeskWidgetData>;
     FDue: TDictionary<string, Cardinal>;
     FTimer: TTimer;
@@ -138,12 +144,17 @@ type
     function GetGroupViews: TArray<TRadDeskGroupView>;
     function GetPanelRect: TRect;
     procedure BuildWall;
-    procedure DrawWallpaperPicture(G: TGPGraphics);
+    function EffectiveThemeKind: TRadDeskThemeKind;
+    function WallSignature: string;
+    function BackPicture: TGraphic;
+    procedure PaintBackground(ABitmap: TBitmap);
     procedure BuildScene;
     procedure PaintGroup(G: TGPGraphics; const AView: TRadDeskGroupView);
     procedure PaintFolder(G: TGPGraphics; const AView: TRadDeskGroupView);
     procedure PaintPanel(G: TGPGraphics);
     procedure PaintTile(G: TGPGraphics; const ATile: TRadDeskTileView);
+    procedure PaintCaption(G: TGPGraphics; const AText: string; const ARect: TGPRectF; AColor: Cardinal;
+      AOnWallpaper: Boolean);
     procedure PaintShortcut(G: TGPGraphics; const ATile: TRadDeskTileView; AAccent: Cardinal);
     procedure PaintWidget(G: TGPGraphics; const ATile: TRadDeskTileView; AAccent: Cardinal);
     procedure PaintWidgetText(G: TGPGraphics; LData: TRadDeskWidgetData; const ARect: TGPRectF);
@@ -164,8 +175,20 @@ type
     procedure RefreshWidgets(AForce: Boolean);
     procedure SyncTimer;
     procedure SetHot(const AHit: TRadDeskHit);
+    function HitRect(const AHit: TRadDeskHit): TRect;
+    procedure UpdateHint;
+    procedure InvalidateRect(const ARect: TRect);
+    procedure CaptureGhost(const ARect: TRect);
+    function DragDirtyRect: TRect;
+    function DragTargetCells: TRect;
+    function DragTargetRect: TRect;
+    procedure EndDrag;
     procedure StartDrag;
     procedure DropItem(const APoint: TPoint);
+    procedure DropOnIcon(ASource, ATarget: TRadDeskGroup; const AItemId: string);
+    procedure DropOnDesktop(ASource: TRadDeskGroup; const AItemId: string);
+    procedure PlaceGroup(AGroup: TRadDeskGroup; const ACell: TPoint);
+    function NewIcon(const ATarget: string; const ACell: TPoint): TRadDeskGroup;
     procedure DropGroup(const APoint: TPoint);
     procedure DropResize(const APoint: TPoint);
     function DropIndex(AGroup: TRadDeskGroup; const APoint: TPoint): Integer;
@@ -210,6 +233,8 @@ type
     function ExecuteItem(AItem: TRadDeskItem): Boolean;
     function NewGroup(const ATitle: string; AStyle: TRadDeskGroupStyle; const ACell: TPoint): TRadDeskGroup;
     procedure AddShortcuts(AGroup: TRadDeskGroup; const AIds: TArray<string>);
+    /// <summary>Puts each command on the desktop itself (no group), side by side from ACell.</summary>
+    procedure AddLooseShortcuts(const AIds: TArray<string>; const ACell: TPoint);
     function AddWidget(AGroup: TRadDeskGroup; const AProviderId: string): TRadDeskItem;
     function AddDashboard(AGroup: TRadDeskGroup; const AName: string): TRadDeskItem;
     procedure ToggleCollapsed(AGroup: TRadDeskGroup);
@@ -221,6 +246,10 @@ type
     procedure RefreshAllWidgets;
     /// <summary>Writes what is on screen (scene and overlays) as PNG.</summary>
     procedure SaveSnapshot(const AFileName: string);
+    /// <summary>Opens the look dialog (tile size, theme, background) with live preview.</summary>
+    procedure EditAppearance;
+    /// <summary>Sets the user's look in code and saves it with the layout.</summary>
+    procedure ApplySettings(const ASettings: TRadDeskSettings);
     procedure DoResetLayout;
     procedure DoSaveAsBase;
     function FocusedItem: TRadDeskItem;
@@ -242,6 +271,8 @@ type
     property Constraints;
     property Font;
     property ParentFont;
+    property ShowHint default True;
+    property ParentShowHint default False;
     property TabOrder;
     property TabStop default True;
     property Visible;
@@ -276,6 +307,8 @@ uses
   Vcl.Forms,
   Vcl.Dialogs,
   Vcl.Imaging.pngimage,
+  rad.desktop.picture,
+  rad.desktop.appearance,
   rad.desktop.dialogs;
 
 const
@@ -285,7 +318,8 @@ const
   CRadius = 14;
   CTileRadius = 10;
   CShadow = 18;
-  CBlurFactor = 14;
+  CBlurDownscale = 4;
+  CBlurRadius = 4;
   CReducedMinInterval = 5000;
   CTimerInterval = 1000;
   CFindResetMs = 1000;
@@ -298,6 +332,7 @@ const
   CHintEmptyDesktop = 'Masaüstü boş. Sağ tıklayıp bir grup ekleyin.';
   CHintEmptyGroup = 'Sağ tıklayıp kısayol ekleyin ya da buraya sürükleyin.';
   CNewGroupTitle = 'Yeni grup';
+  CNewFolderTitle = 'Yeni klasör';
 
 { TRadDeskHit }
 
@@ -327,6 +362,8 @@ begin
   ControlStyle := ControlStyle + [csOpaque, csCaptureMouse, csClickEvents, csDoubleClicks]
     - [csAcceptsControls];
   TabStop := True;
+  ShowHint := True;
+  ParentShowHint := False;
   Width := 640;
   Height := 400;
   FLayout := TRadDeskLayout.Create;
@@ -355,10 +392,12 @@ end;
 destructor TRADDesktopView.Destroy;
 begin
   FTimer.Enabled := False;
+  FGhost.Free;
   FMenus.Free;
   FImageLink.Free;
   FWall.Free;
   FWallBlur.Free;
+  FPicture.Free;
   FData.Free;
   FDue.Free;
   FWallpaper.Free;
@@ -475,7 +514,10 @@ end;
 
 function TRADDesktopView.Cell: Integer;
 begin
-  Result := Max(8, Px(FCellSize));
+  if FLayout.Settings.CellSize > 0 then
+    Result := Max(8, Px(FLayout.Settings.CellSize))
+  else
+    Result := Max(8, Px(FCellSize));
 end;
 
 function TRADDesktopView.GridColumns: Integer;
@@ -490,6 +532,8 @@ end;
 
 procedure TRADDesktopView.Changed;
 begin
+  // The layout may have freed what this points to.
+  FHot := TRadDeskHit.None;
   Rebuild;
   if Assigned(FOnChange) then
     FOnChange(Self);
@@ -497,6 +541,7 @@ end;
 
 procedure TRADDesktopView.Rebuild;
 begin
+  FTheme := TRadDeskTheme.ForKind(EffectiveThemeKind);
   FArranged := False;
   FSceneValid := False;
   if HandleAllocated then
@@ -731,7 +776,7 @@ begin
     for I := 0 to LTiles.Count - 1 do
       LSpans[I] := LTiles[I].Item.TileSpan;
     LRows := TRadDeskGrid.GroupRows(AGroup, TRadDeskGrid.Pack(LSpans, LTileCols).Rows);
-    if AGroup.Style = gsFolder then
+    if AGroup.Style in [gsFolder, gsIcon] then
       AView.Cells := Rect(AGroup.Col, AGroup.Row, AGroup.Col + RAD_DESK_FOLDER_CELLS, AGroup.Row + LRows)
     else
       AView.Cells := Rect(AGroup.Col, AGroup.Row, AGroup.Col + AGroup.Cols, AGroup.Row + LRows);
@@ -802,9 +847,15 @@ begin
       Continue;
     LTiles := VisibleTiles(FGroups[I].Group, False);
     try
-      LContent := Rect(FGroups[I].Rect.Left + Px(CPad), FGroups[I].TitleRect.Bottom,
-        FGroups[I].Rect.Right - Px(CPad), FGroups[I].Rect.Bottom - Px(CPad));
-      PlaceTiles(LTiles, LContent, TRadDeskGrid.TileColumns(FGroups[I].Group));
+      if FGroups[I].Group.Style = gsIcon then
+        LContent := FGroups[I].Rect
+      else
+        LContent := Rect(FGroups[I].Rect.Left + Px(CPad), FGroups[I].TitleRect.Bottom,
+          FGroups[I].Rect.Right - Px(CPad), FGroups[I].Rect.Bottom - Px(CPad));
+      if FGroups[I].Group.Style = gsIcon then
+        PlaceTiles(LTiles, LContent, 1)
+      else
+        PlaceTiles(LTiles, LContent, TRadDeskGrid.TileColumns(FGroups[I].Group));
     finally
       LTiles.Free;
     end;
@@ -850,48 +901,99 @@ end;
 
 { --- painting --- }
 
-procedure TRADDesktopView.DrawWallpaperPicture(G: TGPGraphics);
-var
-  LBmp: TBitmap;
-  LPic: TGPBitmap;
+function TRADDesktopView.EffectiveThemeKind: TRadDeskThemeKind;
 begin
-  // TPicture.Bitmap would replace a JPEG/PNG with an empty bitmap: draw the graphic into our own.
-  LBmp := TBitmap.Create;
+  case FLayout.Settings.Theme of
+    0: Result := tkDark;
+    1: Result := tkLight;
+  else
+    Result := FThemeKind;
+  end;
+end;
+
+function TRADDesktopView.WallSignature: string;
+var
+  S: TRadDeskSettings;
+begin
+  S := FLayout.Settings;
+  Result := Format('%d|%d|%d|%d|%x|%x|%s|%d|%d|%d|%d', [ClientWidth, ClientHeight, Ord(EffectiveThemeKind),
+    Ord(S.BackKind), S.BackColor1, S.BackColor2, S.BackPicture, Ord(S.PictureMode), S.Dim, Ord(ReducedEffects),
+    CurrentPPI]);
+end;
+
+function TRADDesktopView.BackPicture: TGraphic;
+begin
+  if FPicturePath <> FLayout.Settings.BackPicture then
+  begin
+    FreeAndNil(FPicture);
+    FPicturePath := FLayout.Settings.BackPicture;
+    FPicture := TRadDeskPicture.Load(FPicturePath);
+  end;
+  Result := FPicture;
+end;
+
+procedure TRADDesktopView.PaintBackground(ABitmap: TBitmap);
+var
+  S: TRadDeskSettings;
+  G: TGPGraphics;
+  R: TRect;
+  LGraphic: TGraphic;
+begin
+  S := FLayout.Settings;
+  R := Rect(0, 0, ABitmap.Width, ABitmap.Height);
+  LGraphic := nil;
+  if S.BackKind = bkPicture then
+    LGraphic := BackPicture
+  else if (S.BackKind = bkTheme) and Assigned(FWallpaper.Graphic) and not FWallpaper.Graphic.Empty then
+    LGraphic := FWallpaper.Graphic;
+  ABitmap.Canvas.Brush.Color := TRadDeskDraw.ToColor(S.BackColor1);
+  ABitmap.Canvas.FillRect(R);
+  if Assigned(LGraphic) then
+    TRadDeskPicture.Draw(ABitmap.Canvas, LGraphic, R, S.PictureMode);
+  G := TGPGraphics.Create(ABitmap.Canvas.Handle);
   try
-    LBmp.PixelFormat := pf24bit;
-    LBmp.SetSize(FWallpaper.Graphic.Width, FWallpaper.Graphic.Height);
-    LBmp.Canvas.Draw(0, 0, FWallpaper.Graphic);
-    LPic := TGPBitmap.Create(LBmp.Handle, 0);
-    try
-      G.SetInterpolationMode(InterpolationModeHighQualityBicubic);
-      G.DrawImage(LPic, 0, 0, ClientWidth, ClientHeight);
-    finally
-      LPic.Free;
-    end;
+    TRadDeskDraw.Prepare(G);
+    if Assigned(LGraphic) then
+    begin
+      if S.Dim > 0 then
+        TRadDeskDraw.FillRound(G, TRadDeskDraw.RectF(R), 0, TRadDeskDraw.Argb(Round(S.Dim * 2.55), 0, 0, 0));
+    end
+    else if S.BackKind = bkGradient then
+      TRadDeskDraw.Gradient(G, TRadDeskDraw.RectF(R), S.BackColor1, S.BackColor2)
+    else if S.BackKind <> bkColor then
+      TRadDeskDraw.Wallpaper(G, TRadDeskDraw.RectF(R), FTheme);
   finally
-    LBmp.Free;
+    G.Free;
   end;
 end;
 
 procedure TRADDesktopView.BuildWall;
 var
-  G: TGPGraphics;
+  LBmp, LBlur: TBitmap;
 begin
   FreeAndNil(FWall);
   FreeAndNil(FWallBlur);
-  FWall := TGPBitmap.Create(Max(1, ClientWidth), Max(1, ClientHeight), PixelFormat32bppARGB);
-  G := TGPGraphics.Create(FWall);
+  LBmp := TBitmap.Create;
   try
-    TRadDeskDraw.Prepare(G);
-    if Assigned(FWallpaper.Graphic) and not FWallpaper.Graphic.Empty then
-      DrawWallpaperPicture(G)
-    else
-      TRadDeskDraw.Wallpaper(G, MakeRect(0.0, 0, ClientWidth, ClientHeight), FTheme);
+    LBmp.PixelFormat := pf32bit;
+    LBmp.SetSize(Max(1, ClientWidth), Max(1, ClientHeight));
+    PaintBackground(LBmp);
+    // A dark gradient has few levels per pixel step: noise of +-2 hides the bands.
+    TRadDeskDraw.Dither(LBmp, 3);
+    FWall := TGPBitmap.Create(LBmp.Handle, 0);
+    if not ReducedEffects then
+    begin
+      LBlur := TRadDeskDraw.Frosted(LBmp, CBlurDownscale, Max(1, Px(CBlurRadius)));
+      try
+        FWallBlur := TGPBitmap.Create(LBlur.Handle, 0);
+      finally
+        LBlur.Free;
+      end;
+    end;
   finally
-    G.Free;
+    LBmp.Free;
   end;
-  if not ReducedEffects then
-    FWallBlur := TRadDeskDraw.Blurred(FWall, Px(CBlurFactor));
+  FWallSignature := WallSignature;
   FWallValid := True;
 end;
 
@@ -901,7 +1003,7 @@ var
   I: Integer;
 begin
   NeedArranged;
-  if not FWallValid then
+  if not FWallValid or (FWallSignature <> WallSignature) then
     BuildWall;
   FScene.SetSize(Max(1, ClientWidth), Max(1, ClientHeight));
   G := TGPGraphics.Create(FScene.Canvas.Handle);
@@ -909,10 +1011,10 @@ begin
     G.DrawImage(FWall, 0, 0);
     TRadDeskDraw.Prepare(G);
     for I := 0 to High(FGroups) do
-      if FGroups[I].Group.Style = gsFolder then
-        PaintFolder(G, FGroups[I])
-      else
-        PaintGroup(G, FGroups[I]);
+      case FGroups[I].Group.Style of
+        gsFolder: PaintFolder(G, FGroups[I]);
+        gsBox: PaintGroup(G, FGroups[I]);
+      end;
     for I := 0 to FTiles.Count - 1 do
       if not FTiles[I].InPanel then
         PaintTile(G, FTiles[I]);
@@ -1040,6 +1142,28 @@ begin
   Result := Bounds(ATile.Rect.Left + (ATile.Rect.Width - S) div 2, ATile.Rect.Top + Px(6), S, S);
 end;
 
+procedure TRADDesktopView.PaintCaption(G: TGPGraphics; const AText: string; const ARect: TGPRectF;
+  AColor: Cardinal; AOnWallpaper: Boolean);
+var
+  LSize: Single;
+  LShadow: TGPRectF;
+begin
+  // A long caption first shrinks (down to 10 px) to fit its lines; only then is it cut, and the tooltip
+  // still shows it whole.
+  LSize := TRadDeskDraw.FitWrapped(G, AText, Font.Name, Px(CCaptionFont), Px(10), FontStyleRegular,
+    ARect.Width, ARect.Height);
+  if AOnWallpaper then
+  begin
+    LShadow := ARect;
+    LShadow.X := LShadow.X + 1;
+    LShadow.Y := LShadow.Y + 1;
+    TRadDeskDraw.Text(G, AText, Font.Name, LSize, FontStyleRegular, LShadow, $C0000000, StringAlignmentCenter,
+      StringAlignmentNear, True);
+  end;
+  TRadDeskDraw.Text(G, AText, Font.Name, LSize, FontStyleRegular, ARect, AColor, StringAlignmentCenter,
+    StringAlignmentNear, True);
+end;
+
 procedure TRADDesktopView.PaintShortcut(G: TGPGraphics; const ATile: TRadDeskTileView; AAccent: Cardinal);
 var
   LIcon: TRect;
@@ -1064,9 +1188,8 @@ begin
     TRadDeskDraw.Text(G, '!', Font.Name, Px(11), FontStyleBold, LBadge, $FF1F2937, StringAlignmentCenter,
       StringAlignmentCenter, False);
   end;
-  TRadDeskDraw.Text(G, ATile.Caption, Font.Name, Px(CCaptionFont), FontStyleRegular,
-    MakeRect(Single(ATile.Rect.Left + Px(2)), LIcon.Bottom + Px(4), ATile.Rect.Width - Px(4),
-      ATile.Rect.Bottom - LIcon.Bottom - Px(4)), LText, StringAlignmentCenter, StringAlignmentNear, True);
+  PaintCaption(G, ATile.Caption, MakeRect(Single(ATile.Rect.Left + Px(2)), LIcon.Bottom + Px(4),
+    ATile.Rect.Width - Px(4), ATile.Rect.Bottom - LIcon.Bottom - Px(4)), LText, ATile.Group.Style = gsIcon);
 end;
 
 procedure TRADDesktopView.PaintWidget(G: TGPGraphics; const ATile: TRadDeskTileView; AAccent: Cardinal);
@@ -1257,54 +1380,96 @@ begin
   PaintScrollHint(G);
 end;
 
-procedure TRADDesktopView.PaintDragGhost(G: TGPGraphics);
+function TRADDesktopView.DragTargetCells: TRect;
+var
+  LView: TRadDeskGroupView;
+  LCell: TPoint;
+begin
+  Result := TRect.Empty;
+  if not GroupViewOf(FPress.Group, LView) then
+    Exit;
+  LCell := CellAt(Point(FDragPoint.X - FDragOffset.X + Cell div 2, FDragPoint.Y - FDragOffset.Y + Cell div 2));
+  if FDragMode = dmGroup then
+    Result := Rect(LCell.X, LCell.Y, LCell.X + LView.Cells.Width, LCell.Y + LView.Cells.Height)
+  else
+    Result := Rect(LView.Cells.Left, LView.Cells.Top, Max(LView.Cells.Left + RAD_DESK_MIN_GROUP_COLS,
+      CellAt(FDragPoint).X + 1), LView.Cells.Bottom);
+  Result := TRadDeskGrid.Clamp(Result, GridColumns);
+end;
+
+function TRADDesktopView.DragTargetRect: TRect;
 var
   LHit: TRadDeskHit;
   LView: TRadDeskGroupView;
   LCell: TPoint;
-  LCells: TRect;
-  R: TGPRectF;
-  I: Integer;
 begin
+  Result := TRect.Empty;
   case FDragMode of
+    dmGroup, dmResize:
+      Result := GroupPixelRect(DragTargetCells);
     dmItem:
       begin
         LHit := HitTest(FDragPoint);
-        if (LHit.Kind in [hkPanel]) then
-          TRadDeskDraw.StrokeRound(G, TRadDeskDraw.RectF(FPanelRect), Px(CRadius), Px(2), FTheme.Focus)
-        else if (LHit.Kind <> hkNone) and (LHit.Kind <> hkDesktop) and GroupViewOf(LHit.Group, LView) then
-          TRadDeskDraw.FillRound(G, TRadDeskDraw.RectF(LView.Rect), Px(CRadius), FTheme.DropTarget)
-        else
+        if LHit.Kind = hkPanel then
+          Result := FPanelRect
+        else if (LHit.Kind in [hkItem, hkFolder, hkGroupTitle, hkGroupBody, hkGroupGrip]) and Assigned(LHit.Group)
+          and GroupViewOf(LHit.Group, LView) then
+          Result := LView.Rect
+        else if LHit.Kind = hkDesktop then
         begin
-          LCell := CellAt(FDragPoint);
-          R := TRadDeskDraw.RectF(GroupPixelRect(Rect(LCell.X, LCell.Y, LCell.X + RAD_DESK_DEFAULT_GROUP_COLS,
-            LCell.Y + 1 + RAD_DESK_TILE_CELLS)));
-          TRadDeskDraw.StrokeRound(G, R, Px(CRadius), Px(2), FTheme.Focus);
-        end;
-        I := TileIndexOf(FPress.Item.Id);
-        if I >= 0 then
-        begin
-          R := TRadDeskDraw.RectF(FTiles[I].Rect);
-          R.X := FDragPoint.X - R.Width / 2;
-          R.Y := FDragPoint.Y - R.Height / 2;
-          TRadDeskDraw.FillRound(G, R, Px(CTileRadius), TRadDeskDraw.WithAlpha(FTheme.Focus, 90));
-          TRadDeskDraw.Text(G, FTiles[I].Caption, Font.Name, Px(CCaptionFont), FontStyleBold, R, $FFFFFFFF,
-            StringAlignmentCenter, StringAlignmentCenter, True);
+          LCell := CellAt(Point(FDragPoint.X - FDragOffset.X + Cell div 2, FDragPoint.Y - FDragOffset.Y + Cell div 2));
+          Result := GroupPixelRect(Rect(LCell.X, LCell.Y, LCell.X + RAD_DESK_TILE_CELLS, LCell.Y + RAD_DESK_TILE_CELLS));
         end;
       end;
-    dmGroup, dmResize:
-      if GroupViewOf(FPress.Group, LView) then
-      begin
-        LCell := CellAt(Point(FDragPoint.X - FDragOffset.X, FDragPoint.Y - FDragOffset.Y));
-        if FDragMode = dmGroup then
-          LCells := Rect(LCell.X, LCell.Y, LCell.X + LView.Cells.Width, LCell.Y + LView.Cells.Height)
-        else
-          LCells := Rect(LView.Cells.Left, LView.Cells.Top, Max(LView.Cells.Left + RAD_DESK_MIN_GROUP_COLS,
-            CellAt(FDragPoint).X + 1), LView.Cells.Bottom);
-        LCells := TRadDeskGrid.Clamp(LCells, GridColumns);
-        TRadDeskDraw.FillRound(G, TRadDeskDraw.RectF(GroupPixelRect(LCells)), Px(CRadius), FTheme.DropTarget);
-        TRadDeskDraw.StrokeRound(G, TRadDeskDraw.RectF(GroupPixelRect(LCells)), Px(CRadius), Px(2), FTheme.Focus);
-      end;
+  end;
+end;
+
+procedure TRADDesktopView.PaintDragGhost(G: TGPGraphics);
+var
+  LTarget: TRect;
+  R: TGPRectF;
+  LPath: TGPGraphicsPath;
+  LAttr: TGPImageAttributes;
+  LMatrix: TColorMatrix;
+  LRadius: Single;
+begin
+  if FDragMode = dmItem then
+    LRadius := Px(CTileRadius)
+  else
+    LRadius := Px(CRadius);
+  // Where it was: dimmed, so the dragged thing reads as lifted off its place.
+  if not FGhostRect.IsEmpty then
+    TRadDeskDraw.FillRound(G, TRadDeskDraw.RectF(FGhostRect), LRadius, TRadDeskDraw.WithAlpha(FTheme.WallTop, 150));
+  // Where it lands: faint fill + outline, snapped to the grid.
+  LTarget := DragTargetRect;
+  if not LTarget.IsEmpty then
+  begin
+    TRadDeskDraw.FillRound(G, TRadDeskDraw.RectF(LTarget), LRadius, TRadDeskDraw.WithAlpha(FTheme.DropTarget, 60));
+    TRadDeskDraw.StrokeRound(G, TRadDeskDraw.RectF(LTarget), LRadius, Px(1) * 1.5,
+      TRadDeskDraw.WithAlpha(FTheme.Focus, 170));
+  end;
+  if not Assigned(FGhost) then
+    Exit;
+  // The ghost follows the cursor pixel by pixel; only the target snaps.
+  R := MakeRect(Single(FDragPoint.X - FDragOffset.X), FDragPoint.Y - FDragOffset.Y, FGhostRect.Width,
+    FGhostRect.Height);
+  TRadDeskDraw.Shadow(G, R, LRadius, Px(CShadow) * 1.4, FTheme.Shadow);
+  FillChar(LMatrix, SizeOf(LMatrix), 0);
+  LMatrix[0, 0] := 1;
+  LMatrix[1, 1] := 1;
+  LMatrix[2, 2] := 1;
+  LMatrix[3, 3] := 0.78;
+  LMatrix[4, 4] := 1;
+  LAttr := TGPImageAttributes.Create;
+  LPath := TRadDeskDraw.RoundPath(R, LRadius);
+  try
+    LAttr.SetColorMatrix(LMatrix, ColorMatrixFlagsDefault, ColorAdjustTypeBitmap);
+    G.SetClip(LPath, CombineModeIntersect);
+    G.DrawImage(FGhost, R, 0, 0, FGhostRect.Width, FGhostRect.Height, UnitPixel, LAttr);
+    G.ResetClip;
+  finally
+    LPath.Free;
+    LAttr.Free;
   end;
 end;
 
@@ -1323,19 +1488,27 @@ end;
 procedure TRADDesktopView.Paint;
 var
   G: TGPGraphics;
+  R: TRect;
 begin
   if not FSceneValid then
     BuildScene;
-  FBuffer.SetSize(FScene.Width, FScene.Height);
-  FBuffer.Canvas.Draw(0, 0, FScene);
+  if (FBuffer.Width <> FScene.Width) or (FBuffer.Height <> FScene.Height) then
+    FBuffer.SetSize(FScene.Width, FScene.Height);
+  // Only the invalidated part is copied and repainted: a hover or a drag step touches a few tiles.
+  R := Canvas.ClipRect;
+  IntersectRect(R, R, Rect(0, 0, FScene.Width, FScene.Height));
+  if R.IsEmpty then
+    Exit;
+  BitBlt(FBuffer.Canvas.Handle, R.Left, R.Top, R.Width, R.Height, FScene.Canvas.Handle, R.Left, R.Top, SRCCOPY);
   G := TGPGraphics.Create(FBuffer.Canvas.Handle);
   try
+    G.SetClip(MakeRect(R.Left, R.Top, R.Width, R.Height));
     TRadDeskDraw.Prepare(G);
     PaintOverlay(G);
   finally
     G.Free;
   end;
-  Canvas.Draw(0, 0, FBuffer);
+  BitBlt(Canvas.Handle, R.Left, R.Top, R.Width, R.Height, FBuffer.Canvas.Handle, R.Left, R.Top, SRCCOPY);
 end;
 
 procedure TRADDesktopView.WMEraseBkgnd(var Message: TWMEraseBkgnd);
@@ -1391,7 +1564,7 @@ begin
       Exit;
     end;
   for I := High(FGroups) downto 0 do
-    if FGroups[I].Rect.Contains(APoint) then
+    if (FGroups[I].Group.Style <> gsIcon) and FGroups[I].Rect.Contains(APoint) then
     begin
       Result.Group := FGroups[I].Group;
       if FGroups[I].Group.Style = gsFolder then
@@ -1418,8 +1591,59 @@ procedure TRADDesktopView.SetHot(const AHit: TRadDeskHit);
 begin
   if SameHit(AHit, FHot) then
     Exit;
+  InvalidateRect(HitRect(FHot));
   FHot := AHit;
-  Invalidate;
+  InvalidateRect(HitRect(FHot));
+  UpdateHint;
+end;
+
+procedure TRADDesktopView.UpdateHint;
+var
+  LHint: string;
+  I: Integer;
+begin
+  // The full caption: a long one may be shrunk or cut on its tile.
+  LHint := '';
+  if (FHot.Kind = hkItem) and Assigned(FHot.Item) then
+  begin
+    I := TileIndexOf(FHot.Item.Id);
+    if I >= 0 then
+      LHint := FTiles[I].Caption;
+  end
+  else if (FHot.Kind in [hkFolder, hkGroupTitle]) and Assigned(FHot.Group) then
+    LHint := FHot.Group.Title;
+  if Hint = LHint then
+    Exit;
+  Hint := LHint;
+  Application.CancelHint;
+end;
+
+function TRADDesktopView.HitRect(const AHit: TRadDeskHit): TRect;
+var
+  I: Integer;
+  LView: TRadDeskGroupView;
+begin
+  Result := TRect.Empty;
+  if (AHit.Kind = hkItem) and Assigned(AHit.Item) then
+  begin
+    I := TileIndexOf(AHit.Item.Id);
+    if I >= 0 then
+      Result := FTiles[I].Rect;
+  end
+  else if (AHit.Kind in [hkFolder, hkGroupTitle, hkGroupGrip, hkGroupBody]) and GroupViewOf(AHit.Group, LView) then
+    Result := LView.Rect;
+  if not Result.IsEmpty then
+    Result.Inflate(Px(4), Px(4));
+end;
+
+procedure TRADDesktopView.InvalidateRect(const ARect: TRect);
+var
+  R: TRect;
+begin
+  if not HandleAllocated or ARect.IsEmpty then
+    Exit;
+  R := ARect;
+  Winapi.Windows.InvalidateRect(Handle, @R, False);
 end;
 
 procedure TRADDesktopView.MouseDown(Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
@@ -1437,9 +1661,30 @@ begin
   Invalidate;
 end;
 
+procedure TRADDesktopView.CaptureGhost(const ARect: TRect);
+var
+  LBmp: TBitmap;
+begin
+  FreeAndNil(FGhost);
+  FGhostRect := ARect;
+  if ARect.IsEmpty then
+    Exit;
+  // The ghost is what the user sees now (scene pixels), so the dragged thing looks lifted, not redrawn.
+  LBmp := TBitmap.Create;
+  try
+    LBmp.PixelFormat := pf32bit;
+    LBmp.SetSize(ARect.Width, ARect.Height);
+    BitBlt(LBmp.Canvas.Handle, 0, 0, ARect.Width, ARect.Height, FScene.Canvas.Handle, ARect.Left, ARect.Top, SRCCOPY);
+    FGhost := TGPBitmap.Create(LBmp.Handle, 0);
+  finally
+    LBmp.Free;
+  end;
+end;
+
 procedure TRADDesktopView.StartDrag;
 var
   LView: TRadDeskGroupView;
+  I: Integer;
 begin
   case FPress.Kind of
     hkItem: FDragMode := dmItem;
@@ -1448,13 +1693,47 @@ begin
   else
     FDragMode := dmNone;
   end;
+  if not FSceneValid then
+    BuildScene;
+  FGhostRect := TRect.Empty;
   if (FDragMode in [dmGroup, dmResize]) and GroupViewOf(FPress.Group, LView) then
+  begin
     FDragOffset := Point(FPressPoint.X - LView.Rect.Left, FPressPoint.Y - LView.Rect.Top);
+    if FDragMode = dmGroup then
+      CaptureGhost(LView.Rect);
+  end;
+  if FDragMode = dmItem then
+  begin
+    I := TileIndexOf(FPress.Item.Id);
+    if I >= 0 then
+    begin
+      FDragOffset := Point(FPressPoint.X - FTiles[I].Rect.Left, FPressPoint.Y - FTiles[I].Rect.Top);
+      CaptureGhost(FTiles[I].Rect);
+    end;
+  end;
   if (FDragMode = dmGroup) and (FPress.Group = FPanelGroup) then
     CloseFolder;
+  FDirty := TRect.Empty;
+end;
+
+function TRADDesktopView.DragDirtyRect: TRect;
+var
+  LGhost: TRect;
+begin
+  Result := DragTargetRect;
+  if not FGhostRect.IsEmpty then
+  begin
+    Result := TRect.Union(Result, FGhostRect);
+    LGhost := Bounds(FDragPoint.X - FDragOffset.X, FDragPoint.Y - FDragOffset.Y, FGhostRect.Width,
+      FGhostRect.Height);
+    Result := TRect.Union(Result, LGhost);
+  end;
+  Result.Inflate(Px(CShadow) * 2, Px(CShadow) * 2);
 end;
 
 procedure TRADDesktopView.MouseMove(Shift: TShiftState; X, Y: Integer);
+var
+  LDirty: TRect;
 begin
   inherited MouseMove(Shift, X, Y);
   if FPressed and (FDragMode = dmNone) and not FLocked and ((Abs(X - FPressPoint.X) > Mouse.DragThreshold) or
@@ -1463,7 +1742,10 @@ begin
   if FDragMode <> dmNone then
   begin
     FDragPoint := Point(X, Y);
-    Invalidate;
+    // Repaint only where the ghost and the target were and are: smooth on big screens and over RDP.
+    LDirty := DragDirtyRect;
+    InvalidateRect(TRect.Union(FDirty, LDirty));
+    FDirty := LDirty;
   end
   else
     SetHot(HitTest(Point(X, Y)));
@@ -1478,15 +1760,28 @@ begin
     Exit;
   FPressed := False;
   LMode := FDragMode;
-  FDragMode := dmNone;
-  case LMode of
-    dmItem: DropItem(Point(X, Y));
-    dmGroup: DropGroup(Point(X, Y));
-    dmResize: DropResize(Point(X, Y));
-  else
-    if SameHit(HitTest(Point(X, Y)), FPress) then
-      ClickHit(FPress);
+  FDragPoint := Point(X, Y);
+  try
+    case LMode of
+      dmItem: DropItem(Point(X, Y));
+      dmGroup: DropGroup(Point(X, Y));
+      dmResize: DropResize(Point(X, Y));
+    else
+      if SameHit(HitTest(Point(X, Y)), FPress) then
+        ClickHit(FPress);
+    end;
+  finally
+    EndDrag;
   end;
+end;
+
+procedure TRADDesktopView.EndDrag;
+begin
+  FDragMode := dmNone;
+  FPress := TRadDeskHit.None;
+  FreeAndNil(FGhost);
+  FGhostRect := TRect.Empty;
+  FDirty := TRect.Empty;
   Invalidate;
 end;
 
@@ -1564,59 +1859,88 @@ begin
   Result := -1;
 end;
 
+procedure TRADDesktopView.DropOnIcon(ASource, ATarget: TRadDeskGroup; const AItemId: string);
+var
+  LFolder: TRadDeskGroup;
+  LCell: TPoint;
+begin
+  // Icon on icon makes a folder of the two, the way a phone home screen does.
+  LCell := Point(ATarget.Col, ATarget.Row);
+  LFolder := FLayout.AddGroup(CNewFolderTitle, gsFolder);
+  LFolder.Col := LCell.X;
+  LFolder.Row := LCell.Y;
+  FLayout.MoveItem(ATarget.Items[0].Id, LFolder, -1);
+  FLayout.MoveItem(AItemId, LFolder, -1);
+  FLayout.DeleteGroup(ATarget.Id);
+  if Assigned(ASource) and (ASource.Style = gsIcon) and (ASource.Items.Count = 0) then
+    FLayout.DeleteGroup(ASource.Id);
+  PlaceGroup(LFolder, LCell);
+end;
+
+procedure TRADDesktopView.DropOnDesktop(ASource: TRadDeskGroup; const AItemId: string);
+var
+  LCell: TPoint;
+  LIcon: TRadDeskGroup;
+begin
+  LCell := CellAt(Point(FDragPoint.X - FDragOffset.X + Cell div 2, FDragPoint.Y - FDragOffset.Y + Cell div 2));
+  if ASource.Style = gsIcon then
+  begin
+    PlaceGroup(ASource, LCell);
+    Exit;
+  end;
+  LIcon := FLayout.AddGroup('', gsIcon);
+  FLayout.MoveItem(AItemId, LIcon, -1);
+  PlaceGroup(LIcon, LCell);
+end;
+
 procedure TRADDesktopView.DropItem(const APoint: TPoint);
 var
   LHit: TRadDeskHit;
-  LGroup: TRadDeskGroup;
+  LSource, LTarget: TRadDeskGroup;
   LItemId: string;
+  LIndex: Integer;
 begin
   LItemId := FPress.Item.Id;
+  LSource := FLayout.GroupOfItem(LItemId, LIndex);
+  if not Assigned(LSource) then
+    Exit;
   LHit := HitTest(APoint);
+  if (LHit.Kind = hkItem) and (LHit.Item = FPress.Item) and (LSource.Style = gsIcon) then
+    LHit.Kind := hkDesktop;
+  LTarget := LHit.Group;
+  if (LHit.Kind = hkItem) and not Assigned(LTarget) then
+    LTarget := FPanelGroup;
   case LHit.Kind of
-    hkPanel, hkFolder, hkGroupTitle, hkGroupBody, hkGroupGrip:
-      FLayout.MoveItem(LItemId, LHit.Group, -1);
-    hkItem:
-      if Assigned(LHit.Group) then
-        FLayout.MoveItem(LItemId, LHit.Group, DropIndex(LHit.Group, APoint))
-      else if Assigned(FPanelGroup) then
-        FLayout.MoveItem(LItemId, FPanelGroup, FPanelGroup.IndexOfItem(LHit.Item.Id));
     hkDesktop:
-      begin
-        LGroup := NewGroup(CNewGroupTitle, gsBox, CellAt(APoint));
-        FLayout.MoveItem(LItemId, LGroup, -1);
-      end;
+      DropOnDesktop(LSource, LItemId);
+    hkItem:
+      if LHit.Item = FPress.Item then
+        Exit
+      else if LTarget.Style = gsIcon then
+        DropOnIcon(LSource, LTarget, LItemId)
+      else
+        FLayout.MoveItem(LItemId, LTarget, DropIndex(LTarget, APoint));
+    hkPanel, hkFolder, hkGroupTitle, hkGroupBody, hkGroupGrip:
+      FLayout.MoveItem(LItemId, LTarget, -1);
   else
     Exit;
   end;
+  if (LSource.Style = gsIcon) and (LSource.Items.Count = 0) and (FLayout.Groups.IndexOf(LSource) >= 0) then
+    FLayout.DeleteGroup(LSource.Id);
   FFocusId := LItemId;
   Changed;
 end;
 
 procedure TRADDesktopView.DropGroup(const APoint: TPoint);
 var
-  LCell: TPoint;
-  LView: TRadDeskGroupView;
-  LCells, LResolved: TArray<TRect>;
-  LIndex, I: Integer;
+  LCells: TRect;
 begin
-  if not GroupViewOf(FPress.Group, LView) then
+  LCells := DragTargetCells;
+  if LCells.IsEmpty then
     Exit;
-  LCell := CellAt(Point(APoint.X - FDragOffset.X, APoint.Y - FDragOffset.Y));
-  LIndex := FLayout.Groups.IndexOf(FPress.Group);
-  SetLength(LCells, Length(FGroups));
-  for I := 0 to High(FGroups) do
-    LCells[I] := FGroups[I].Cells;
-  LCells[LIndex] := TRadDeskGrid.Clamp(Rect(LCell.X, LCell.Y, LCell.X + LView.Cells.Width,
-    LCell.Y + LView.Cells.Height), GridColumns);
-  TRadDeskGrid.Resolve(LCells, LIndex, LResolved);
-  for I := 0 to High(FGroups) do
-  begin
-    FGroups[I].Group.Col := LResolved[I].Left;
-    FGroups[I].Group.Row := LResolved[I].Top;
-  end;
+  PlaceGroup(FPress.Group, LCells.TopLeft);
   Changed;
 end;
-
 procedure TRADDesktopView.DropResize(const APoint: TPoint);
 var
   LView: TRadDeskGroupView;
@@ -1675,31 +1999,55 @@ begin
   end;
 end;
 
-function TRADDesktopView.NewGroup(const ATitle: string; AStyle: TRadDeskGroupStyle;
-  const ACell: TPoint): TRadDeskGroup;
+procedure TRADDesktopView.PlaceGroup(AGroup: TRadDeskGroup; const ACell: TPoint);
 var
   LCells, LResolved: TArray<TRect>;
-  I: Integer;
+  LIndex, I: Integer;
 begin
-  NeedArranged;
-  Result := FLayout.AddGroup(ATitle, AStyle);
-  Result.Col := Min(ACell.X, Max(0, GridColumns - Result.Cols));
-  Result.Row := ACell.Y;
-  SetLength(LCells, Length(FGroups) + 1);
+  // Arranged views match FLayout.Groups one to one; AGroup goes to ACell and pushes the others down.
+  FArranged := False;
+  Arrange;
+  LIndex := FLayout.Groups.IndexOf(AGroup);
+  if LIndex < 0 then
+    Exit;
+  SetLength(LCells, Length(FGroups));
   for I := 0 to High(FGroups) do
     LCells[I] := FGroups[I].Cells;
-  if AStyle = gsFolder then
-    LCells[High(LCells)] := Rect(Result.Col, Result.Row, Result.Col + RAD_DESK_FOLDER_CELLS,
-      Result.Row + RAD_DESK_FOLDER_CELLS)
-  else
-    LCells[High(LCells)] := Rect(Result.Col, Result.Row, Result.Col + Result.Cols,
-      Result.Row + 1 + RAD_DESK_TILE_CELLS);
-  TRadDeskGrid.Resolve(LCells, High(LCells), LResolved);
+  LCells[LIndex] := TRadDeskGrid.Clamp(Rect(ACell.X, ACell.Y, ACell.X + FGroups[LIndex].Cells.Width,
+    ACell.Y + FGroups[LIndex].Cells.Height), GridColumns);
+  TRadDeskGrid.Resolve(LCells, LIndex, LResolved);
   for I := 0 to High(FGroups) do
   begin
     FGroups[I].Group.Col := LResolved[I].Left;
     FGroups[I].Group.Row := LResolved[I].Top;
   end;
+end;
+
+function TRADDesktopView.NewGroup(const ATitle: string; AStyle: TRadDeskGroupStyle;
+  const ACell: TPoint): TRadDeskGroup;
+begin
+  Result := FLayout.AddGroup(ATitle, AStyle);
+  Result.Col := ACell.X;
+  Result.Row := ACell.Y;
+  PlaceGroup(Result, ACell);
+  Changed;
+end;
+
+function TRADDesktopView.NewIcon(const ATarget: string; const ACell: TPoint): TRadDeskGroup;
+begin
+  Result := FLayout.AddGroup('', gsIcon);
+  Result.Items.Add(TRadDeskItem.Create(dkShortcut, ATarget));
+  Result.Col := ACell.X;
+  Result.Row := ACell.Y;
+  PlaceGroup(Result, ACell);
+end;
+
+procedure TRADDesktopView.AddLooseShortcuts(const AIds: TArray<string>; const ACell: TPoint);
+var
+  I: Integer;
+begin
+  for I := 0 to High(AIds) do
+    NewIcon(AIds[I], Point(ACell.X + I * RAD_DESK_TILE_CELLS, ACell.Y));
   Changed;
 end;
 
@@ -1789,6 +2137,35 @@ begin
   if FFocusId = AItem.Id then
     FFocusId := '';
   FLayout.DeleteItem(AItem.Id);
+  Changed;
+end;
+
+procedure TRADDesktopView.EditAppearance;
+var
+  LOld, LNew: TRadDeskSettings;
+begin
+  LOld := FLayout.Settings;
+  if TRadDeskAppearanceForm.Execute(LOld,
+    procedure(ASettings: TRadDeskSettings)
+    begin
+      FLayout.Settings := ASettings;
+      Rebuild;
+      Update;
+    end, LNew) then
+  begin
+    FLayout.Settings := LNew;
+    Changed;
+  end
+  else
+  begin
+    FLayout.Settings := LOld;
+    Rebuild;
+  end;
+end;
+
+procedure TRADDesktopView.ApplySettings(const ASettings: TRadDeskSettings);
+begin
+  FLayout.Settings := ASettings;
   Changed;
 end;
 

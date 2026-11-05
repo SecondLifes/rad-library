@@ -113,6 +113,7 @@ that break something else in the kit.
 
 ### Fixed
 
+- `TRadDeskDraw.Dither`: taşma denetimiyle (`{$Q+}`) derlenen uygulamada (ERPPlus) her duvar kağıdı çiziminde `EIntOverflow` veriyordu; sözde rastgele üretecin 32-bit taşması artık 64-bit aritmetikle yapılıyor, çıktı pikselleri aynı. Masaüstü test derlemesi (`build_and_run.bat`) artık `-$Q+ -$R+` ile derleniyor; eski kodla VCL testleri takıldı, düzeltmeyle 35/36/5 test Win32 ve Win64'te geçiyor.
 - `TRADDesktopView`: klavyeyle bağlam menüsü (Shift+F10, Menü tuşu) odakta kutucuk yokken, boş masaüstü dahil, hiçbir şey açmıyordu: tıklama türü `hkNone` kalıyordu. Artık masaüstü menüsü açılıyor. Test `Keyboard_ContextMenu_NoFocus_OpensDesktopMenu` (önce kırmızı: `hkNone`).
 
 ### Changed

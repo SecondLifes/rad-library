@@ -672,7 +672,8 @@ begin
     for X := 0 to ABitmap.Width - 1 do
     begin
       // Two uniform draws make a triangular distribution: noise the eye does not see as grain.
-      LSeed := LSeed * 1664525 + 1013904223;
+      // Wraps mod 2^32 in 64-bit math: hosts build with overflow checks ({$Q+}).
+      LSeed := Cardinal((UInt64(LSeed) * 1664525 + 1013904223) and $FFFFFFFF);
       LNoise := Integer((LSeed shr 24) mod Cardinal(AAmount + 1)) + Integer((LSeed shr 16) and $FF) mod (AAmount + 1)
         - AAmount;
       P^.B := Clip(P^.B + LNoise);

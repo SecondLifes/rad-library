@@ -34,7 +34,8 @@ set UNI=C:\01\UniDAC\13\Lib\%~1
 set DX=C:\01\DevExpress\Library\RS37\%~1
 set DXRES=C:\01\DevExpress\Library\Sources\Resources
 set TMSSCR=C:\01\tms\scr\tms.biz.scripter\packages\d13\%~1\Release
-%~2 -B -Q -NSSystem;System.Win;Winapi;Vcl;Vcl.Imaging;Data;Xml ^
+REM -$Q+ -$R+: hosts such as ERPPlus build with overflow and range checks on.
+%~2 -B -Q -$Q+ -$R+ -NSSystem;System.Win;Winapi;Vcl;Vcl.Imaging;Data;Xml ^
   -U"%DUNITX%;..\..\..\core;..\..\..\component;..\..\..\vendor\tms;..\..\..\vendor\unidac;..\..\unit;%UNI%;%DX%;%TMSSCR%;%MORMOT%\core;%MORMOT%\crypt;%MORMOT%\ui;%MORMOT%\lib;%MORMOT%\net;%MORMOT%\db;%MORMOT%\orm;%MORMOT%\rest;%MORMOT%\soa;%MORMOT%\app;%MORMOT%" ^
   -I"%MORMOT%;%MORMOT%\core" -R"%DXRES%;%TMSSCR%" ^
   -E"%~3" -N0"%~4" "%PROJ%.dpr" >> "%LOG%" 2>&1

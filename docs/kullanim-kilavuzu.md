@@ -699,9 +699,10 @@ if Perm1.Data.Get('stok.ekle') then ...
 ```
 
 **Dikkat:**
-- **`Data`'yı bileşen doldurmaz:** boş başlar. Kullanıcının verilmiş yetkilerini uygulama yükler
-  (`Data.FromJson`, `Data.Add`). Bileşen yalnız tanımları (`Tree`) saklar; verilen yetkilerin nerede
-  durduğu (kullanıcı/rol tablosu) henüz tasarlanmadı.
+- **`Data`'yı uygulama yükler (karar, 2026-11-06):** bileşen boş başlar ve hiçbir kaynaktan yüklemez.
+  Bileşen yalnız tanımları (`Tree`) saklar. Bir kullanıcıya verilen yetkiler hostun kendi yetki
+  sistemindedir (ERPPlus); host girişten sonra onları `Data.FromJson('["stok.ekle", ...]')` ya da
+  `Data.Add` ile yükler. Kütüphane ikinci bir yetki tablosu tutmaz.
 - **Veritabanında saklama:**
   - `SaveToField` bağlantı eksikse `ERadPermission` fırlatır; `LoadFromField` aynı durumda False döner.
   - `psDatabase` seçiliyken IDE'deki düzenleme canlı veritabanına yazar.
@@ -1149,7 +1150,6 @@ Düzeltilen satırı buradan ve ilgili bölümden silin.
 | Yer | Sorun | Şimdilik |
 |---|---|---|
 | `rad.rtl` `TRadActionList.OnSave` | Bildirilmiş ama hiç çağrılmıyor. | — |
-| `Permission.Edit` `TRadPermission.Data` | Verilen yetkilerin kaynağı tasarlanmadı; bileşen doldurmuyor. | Uygulama yükler (`Data.FromJson`). |
 | `rad.searchexpr` | Hiçbir pakette değil. | Kaynak olarak ekleyin. |
 | `rad.db` `TRadQuery.OpenAsync` | DOĞRULANMADI: klonlanan bağlantı başarılı durumda serbest bırakılmıyor gibi. | Uzun süre çalışan uygulamada izleyin. |
 | `rad.scripting.kp` | DOĞRULANMADI: bütün görevler aynı bağlantıyı paylaşıyor. | İş parçacığı başına bağlantı hostta. |

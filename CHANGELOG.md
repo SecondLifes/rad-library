@@ -77,7 +77,9 @@ that break something else in the kit.
   değişiklikten önceki durum da ölçülüyor). Ayrıca `rad_sqlfilter/build_and_run.bat` mORMot'un
   db/orm/ui klasörlerini arama yoluna ekliyor.
 - `rad.dev` birim başlığında `SearchDelay` varsayılanı 0 yazıyordu; gerçek değer 500.
-  `TRadPermission.Data`'nın yorumu "DB'den yüklenir" diyordu; bileşen bunu yapmıyor, yorum düzeltildi.
+  `TRadPermission.Data`'nın yorumu "DB'den yüklenir" diyordu; bileşen bunu yapmıyor. Karar
+  (kullanıcı, 2026-11-06): verilen yetkileri host kendi yetki sisteminden `Data.FromJson`/`Data.Add` ile
+  yükler; kütüphane ikinci bir yetki tablosu tutmaz.
 
 ### Removed
 

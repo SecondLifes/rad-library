@@ -101,7 +101,8 @@ type
 
 var
   /// <summary>Kaydet'ten önce çağrılır. Satır içi düzenleyicileri (cxGrid, cx editörleri) bilen birim
-  /// (rad.dev) atar; rad.rtl DevExpress'e bağımlı olmasın diye kanca.</summary>
+  /// (Help.Dev, initialization'da; rad.dev onu kullanır) atar; rad.rtl DevExpress'e bağımlı olmasın
+  /// diye kanca. Host daha önce kendi kancasını atadıysa ona dokunulmaz.</summary>
   RadCommitEditors: TProc = nil;
   /// <summary>İptal'den önce çağrılır (açık düzenleyiciyi iptal eder).</summary>
   RadCancelEditors: TProc = nil;

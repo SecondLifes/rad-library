@@ -47,7 +47,7 @@ type
   TRadPermission = class(TComponent)
   private
     FTree: RawUtf8;      // tüm yetki tanımları — DFM'e yazılır
-    FData: IPermission;  // izin verilenler — DB'den yüklenir
+    FData: IPermission;  // izin verilenler — bileşen DOLDURMAZ: uygulama Data.FromJson/Add ile yükler
     FStorage: TRadPermissionStorage;
     FDataBinding : TcxDBDataBinding;
 
@@ -81,6 +81,8 @@ type
 
     /// <summary>Yetki tanimlari (JSON). DFM ve/veya bagli alanla beslenir.</summary>
     property Tree: RawUtf8 read FTree write FTree;
+    /// <summary>Verilmiş yetkiler. Boş başlar; bileşen hiçbir kaynaktan yüklemez. Uygulama kullanıcının
+    /// yetkilerini kendisi yükler (Data.FromJson, Data.Add).</summary>
     property Data: IPermission read FData;
   published
     /// <summary>Tanimlar nereye kaydedilsin: DFM mi, veritabani mi.</summary>

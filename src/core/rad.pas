@@ -60,6 +60,7 @@ type
   public
   sistem:TFoldersSystem;
 
+  /// <summary>Folder of the running exe, with a trailing path delimiter.</summary>
   property App: string index 0 read GetStr;
 
   end;
@@ -124,10 +125,13 @@ class function TRadApp.Instance: TRadApp;
 
 function TFolders.GetStr(const Index: Integer): string;
 begin
+  Result := '';
   case Index of
    0 : begin
+        // The exe's folder with a trailing delimiter; it used to return nothing (Result was never set).
         if FApp.IsEmpty then
-         FApp:=IncludeTrailingPathDelimiter(TPath.GetFullPath(ParamStr(0)));
+         FApp := ExtractFilePath(TPath.GetFullPath(ParamStr(0)));
+        Result := FApp;
        end;
   end;
 end;

@@ -194,8 +194,8 @@
 
   ARAMAYI GECIKTIRME
     Properties.SearchDelay > 0 iken OnSearch her tus vurusunda degil, tuslar
-    durduktan SearchDelay ms sonra BIR kez tetiklenir. 0 (varsayilan) eski
-    davranistir. Sunucu tarafli aramada fark buyuk.
+    durduktan SearchDelay ms sonra BIR kez tetiklenir. Varsayilan 500 ms; 0 her
+    tusta arar (eski davranis). Sunucu tarafli aramada fark buyuk.
 
   AYNI LISTE SORGUSUNU PAYLASAN EDITORLER
     Iki editor ayni TDataSource'u kullaniyorsa birinin isleyicisi digerinin

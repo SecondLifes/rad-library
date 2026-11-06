@@ -389,13 +389,16 @@ Cn.WithQuery('SELECT * FROM cari',
 | `Exec` | `(const ASQL: string; const AParams: array of Variant)` | SQL çalıştırır. |
 | `InTransaction` | `procedure InTransaction(AProc: TProc);` / `function InTransaction(AFunc: TFunc<Boolean>): Boolean;` | Başarıda commit; hata olursa ya da `False` dönerse rollback. |
 | `WithSavepoint` | `procedure WithSavepoint(const AName: string; AProc: TProc);` | Savepoint açar; hata olursa o noktaya geri döner. |
+| `ExecBatch` | `procedure ExecBatch(const ASQLList: array of string); overload;` ve `(const ASQLList: array of string; const AParamsList: array of TArray<Variant>)` | Cümleleri tek transaction'da çalıştırır. |
 | `ExecAsync` | `function ExecAsync(const ASQL: string): TRadTask;` | Klonlanmış bağlantıda çalışır; `.Start` sizin işiniz. |
 | `AuditUser` | `string` | `sys_audit_log.kullanici` kolonuna yazılan kullanıcı. |
 | `Setting` | `TRadConnectionSetting` | `Audit` (`auNone`/`auChange`/`auFull`), `DBSettingTable`, `DBVersionField`, `MigrateDBFolder(AFolder)`. |
 | `IDGenerator`, `CmdExecutor`, `GlobalEvent` | yayımlanmış olaylar | ID üretimi, AutoValue komutu, her dataset olayı. |
 
 **Dikkat:**
-- **`ExecBatch` hiçbir şey yapmaz:** iki overload'un da gövdesi yorum satırında. Kullanmayın; `InTransaction` + `Exec` kullanın.
+- `ExecBatch(SQL listesi)` ve `ExecBatch(SQL listesi, parametre listesi)`: bütün cümleler tek transaction'da
+  çalışır; biri hata verirse hepsi geri alınır ve hata yeniden fırlatılır. Parametreler her cümleye sırayla
+  bağlanır (`[TArray<Variant>.Create(7), ...]`). 2026-11-06'ya kadar boştu.
 - `Query*` parametreleri ada göre değil, sıraya göre bağlar.
 - `InTransaction` açık bir transaction olup olmadığına bakmadan `StartTransaction` çağırır. İç içe bir işlem gerekiyorsa `WithSavepoint` kullanın.
 - `MigrateDBFolder`, `Klasör\<ProviderName>\N.sql` dosyalarından numarası `DBVersion`'dan büyük olanları çalıştırır. Sürüm numarasını kendisi güncellemez.
@@ -615,7 +618,6 @@ Sorgu şu biçimde olmalı: `where ulke_id = :ulke_id and ad ilike :arama ... li
 Kodla tetikleme: `CascadeNow`, `FilterNow` (editörde); `ResetCaches`, `PullWarning`, `HasMaster` (Properties'te).
 
 **Dikkat:**
-- Birim başlığı "SearchDelay 0" diyor; gerçek varsayılan **500**.
 - `AMinSearchLength = 3`: "TL", "kg" gibi kısa kodlar sessizce boş liste getirir. Bu tür listelerde 0 verin.
 - **`Sender` ve `ASource`:**
   - `Sender` paylaşılan Properties nesnesidir. Tüketiciye özel bilgiyi `TDev.OwnProperties(ASource)` ile okuyun; `_OwnProperties` deprecated.
@@ -697,7 +699,9 @@ if Perm1.Data.Get('stok.ekle') then ...
 ```
 
 **Dikkat:**
-- **`Data`'yı bileşen doldurmaz:** boş başlar. Verilmiş yetkileri uygulama yüklemeli.
+- **`Data`'yı bileşen doldurmaz:** boş başlar. Kullanıcının verilmiş yetkilerini uygulama yükler
+  (`Data.FromJson`, `Data.Add`). Bileşen yalnız tanımları (`Tree`) saklar; verilen yetkilerin nerede
+  durduğu (kullanıcı/rol tablosu) henüz tasarlanmadı.
 - **Veritabanında saklama:**
   - `SaveToField` bağlantı eksikse `ERadPermission` fırlatır; `LoadFromField` aynı durumda False döner.
   - `psDatabase` seçiliyken IDE'deki düzenleme canlı veritabanına yazar.
@@ -711,7 +715,11 @@ if Perm1.Data.Get('stok.ekle') then ...
   - Eylemler `GlobalKey: string` taşır: aynı anahtarlı eylemler formlar arasında aynı kısayolu paylaşır. JSON anahtarı `GlobalKey` doluysa o, değilse eylemin `Name`'idir.
 - **Kod:** `ActionList1.ToJson`, `LoadFromJson(J)`, `ShortCutDefaultRestore`.
 - **Dikkat:**
-  - **`RadCommitEditors` / `RadCancelEditors` kancalarını kod hiçbir yerde atamıyor.** Post/Cancel eylemi açık satır içi editörün değerini kendiliğinden işlemez. Gerekiyorsa uygulama bu kancaları kendisi atamalı.
+  - **Post'tan önce açık editör yazılır:** `TRadDataSetPost` önce `RadCommitEditors`, `TRadDataSetCancel` önce
+    `RadCancelEditors` kancasını çağırır. İkisini `Help.Dev` atar (`rad.dev` onu kullanır; RadKon'da her zaman
+    bağlıdır). Odaktaki editör bir cxGrid satır içi editörüyse değeri grid kaydına yazılır ya da (Cancel'da)
+    atılır; bağımsız bir DB editörüyse alanına yazılır. Elle: `TDev.CommitEdit(Edit)`, `TDev.CancelEdit(Edit)`.
+    Host kendi kancasını `Help.Dev` yüklenmeden önce atarsa ona dokunulmaz.
   - `TRadActionList.OnSave` bildirilmiş ama hiç çağrılmıyor; `OnLoad` yalnız `Loaded`'da çağrılıyor.
   - `rad.vcl` boş bir birim; içinde tip yok.
 
@@ -888,7 +896,7 @@ TSmartCache.Global.AddOrSet('k', 42);
 
 - **Bağımlılıklar:** JCL (`JclSysInfo`) ve `Dext.Types.UUID`.
 - **İlk çağrı:** `TRadApp.Instance` ve `TRadApp.Config` ilk kullanımda kilitsiz oluşturulur; ilk çağrıyı ana iş parçacığında yapın.
-- **Bozuk: `TRadApp.Folders.App`.** `TFolders.GetStr` sonuç döndürmüyor; bu özelliği kullanmayın.
+- **`TRadApp.Folders.App`:** çalışan exe'nin klasörü, sonunda ayraçla. 2026-11-06'ya kadar boş dönüyordu.
 - **Deprecated rutinler:** `RadApp`, `Config`, `DateEQ`/`LT`/`LE`/`GT`/`GE`, `FixDT`, `DayOfMonth2Date`. Yerine `TRadDate.*` kullanın.
 - **Ad çakışması:** Aynı adlı rutinler `rad.utils`'te de var; ikisi birlikte kullanılırsa hangisinin geçerli olacağı `uses` sırasına bağlı.
 
@@ -1140,12 +1148,8 @@ Düzeltilen satırı buradan ve ilgili bölümden silin.
 
 | Yer | Sorun | Şimdilik |
 |---|---|---|
-| `rad.db` `TRadConnection.ExecBatch` (iki overload) | Gövde yorum satırında; hiçbir şey çalıştırmaz. | `InTransaction` + `Exec` kullanın. |
-| `rad` `TFolders.GetStr` | `Result` atanmıyor; `TRadApp.Folders.App` boş döner. | Kullanmayın. |
-| `rad.rtl` `RadCommitEditors` / `RadCancelEditors` | Kod hiçbir yerde atamıyor. Post/Cancel eylemi açık satır içi editörü işlemez. | Gerekirse host kendisi atar. |
 | `rad.rtl` `TRadActionList.OnSave` | Bildirilmiş ama hiç çağrılmıyor. | — |
-| `Permission.Edit` `TRadPermission.Data` | Bileşen doldurmuyor; boş başlıyor. | Verilmiş yetkileri uygulama yükler. |
-| `rad.dev` birim başlığı | "SearchDelay 0 (varsayılan)" yazıyor; gerçek varsayılan 500. | Başlık yanlış, kod doğru. |
+| `Permission.Edit` `TRadPermission.Data` | Verilen yetkilerin kaynağı tasarlanmadı; bileşen doldurmuyor. | Uygulama yükler (`Data.FromJson`). |
 | `rad.searchexpr` | Hiçbir pakette değil. | Kaynak olarak ekleyin. |
 | `rad.db` `TRadQuery.OpenAsync` | DOĞRULANMADI: klonlanan bağlantı başarılı durumda serbest bırakılmıyor gibi. | Uzun süre çalışan uygulamada izleyin. |
 | `rad.scripting.kp` | DOĞRULANMADI: bütün görevler aynı bağlantıyı paylaşıyor. | İş parçacığı başına bağlantı hostta. |

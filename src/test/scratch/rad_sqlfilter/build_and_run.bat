@@ -31,7 +31,7 @@ if not exist "%~4" mkdir "%~4"
 set UNI=C:\01\UniDAC\13\Lib\%~1
 set DX=C:\01\DevExpress\Library\RS37\%~1
 %~2 -B -Q -NSSystem;System.Win;Winapi;Vcl;Data;Xml;Web;Soap ^
-  -U"..\..\..\core;..\..\..\share;..\..\..\component;%UNI%;%DX%;%MORMOT%\core;%MORMOT%\crypt;%MORMOT%" ^
+  -U"..\..\..\core;..\..\..\share;..\..\..\component;%UNI%;%DX%;%MORMOT%\core;%MORMOT%\crypt;%MORMOT%\db;%MORMOT%\lib;%MORMOT%\net;%MORMOT%\orm;%MORMOT%\rest;%MORMOT%\soa;%MORMOT%\app;%MORMOT%\ui;%MORMOT%" ^
   -I"%MORMOT%;%MORMOT%\core" -R"%DXRES%" ^
   -E"%~3" -N0"%~4" "%PROJ%.dpr" >> "%LOG%" 2>&1
 if errorlevel 1 (

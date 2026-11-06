@@ -60,6 +60,25 @@ that break something else in the kit.
   birleşmesi, silinen liste, yetki, ortak sayaç, DFM akışı, arama kutusunun olayları bağlayıp geri vermesi.
 - Demo formu `TRADCommands` ve arama kutusunu DFM'den yükler.
 
+### Fixed (kullanım kılavuzu yazılırken bulunanlar)
+
+- `TRadConnection.ExecBatch` (iki overload) boştu, hiçbir şey çalıştırmıyordu. Artık cümleleri tek
+  transaction'da çalıştırıyor, parametreleri sırayla bağlıyor, hatada hepsini geri alıp hatayı yeniden
+  fırlatıyor. Gövde, anonim metodun açık diziyi yakalayamaması (E2555) yüzünden yoruma alınmıştı;
+  diziler önce kopyalanıyor. Canlı test: `src/test/scratch/rad_sqlfilter/ExecBatchLiveTest.dpr`
+  (SQL Server, Win32 + Win64).
+- `TRadApp.Folders.App` hep boş dönüyordu (`TFolders.GetStr` `Result`'a değer atamıyordu). Atansa da
+  exe'nin klasörünü değil, sonuna `\` eklenmiş exe dosya yolunu verecekti. Artık exe'nin klasörünü
+  veriyor.
+- `RadCommitEditors` / `RadCancelEditors` (rad.rtl) hiçbir yerde atanmıyordu. Bu yüzden
+  `TRadDataSetPost`, cxGrid'de açık duran satır içi editörün değerini kaydetmeden Post ediyordu.
+  Kancaları artık `Help.Dev` atıyor. Yeni metotlar: `TDev.CommitEdit`, `TDev.CancelEdit`.
+  Test: `src/test/scratch/rad_dev_repolisteners/EditorHooksTest.dpr` (gerçek cxGrid, Win32 + Win64,
+  değişiklikten önceki durum da ölçülüyor). Ayrıca `rad_sqlfilter/build_and_run.bat` mORMot'un
+  db/orm/ui klasörlerini arama yoluna ekliyor.
+- `rad.dev` birim başlığında `SearchDelay` varsayılanı 0 yazıyordu; gerçek değer 500.
+  `TRadPermission.Data`'nın yorumu "DB'den yüklenir" diyordu; bileşen bunu yapmıyor, yorum düzeltildi.
+
 ### Removed
 
 - `src/component/rad.desktop.sources.pas` → `rad.commands.pas`; `src/component/rad.search.popup.pas` →

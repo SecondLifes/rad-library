@@ -1360,26 +1360,34 @@ end;
 
 procedure TRadConnection.ExecBatch(const ASQLList: array of string);
 begin
-  {
-  InTransaction(procedure begin
-    for var i := 0 to High(ASQLList) do
-      ExecSQL(ASQLList[i]);
-  end);
-  }
+  ExecBatch(ASQLList, []);
 end;
 
 procedure TRadConnection.ExecBatch(const ASQLList: array of string;
                                    const AParamsList: array of TArray<Variant>);
+var
+  LSQL: TArray<string>;
+  LParams: TArray<TArray<Variant>>;
+  I: Integer;
 begin
-  {
-  InTransaction(procedure begin
-    for var i := 0 to High(ASQLList) do
-      if i <= High(AParamsList) then
-        ExecSQL(ASQLList[i], AParamsList[i])
-      else
-        ExecSQL(ASQLList[i]);
-  end);
-  }
+  // An anonymous method cannot capture an open array (E2555): copy both first.
+  SetLength(LSQL, Length(ASQLList));
+  for I := 0 to High(ASQLList) do
+    LSQL[I] := ASQLList[I];
+  SetLength(LParams, Length(AParamsList));
+  for I := 0 to High(AParamsList) do
+    LParams[I] := AParamsList[I];
+  InTransaction(
+    procedure
+    var
+      J: Integer;
+    begin
+      for J := 0 to High(LSQL) do
+        if J <= High(LParams) then
+          ExecSQL(LSQL[J], LParams[J])
+        else
+          ExecSQL(LSQL[J]);
+    end);
 end;
 
 function TRadConnection.ExecAsync(const ASQL: string): TRadTask;

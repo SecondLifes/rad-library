@@ -134,6 +134,13 @@ type
     /// <summary>Odagin bulundugu editor; yoksa nil. Odak editorun IC denetimindedir (TcxCustomInnerTextEdit),
     /// bu yuzden 'ActiveControl is TcxCustomEdit' her zaman False'tur; bu islev yerine kullanilir.</summary>
     class function ActiveEdit: TcxCustomEdit; static;
+    /// <summary>Writes an open editor's value to its data before a Post: a cxGrid inplace editor into the
+    /// grid's record, a data-bound editor into its field. Nil does nothing. RadCommitEditors (rad.rtl,
+    /// TRadDataSetPost) calls it for the focused editor.</summary>
+    class procedure CommitEdit(AEdit: TcxCustomEdit); static;
+    /// <summary>Drops an open cxGrid inplace editor's change (RadCancelEditors). A stand-alone data-bound
+    /// editor needs nothing: the dataset's Cancel reloads it.</summary>
+    class procedure CancelEdit(AEdit: TcxCustomEdit); static;
     /// <summary>Editorun degerini filtre kosuluna cevirir; bos editor kosul yazmaz. TcxTextEdit, TcxMaskEdit,
     /// TcxButtonEdit: Contains (harf duyarsiz). TcxCheckComboBox: isaretli Description'lar InList. Digerleri: Equal.
     /// TcxCheckBox AllowGrayed olmali (gri = bos); yoksa isaretsiz durum False kosulu yazar.</summary>
@@ -195,7 +202,7 @@ var
 implementation
  uses
  Vcl.Forms, System.Variants, cxCheckComboBox, cxCalendar,
- rad,
+ rad, rad.rtl,
  mormot.core.base,mormot.core.variants, mormot.core.text
  ;
 
@@ -477,6 +484,58 @@ begin
   while (LControl <> nil) and not (LControl is TcxCustomEdit) do
     LControl := LControl.Parent;
   Result := TcxCustomEdit(LControl);
+end;
+
+function GridTableViewOf(AEdit: TcxCustomEdit): TcxCustomGridTableView;
+var
+  LControl: TWinControl;
+begin
+  Result := nil;
+  LControl := AEdit.Parent;
+  while (LControl <> nil) and not (LControl is TcxGridSite) do
+    LControl := LControl.Parent;
+  if (LControl <> nil) and (TcxGridSite(LControl).GridView is TcxCustomGridTableView) then
+    Result := TcxCustomGridTableView(TcxGridSite(LControl).GridView);
+end;
+
+class procedure TDev.CommitEdit(AEdit: TcxCustomEdit);
+var
+  LView: TcxCustomGridTableView;
+begin
+  if AEdit = nil then
+    Exit;
+  if not AEdit.IsInplace then
+  begin
+    AEdit.PostEditValue;
+    Exit;
+  end;
+  LView := GridTableViewOf(AEdit);
+  if (LView <> nil) and LView.Controller.IsEditing then
+  begin
+    LView.Controller.EditingController.HideEdit(True);
+    LView.DataController.PostEditingData;
+  end;
+end;
+
+class procedure TDev.CancelEdit(AEdit: TcxCustomEdit);
+var
+  LView: TcxCustomGridTableView;
+begin
+  if (AEdit = nil) or not AEdit.IsInplace then
+    Exit;
+  LView := GridTableViewOf(AEdit);
+  if (LView <> nil) and LView.Controller.IsEditing then
+    LView.Controller.EditingController.HideEdit(False);
+end;
+
+procedure CommitFocusedEditor;
+begin
+  TDev.CommitEdit(TDev.ActiveEdit);
+end;
+
+procedure CancelFocusedEditor;
+begin
+  TDev.CancelEdit(TDev.ActiveEdit);
 end;
 
 function CheckedDescriptions(AEdit: TcxCustomCheckComboBox): TArray<Variant>;
@@ -808,7 +867,14 @@ begin
 end;
 
 initialization
+  // rad.rtl stays free of DevExpress; this unit knows the editors. A host may set its own first.
+  if not Assigned(RadCommitEditors) then
+    RadCommitEditors := CommitFocusedEditor;
+  if not Assigned(RadCancelEditors) then
+    RadCancelEditors := CancelFocusedEditor;
 finalization
+  RadCommitEditors := nil;
+  RadCancelEditors := nil;
   // cxLookAndFeels bu birimden SONRA sonlanir (uses'ta), kok hala yasiyor.
   if GKayitli and (GDinleyici <> nil) then
     RootLookAndFeel.RemoveChangeListener(GDinleyici);

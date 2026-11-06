@@ -12,6 +12,7 @@ moving or re-cloning the kit.
 | Rule | Purpose |
 |---|---|
 | `component-patterns.md` | TRAD components, streaming and package split |
+| `component-usage-guide.md` | Kullanıcı kuralı: her bileşen ve sistemin nasıl kullanılacağı `docs/kullanim-kilavuzu.md`'de; kullanmadan önce okunur, kullanım değişince aynı commit'te güncellenir |
 | `delphi-conventions.md` | Object Pascal naming and style |
 | `design-patterns.md` | Pattern selection |
 | `helper-patterns.md` | `help.*`, `_` public helpers and tests |

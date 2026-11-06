@@ -136,6 +136,11 @@ the user decide.
 - Parameters: Start with `A` (ex: `ACustomer`).
 - Unit nomenclature: `LibraryName.Layer.Feature.pas` (dotted namespace owned by the library, e.g. `MyLib.Core.Watcher.pas`)
 
+**Using this library's components:** read `docs/kullanim-kilavuzu.md` first — it gives the unit,
+setup call, members and traps of every component and system, so no source research is needed. When
+you add a component or change how one is used, update its section in the same commit
+(`.agents/rules/component-usage-guide.md`).
+
 *(See the `AGENTS.md` global file and `rules/` folder for guidelines specific to component architecture, packaging, FireDAC/UniDAC and databases).*
 
 ## Rules, Commands and Skills — Source of Truth

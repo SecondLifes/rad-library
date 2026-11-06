@@ -206,6 +206,8 @@ See `AGENTS.md` ("Memory Management (Critical)" section) for the full rule set. 
 ### Recommended Context (always relevant)
 
 - `AGENTS.md`, `README.md`, `.github/copilot-instructions.md`
+- `docs/kullanim-kilavuzu.md` — how to use every component of this library; read it before using
+  one, update it when usage changes (`.agents/rules/component-usage-guide.md`)
 - `.agents/rules/**/*.md`, `.agents/skills/**/SKILL.md`
   (the canonical source. `.claude/rules/` and `.cursor/rules/` are generated
   copies of the first one and belong to those tools' sessions, not Copilot's.)

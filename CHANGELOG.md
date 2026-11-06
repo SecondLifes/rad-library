@@ -41,6 +41,12 @@ that break something else in the kit.
 
 ### Added
 
+- `docs/kullanim-kilavuzu.md` — bütün bileşen ve sistemlerin kullanım kılavuzu (birim, paket, kurulum,
+  üyeler, tuzaklar, spesifikasyon bağlantısı) ve kodda bulunan, düzeltilmemiş hataların listesi;
+  başka oturumlar kaynak araştırmadan kullanabilsin diye. `AGENTS.md`, `.claude/CLAUDE.md`,
+  `.github/copilot-instructions.md`, `.gemini/rules/project-rules.md` ona yönlendiriyor.
+- `.agents/rules/component-usage-guide.md` — yeni kullanıcı kuralı: bileşeni kullanmadan önce
+  kılavuzu oku; bileşen eklenince ya da kullanımı değişince bölümünü aynı commit'te güncelle.
 - `src/component/rad.commands.pas` — `TRADCommands`: komut kataloğu formda bir bileşen. `Sources`
   koleksiyonu (ActionList, Menu, Prefix), `OnAllow` (Resolve, Execute ve listede sorulur), `OnExecuted`,
   `Search`/`Frequent` (arama motoru bileşende; cari/stok kaynakları `Engine`'e), masaüstü ve arama

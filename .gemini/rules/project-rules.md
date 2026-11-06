@@ -7,6 +7,8 @@ alwaysApply: false
 # Project Rules — Antigravity / Gemini
 
 See `AGENTS.md` in the project root for the complete reference.
+To use a component of this library, read `docs/kullanim-kilavuzu.md` first; update it in the same
+commit when usage changes (`.agents/rules/component-usage-guide.md`).
 
 ## System Requests — Mandatory Routing to rad-prompt-studio
 

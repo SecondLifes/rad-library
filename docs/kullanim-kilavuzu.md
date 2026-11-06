@@ -1,0 +1,1151 @@
+# rad-library bileşen kullanım kılavuzu
+
+Bu dosya, kütüphanenin her bileşenini ve sistemini kaynak kodunu okumadan kullanabilmeniz için yazıldı.
+Her bölümde şunlar var: hangi birimi `uses`'a ekleyeceğiniz, forma ne bırakacağınız, kurulum çağrısı,
+gereken özellikler ve olaylar, tuzaklar, ayrıntılı spesifikasyonun yeri.
+
+- **Kural:** `.agents/rules/component-usage-guide.md`. Bir bileşenin kullanımı değişince bu dosya aynı commit'te güncellenir.
+- **Kaynak:** Bilgiler kodun interface bölümünden alındı. `DOĞRULANMADI:` yazan yer çalıştırılarak denenmedi; kullanmadan önce deneyin.
+- **Kılavuz yetmezse:** Kaynağa bakın ve öğrendiğinizi buraya ekleyin.
+- **Başka projeden okumak:** ERPPlus gibi bir projeden bu dosyaya `.rad` hub'ı üzerinden ulaşın: `settings.json` → `kits.rad-library.path` → `docs/kullanim-kilavuzu.md`.
+
+## Paketler
+
+| Paket | Tür | İçerik |
+|---|---|---|
+| `RadKon` | Çalışma zamanı | Çekirdek ve bileşenlerin çoğu. Hostlar bunu kullanır. |
+| `RadKonD` | Tasarım zamanı | Palet kaydı ("RadKon" sekmesi), özellik editörleri. IDE'ye kurulur, RadKon'u çeker. |
+| `RadScriptTms` | Çalışma zamanı | Script motoru (TMS Scripter). KP'ye yeter. |
+| `RadScriptTmsDesign` | Çalışma zamanı + IDE | Script tasarımcısı, IDE, paket yöneticisi, form özelleştirme oturumu. ERP'ye kurulur. |
+
+Bazı birimler hiçbir pakette değildir (`rad`, `rad.worker`, `rad.date`, `rad.searchexpr`, `help.*` ...).
+Bunları projeye kaynak olarak ekleyin; ilgili bölümde ayrıca yazıyor.
+
+Bütün kütüphane, hostlar gibi `{$Q+}` ve `{$R+}` açıkken test edilir.
+
+## İçindekiler
+
+1. ERP masaüstü, komutlar ve arama: `TRADCommands`, `TRADDesktopView`/`TRadDesktop`, `TRadSearchBox`
+2. Form durumu ve form özelleştirici: `TRadFormState`, `TRadPropertiesStore`, depolar, `TRadFormCustomizer`
+3. Veritabanı katmanı: `TRadConnection`, `TRadQuery`, `TRadUnitOfWork`, `TRadEventHandler`, `TRadFieldCascade`, `rad.sqlfilter`, `rad.searchexpr`, özel alanlar, `Help.DB`/`Help.uni`
+4. DevExpress editörleri ve diğer görsel bileşenler: lookup/combo zinciri, check combo, `TRadPermission`, `TRadActionList`, `TRadFormTabs`
+5. Script sistemi: host tarafı kurulum
+6. Çekirdek servisler: `rad`, `rad.core`, `rad.cache`, `rad.config`, `rad.cipher`, `rad.cmd`, `rad.eventbus`, `rad.thread`, `rad.worker`, tarih, yardımcılar
+7. Kodda bulunan ve henüz düzeltilmemiş hatalar
+
+## ERP masaüstü, komutlar ve arama
+
+Üç bileşen birlikte çalışır: **`TRADCommands`** uygulamanın komut kataloğudur. **`TRADDesktopView`** bu
+komutlardan kısayol kutucukları çizer, **`TRadSearchBox`** de bir metin kutusunu komut aramasına çevirir.
+Üçü de forma bırakılır (RadKon paleti) ve birbirine Object Inspector'dan bağlanır.
+
+### TRADCommands — komut kataloğu
+
+- **Birim / paket:** `rad.commands` (RadKon). `rad.desktop` ve `rad.search` de `TRADCommands` adını dışa verir.
+- **Kurulum (DFM):**
+  1. Forma `TRADCommands` bırakın, örneğin adı `Commands` olsun.
+  2. `Sources` listesine öğe ekleyin: her öğede `ActionList` ve/veya `Menu` doldurun.
+     - `Prefix` boş kalırsa eylemlerin kimliği `act:<EylemAdı>`, menü öğelerininki `menu:<ÖğeAdı>` olur.
+  3. `OnAllow` olayına yetki kontrolünü yazın:
+
+```pascal
+procedure TfrmMain.CommandsAllow(Sender: TObject; const AId: string; var AAllowed: Boolean);
+begin
+  AAllowed := Yetkili(AId);   // hostun yetki fonksiyonu; AId 'act:actFatura', 'menu:miYedek'...
+end;
+```
+
+- **Koddan kaynak:** `Commands.AddSource(TRadDeskCmdSource.Create(Cmds))`. `rad.cmd`'in `ICmds`
+  komutları için `Describe(Ad, Başlık, Kategori)` ile başlık verilir. `RemoveSource(Önek)` kaynağı çıkarır.
+- **Çalıştırma ve sorgu:**
+  - `Execute(Id)` yetkiyi yeniden sorar, komutu çalıştırır, `OnExecuted` olayını tetikler ve sayacı artırır.
+  - `Resolve(Id, Bilgi)` şunlardan birini döner: `crOk`, `crMissing`, `crDenied`, `crHidden`.
+  - `All` görünür ve izinli komutları kategoriye, sonra başlığa göre sıralı verir.
+- **Arama:**
+  - `Search(Metin)` ve `Frequent(N)` sonuçları `TRadSearchHits` olarak döner.
+  - Cari, stok gibi başka kaynaklar `Commands.Engine.Add(IRadSearchProvider)` ile eklenir. `Engine.Clear` çağırmayın: komut kaynağını da siler.
+- **Kullanım sayacı:**
+  - Girişten sonra `Commands.Usage.Assign(KayıtlıSayaçlar)` ile yükleyin.
+  - Sayaç değişince `OnUsageChange` tetiklenir; saklamayı orada yapın.
+  - Sayacın anahtarı `TRADCommands.UsageKey(Id)` = `'cmd|' + Id`.
+  - Uygulama her çalıştırmayı zaten kendisi sayıyorsa (`Application.OnActionExecute`), `CountUsage := False` yapın.
+- **Yenileme:** Menü, yetki ya da şirket değişince `Invalidate` çağırın. Arama dizini sıfırlanır ve bağlı masaüstü yeniden çizilir.
+
+| Üye | Ne yapar |
+|---|---|
+| `Sources: TRADCommandSources` | Öğeler: `ActionList`, `Menu`, `Prefix`. Aynı önekli öğeler tek kaynakta birleşir. |
+| `SearchCaption: string` | Arama sonuçlarında komut grubunun başlığı; varsayılan 'Komutlar'. |
+| `CountUsage: Boolean` (default True) | `Execute` ve arama kutusundan çalıştırma kullanım sayacını artırır. |
+| `OnAllow`, `OnExecuted`, `OnUsageChange` | Yetki; çalıştırıldı bildirimi (log için); sayaç değişti. |
+| `AddChangeListener/RemoveChangeListener(TNotifyEvent)` | Kaynaklar değişince ya da `Invalidate`'te haber alır. Masaüstü bunu kendisi kullanır. |
+| `Catalog: TRadDeskCommands` | Çekirdek katalog (`rad.desktop.commands`); `SplitId`, `MakeId` sınıf metotları burada. |
+
+**Dikkat:**
+- Önek kısayolun kimliğine yazılır. Sonradan değiştirmek kayıtlı kısayolları "bozuk" gösterir.
+- Bir ActionList ya da Menu yok edilince, `Sources`'taki öğe kendiliğinden nil olur ve katalog yeniden kurulur.
+- Kaynaklar `Loaded`'da kurulur; başka bir formdaki listeye verilen referans da yüklemede çözülür.
+- Komut adı, liste ya da menü içindeki bileşen `Name`'idir. Adı değişen bir eylem masaüstünde bozuk kutucuk olarak görünür; sessizce kaybolmaz.
+- Spesifikasyon: `docs/specs/rad.commands.md`.
+
+### TRADDesktopView ve TRadDesktop — ERP masaüstü
+
+- **Birim / paket:** Giriş birimi `rad.desktop`; bütün tipleri ve sabitleri dışa verir. Görünüm `rad.desktop.view` biriminde (RadKon).
+- **Kurulum:**
+  1. Forma `TRADDesktopView` bırakın.
+  2. `Commands` özelliğini forma bıraktığınız `TRADCommands`'a, `Images` özelliğini kısayol ikonlarının listesine bağlayın.
+  3. Girişten sonra, kullanıcı belli olunca:
+
+```pascal
+uses rad.desktop;
+
+TRadDesktop.Kur(Desktop1, Repository, KullaniciAdi);  // Repository: TRadStateRepository (rad.formstate.store), sahiplenilmez
+TRadDesktop.EkleWidget(TRadDeskFuncWidget.Create('ciro', 'Günlük ciro', dsWide, 60000,
+  procedure(ASettings: string; W: TRadDeskWidgetData)
+  begin
+    W.Value := '₺1,28 M';
+    W.Trend := dtUp;
+    W.AddPoint(12.5);
+  end));
+// ...
+TRadDesktop.Kapat;   // kapanışta: bekleyen kaydı yazar, görünüm olduğu gibi kalır
+```
+
+- `TRadDesktop` diğer sınıf metotları:
+  - `Kaydet`: bekleyen değişikliği hemen yazar.
+  - `Sifirla`: kullanıcının düzenini siler, şirket düzenine döner.
+  - `VarsayilanYap`: o anki düzeni şirket katmanı olarak kaydeder.
+  - `Hazir`: Kur çağrıldı mı?
+  - `View`, `Widgets`, `Store`.
+- **Menü ağacı:** `TRadDesktop.MenuAgaci(TreeList, MainMenu, Images, Owner)` bir `TRadDeskMenuTree` döner. Kur'dan bağımsızdır.
+  - Girişten ve her yetki/menü değişikliğinden sonra `Doldur` çağırın.
+  - `Suz(Metin)` filtreler.
+  - Tıklama ya da Enter, menü öğesinin `Click`'ini çalıştırır.
+- **Script widget'ları:** `TRadDeskScriptWidgets` (`rad.desktop.script`, RadScriptTms) kütüphane scriptlerini widget olarak yükler.
+  - `Create`, ardından `Load(ScriptStore, TRadDesktop.Widgets)`.
+  - Her `<Kod>_Yenile(W)` rutini `script:<Kod>` widget'ı olur.
+
+| Yayımlanmış | Varsayılan | Ne yapar |
+|---|---|---|
+| `Commands: TRADCommands` | nil | Kısayollar bunun üzerinden çözülür ve çalışır. |
+| `Images: TCustomImageList` | nil | Komutların `ImageIndex`'i bu listeden çözülür. |
+| `ThemeKind` | `tkSkin` | `tkSkin`: DevExpress temasını canlı izler. Diğerleri `tkDark`, `tkLight`, `tkCustom`. |
+| `Palette: TRadDeskPalette` | hepsi `clDefault` | Her renk bir özellik; `tkCustom`'da kullanılır. `clDefault` rengi temaya bırakır. |
+| `Wallpaper: TPicture` | boş | Geliştiricinin duvar kağıdı. |
+| `CellSize` | 48 | 96 DPI'da ızgara hücresi; bir kutucuk iki hücre. |
+| `Locked` | False | Sürükleme ve düzen menüsü kapanır. |
+| `Effects` | `deAuto` | Uzak masaüstü oturumunda bulanıklığı kapatır ve yenilemeyi seyrekleştirir. |
+| `AllowDashboards` | True | Dashboard kutucukları eklenebilir. |
+| `CanEditBase` | False | Menüde "Şirket varsayılanı yap" görünür (yöneticiler için). |
+| `OnExecute(Sender, Item, var Handled)` | | Kısayolu kendiniz çalıştırmak için. |
+| `OnOpenDashboard(Sender, Item)` | | Dashboard kutucuğu açılınca. |
+| `OnChange`, `OnConfirm`, `OnContextMenu`, `OnResetLayout`, `OnSaveAsBase` | | Kur bunların bir kısmını kendisi bağlar. |
+
+Koddan kullanılan metotlar:
+- Grup ve kutucuk ekleme: `NewGroup`, `AddShortcuts(Grup, Kimlikler)`, `AddLooseShortcuts`, `AddWidget`, `AddDashboard`.
+- Diğerleri: `RemoveGroup`, `RemoveItem`, `RefreshAllWidgets`, `EditAppearance` (Görünüm penceresi), `ApplySettings(TRadDeskSettings)`, `SaveSnapshot(PngDosyası)`.
+- Düzeni kodla değiştirdiyseniz `Changed` çağırın (`OnChange` tetiklenir). Yalnız veri ya da yetki değiştiyse `Rebuild` yeter.
+
+**Dikkat:**
+- Konumlar piksel değil, ızgara hücresidir; çözünürlük ya da DPI değişince düzen bozulmaz.
+- Kayıt değişiklikten 1,5 saniye sonra yapılır, yıkıcıda hiç yapılmaz. Kapanışta `TRadDesktop.Kapat` çağrılmalı.
+- Widget'ların `Fetch`'i ana iş parçacığında çalışır. Hata veren widget yalnız kendi kutucuğunda hata gösterir.
+- Kütüphane `{$Q+}` ve `{$R+}` açık hostlarda test edilir; ERPPlus da böyle derlenir.
+- Kullanıcının görünüm ayarları (tema, arka plan, renkler, şablonlar) düzenle birlikte saklanır ve kullanıcıyı her makineye izler.
+- `TRadDesktop` durumu sınıf düzeyinde tutar: aynı anda tek masaüstü çalışabilir.
+- Spesifikasyon: `docs/specs/rad.desktop.md`.
+
+### TRadSearchBox — menü ve kayıt araması
+
+- **Birim / paket:** `rad.search` (RadKon). Bu birim `TRadSearchHit`, `IRadSearchProvider`, `TRadSearchEngine` ve `TRadSearchMatch` tiplerini de dışa verir.
+- **Kurulum (DFM):**
+  1. Forma bir `TcxTextEdit` ve bir `TRadSearchBox` bırakın.
+  2. Kutunun `Edit`, `Commands` ve `Images` özelliklerini doldurun. Kod gerekmez.
+  3. Kısayol tuşu için `SearchBox1.Odakla` çağırın. ERPPlus'ta Alt+Q kullanılır.
+
+| Yayımlanmış | Varsayılan | Ne yapar |
+|---|---|---|
+| `Edit: TcxCustomTextEdit` | nil | Kutu. Kendi olay işleyicileri korunur ve zincirlenir. |
+| `Commands: TRADCommands` | nil | Arama motoru ve sayaçlar buradan gelir. |
+| `Images` | nil | Sonuçlardaki ikonlar. |
+| `FrequentCaption` | 'Sık Kullanılanlar' | Kutu boşken açılan listenin başlığı. |
+| `FrequentCount` | 8 | Kutu boşken kaç sonuç gösterilir. |
+
+**Dikkat:**
+- Olaylara yalnız çalışma zamanında bağlanır; tasarım zamanında edit'e dokunmaz. `Edit := nil` ya da kutunun yok edilmesi edit'in kendi olaylarını geri verir.
+- Seçilen komut, tuş olayı bittikten sonra çalışır (`TThread.ForceQueue`).
+- Yeni bir kaynak `IRadSearchProvider` uygular: `Key`, `Caption`, `Search`, `Find`, `Execute`, `Invalidate`. Yetki filtresini kaynak kendisi uygular. Eklemek için `Commands.Engine.Add` kullanılır.
+- Eşleştirme Türkçe harfleri katlar (ş=s, İ/ı=i...) ve kelime başlarına, baş harflere (`yisf`) göre puanlar.
+- Spesifikasyon: `docs/specs/rad.search.md`.
+
+## Form durumu ve form özelleştirici
+
+Host yalnız `uses rad.formstate;` ekler; bu giriş birimi bütün tipleri dışa verir. Çalışma zamanı
+birimleri **RadKon** paketinde. Palet kaydı ve özellik editörleri **RadKonD**'de, düzenleme oturumu
+**RadScriptTmsDesign**'da.
+
+### TRadFormState — kurulum
+
+Uygulamadaki bütün `TRadPropertiesStore`'lar için tek kurulum noktasıdır. Varsayılan depoyu, scope'u
+(kullanıcıyı), şifreleme anahtarını, veritabanını, sağlayıcıları ve özelleştirici kurallarını belirler.
+
+```pascal
+uses rad.formstate;
+
+TRadFormState.Kur(TRadFormState.FileStore, KullaniciAdi);       // ya da TRadFormState.DbStore(Conn)
+TRadFormState.SetDatabase(Conn);       // yalnız StorageType = stDatabase olan store'lar için
+TRadFormState.Prefetch;                // isteğe bağlı; veritabanında önerilir, o anki scope'u okur
+TRadFormState.RegisterProvider(TRadGridStateProvider.Create);   // cxGrid görünümleri
+TRadFormState.CustomizeRules := RAD_CUSTOMIZE_APPEARANCE;
+TRadFormState.Reopen :=
+  procedure(AForm: TCustomForm)
+  begin
+    { formu kapatıp aynı şekilde yeniden aç }
+  end;
+// kapanışta:
+TRadFormState.Kapat;                   // açık formları kaydeder; iki kez çağrılabilir
+```
+
+| Üye | İmza | Ne yapar |
+|---|---|---|
+| `Kur` | `class procedure Kur(const AStore: IRadStateStore; const AScope: RawUtf8 = ''; const ACipher: IRadCipher = nil); static;` | Varsayılanları ayarlar. `ACipher = nil` ise gömülü anahtar kullanılır. |
+| `SetScope` | `class procedure SetScope(const AScope: RawUtf8); static;` | Girişten sonra scope'u değiştirir. |
+| `FileStore` | `class function FileStore(const AFolder: string = ''): IRadStateStore; overload; static;` ve `FileStore(ABase: TRadStorageRoot; const AFolder: string = RAD_STATE_FOLDER)` | Dosya deposu. |
+| `CallbackStore` | `class function CallbackStore: IRadStateStore; static;` | Kaydı hostun fonksiyonlarına yönlendiren depo. |
+| `ResetForm` | `class procedure ResetForm(AForm: TCustomForm); static;` | Formun kaydını siler, formu `Reopen` ile yeniden açar. |
+| `Reapply` | `class procedure Reapply(AOwner: TComponent); static;` | Şirket düzeni sonradan uygulandıysa kullanıcı katmanını yeniden üste koyar. |
+| `Repository` | `class function Repository: TRadStateRepository; static;` | `stDefault` deposunun repository'si (ERP masaüstü de bunu kullanır). |
+| `Reopen` | `class var Reopen: TRadReopenProc` (`reference to procedure(AForm: TCustomForm)`) | `ResetForm`'un formu yeniden açma yolu. |
+
+**Dikkat:**
+- `Kur` çağrılmazsa varsayılan dosya deposu `%LOCALAPPDATA%\<exe>\state` olur.
+- `Kapat`'tan sonra store'lar hiçbir şey yazmaz.
+- Girişten sonra sıra: önce `SetScope`, sonra `Prefetch`.
+- `Reopen` atanmamışsa `ResetForm` bir mesaj gösterip formu kapatır.
+- `FileStore(srExeFolder, ...)`: uygulama Program Files altındaysa kayıtlar yazılmaz, yalnız loglanır.
+- Thread yoktur: yükleme ve kayıt ana iş parçacığında, senkron yapılır.
+- DOĞRULANMADI: Spec "Kur önceki kurulumu kapatır" diyor, ama kod açık store'ları kaydetmiyor. Kurulumu değiştirmeden önce `Kapat` çağırın.
+- Spesifikasyonlar: `docs/specs/rad.formstate.md`, `docs/specs/rad.formcustomizer.md`.
+
+### TRadPropertiesStore — form ayarlarını saklayan bileşen
+
+Sahibi olan formun ya da DataModule'ün seçilen published özelliklerini, pencere yerleşimini ve
+anahtar/değer çiftlerini JSON olarak saklar. Kaydı sahibin `OnCreate`'inden önce geri yükler.
+
+**Kurulum (DFM):**
+1. Bileşeni forma bırakın.
+2. `Items` içinde her öğe için `Component` ve `Properties` girin. Özellikler noktalı yolla yazılır (`Font.Size`, `Panels.0.Width`).
+3. Ayrıca serbest değerler için `StoredValues` (`Name`, `ValueType`, `Value`) ekleyebilirsiniz.
+
+Kodda serbest değer okuma ve yazma:
+
+```pascal
+N := RadPropertiesStore1.GetInteger('sonSekme', 0);
+RadPropertiesStore1.StoredValue['sonSekme'] := 2;
+```
+
+| Üye | Tip | Varsayılan | Ne yapar |
+|---|---|---|---|
+| `Active` | `Boolean` | True | Kancayı açar ya da kapatır. |
+| `Options` | `TRadStateOptions` | `[soPlacement, soProps, soValues, soCustom]` | Ayrıca `soActiveControl` seçilebilir. |
+| `Version` | `Integer` | 0 | Değişince yalnız `form` ve `props` bölümleri atlanır. |
+| `StorageType` | `TRadStorageType` | `stDefault` | `stLocalAppData`, `stExeFolder`, `stCommonAppData`, `stDatabase`. |
+| `StorageRoot`, `StorageName` | `string` | boş | Göreli klasör ve kayıt adı; boşsa `state` ve sınıf adı. |
+| `Encrypted` | `Boolean` | False | `Kur`'a verilen anahtarla şifreler. |
+| `OnLoad`, `OnSave` | `procedure(Sender: TRadPropertiesStore; const ABefore: Boolean) of object` | | Uygulamadan ya da kayıttan önce ve sonra çağrılır. |
+| `OnGetKey` | `TRadStateKeyEvent` | | Kayıt anahtarını değiştirir. |
+| `Load`, `Save` | `function Load: Boolean;`, `function Save: Boolean;` | | Elle yükler ve kaydeder. |
+| `Reset`, `ResetSaved` | `procedure` | | Kaydı siler; `ResetSaved` bu oturumdaki kaydı da engeller. |
+| `Attach`, `Detach` | `procedure Attach(AComponent: TComponent);` | | Adı olan bir `IRadStateful` bileşeni katılımcı yapar. |
+| `Errors` | `TRawUtf8DynArray` | | Son `Load`'un hataları (`'bileşen.yol: neden'`). |
+
+**Dikkat:**
+- Forma kanca yalnız `Loaded`'da takılır. Koddan oluşturulan bir store hiçbir olaya bağlanmaz; `Load` ve `Save`'i kendiniz çağırırsınız.
+- Kayıt zamanı: form `OnCloseQuery`'de kaydeder; o yolla kaydedilmediyse `OnDestroy` başında kaydeder. `activeControl` ilk `OnShow`'da uygulanır.
+- İçerik değişmediyse depoya yazılmaz.
+- Kullanılamayan bir depo ayarı (veritabanı yok, kökte `..` var) hiçbir şey okumaz ya da yazmaz, yalnız `Errors`'a satır ekler. Varsayılan depoya geri düşülmez.
+- `Encrypted` gömülü anahtarla yalnız "metin editöründe okunmaz" düzeyinde koruma sağlar. Gerçek koruma için `Kur`'a anahtar verin.
+- `Attach` adsız ya da `IRadStateful` olmayan bir bileşende `ERadFormState` fırlatır.
+
+### Depolar: TRadFileStateStore, TRadCallbackStateStore, TRadUniStateStore
+
+Üçü de `IRadStateStore` uygular ve yalnız bayt taşır; şifreleme ve önbellek `TRadStateRepository`'nin işidir.
+
+```pascal
+TRadCallbackStateStore.DoLoad :=
+  function(const AKey: TRadStateKey; out AData: RawByteString): Boolean begin ... end;
+TRadCallbackStateStore.DoSave :=
+  procedure(const AKey: TRadStateKey; const AData: RawByteString) begin ... end;
+TRadFormState.Kur(TRadFormState.CallbackStore, KullaniciAdi);
+
+// Veritabanı: tabloyu migration'da kendiniz oluşturun
+Sql := TRadUniStateStore.CreateTableSql('PostgreSQL');   // 'SQL Server', 'InterBase'
+```
+
+| Tip | Oluşturma | Not |
+|---|---|---|
+| `TRadFileStateStore` | `Create(const ARoot: TFileName = '')` ya da `Create(ABase: TRadStorageRoot; const AFolder: TFileName = RAD_STATE_FOLDER)` | Dosya yolu `Kök\Scope\Ad.state`. Yazma önce geçici dosyaya yapılır. |
+| `TRadCallbackStateStore` | `class var DoLoad, DoSave, DoDelete, DoLoadScope`; `class procedure Reset` | `DoSave` atanmadan `Save` çağrılırsa `ERadFormState` fırlatılır. |
+| `TRadUniStateStore` (`rad.formstate.uni`) | `Create(AConnection: TUniConnection; const ATable: string = RAD_STATE_DEFAULT_TABLE)` | Varsayılan tablo `rad_form_state`. Bağlantıyı açmaz, kapatmaz ve sahiplenmez. |
+
+**Dikkat:**
+- PostgreSQL bağlantısında `UseUnicode=True` olmazsa Türkçe anahtarlar bozulur.
+- Tablo adı geçerli bir tanımlayıcı değilse `ERadFormState` fırlatılır.
+
+### Katılımcılar ve sağlayıcılar
+
+Başka bileşenler de aynı kayda veri yazabilir:
+- **Katılımcılar:** `IRadStateful` uygulayan bileşenler; `custom.<ad>` bölümüne yazar.
+- **Sağlayıcılar:** `IRadStateProvider` uygulayan, uygulama genelindeki nesneler; `ext.<ad>` bölümüne yazar.
+- **Hazır sağlayıcılar** (`rad.formstate.dev`): `TRadGridStateProvider` cxGrid görünümlerini, `TRadLayoutStateProvider` dxLayout düzenlerini saklar.
+
+| Tip | Üyeler |
+|---|---|
+| `IRadStateful` | `procedure SaveState(const ADoc: IDocDict); procedure LoadState(const ADoc: IDocDict);` |
+| `IRadStateVersion` | `function StateVersion: Integer;` |
+| `IRadStateProvider` | `Name: RawUtf8; Version: Integer; Wants(AOwner: TComponent): Boolean; Save(AOwner; const ADoc: IDocDict); Load(...)` |
+
+**Dikkat:**
+- Grid sağlayıcısı filtreyi, özeti ve veri durumunu saklamaz; sütun eklemez ya da silmez.
+- Grid ve layout sağlayıcıları tasarıma bağlıdır: geliştirici grid'i ya da layout'u değiştirince eski kullanıcı düzeni uygulanmaz.
+- Yalnız adı olan bileşenler saklanır.
+- Bir bölümün sürümü uymazsa yalnız o bölüm atlanır.
+- `Kapat` kayıtlı sağlayıcıları da kaldırır.
+
+### TRadFormCustomizer — son kullanıcının formu düzenlemesi
+
+Son kullanıcı çalışan formda, geliştiricinin izin verdiği bileşenleri taşır, boyutlandırır ve izin
+verilen özelliklerini değiştirir. Yalnız kullanıcıya özel fark saklanır.
+
+**Kurulum:**
+1. Forma bir `TRadPropertiesStore` ve bir `TRadFormCustomizer` bırakın.
+2. `Rules` alanına kuralları satır satır yazın:
+
+```
+TControl: Left, Top, Font
+-Edit1
+-TPanel: Color
+```
+
+3. Uygulama açılışında `TRadFormState.CustomizeRules := RAD_CUSTOMIZE_APPEARANCE;` atayın.
+4. Host `uses rad.scripting;` eklesin; düzenleme oturumunu bu birim kaydeder.
+5. "Formu düzenle" komutunda `Customizer1.Customize;` çağırın.
+
+| Üye | Tip | Varsayılan | Ne yapar |
+|---|---|---|---|
+| `Store` | `TRadPropertiesStore` | boş | Değişikliklerin yazılacağı store; boşsa sahibin ilk store'u. |
+| `PermissionMode` | `TRadPermissionMode` | `rpRulesAndAllowed` | İzin yöntemi; diğer değer `rpAllowedOnly`. |
+| `Rules` | `TStrings` | | İzin açan ya da kapatan kurallar. |
+| `Allowed` | `TRadStateItems` | | Tek bir bileşen için istisnalar. |
+| `Captions` | `TStrings` | | Türkçe başlıklar, `'Font.Size=Yazı boyutu'` biçiminde. |
+| `GridStep` | `Integer` | 8 | Taşımada ızgara adımı. |
+| `OnChanged` | `TNotifyEvent` | | Oturum kaydedilince tetiklenir. |
+| `Customize`, `ResetPath(AComponent; const APath)`, `ResetAll`, `IsAllowed(AComponent; const APath): Boolean` | | | Oturumu açar, tek bir yolu ya da her şeyi sıfırlar, izni sorgular. |
+
+**Dikkat:**
+- Kayıtlı oturum yoksa `Customize` `ERadFormState` fırlatır: `rad.scripting` bağlı ya da RadScriptTmsDesign paketi yüklü olmalı.
+- Kapatan kural her zaman kazanır, `Allowed`'dan da önce gelir. `Name` özelliği hiç açılmaz.
+- `Rules` yalnız `TControl`'lere uygulanır; `Allowed` her bileşene uygulanır.
+- Hatalı kural satırı atlanır ve `TRadCustomizeRules.Errors`'a yazılır.
+- Uygulama sırası: DFM, sonra şirket düzeni, sonra kullanıcı farkı. Şirket düzeni sonradan uygulandıysa `TRadFormState.Reapply(Form)` çağırın.
+- Aynı yol hem store'un `Items`'ında hem izin listesinde varsa iki kayıt çakışır ve customizer kazanır.
+- Düzenleme oturumu (`TRadFormCustomizeSession`, `rad.scripting` dışa verir) canlı formda TMS `TAdvFormDesigner` ile DevExpress RTTI inspector'ı açar.
+  - Aynı anda tek oturum açılabilir.
+  - Tek bileşen seçilebilir.
+  - Delete ve Ctrl+C/V/X engellidir.
+  - Oturum araç penceresinin X düğmesiyle kapanır.
+
+## Veritabanı katmanı (UniDAC)
+
+Bu bölümdeki birimlerin hepsi RadKon paketinde; tek istisna `rad.searchexpr`. Palet kaydı RadKonD'de,
+"RadKon" sekmesinde: `TRadConnection`, `TRadQuery`, `TRadEventHandler`, `TRadUnitOfWork`, `TRadFieldCascade`.
+
+### TRADConnection — bağlantı (`rad.db`)
+
+`TUniConnection`'dan türer. Ek olarak akıcı sorgu fabrikası, tek değer döndüren sorgular, transaction
+sarmalayıcıları, audit ve SQL migration sunar.
+
+```pascal
+uses rad.db;
+
+N := Cn.QueryInt('SELECT COUNT(*) FROM siparis WHERE durum = :S', [1]);
+Cn.InTransaction(
+  procedure
+  begin
+    Cn.Exec('UPDATE stok SET adet = adet - :A WHERE id = :I', [5, 10]);
+  end);
+Cn.WithQuery('SELECT * FROM cari',
+  procedure(q: TRadQuery)
+  begin
+    q.Open;
+  end);
+```
+
+| Üye | İmza | Ne yapar |
+|---|---|---|
+| `TryConnect` | `function TryConnect: Boolean;` | Bağlanmayı dener, hatayı yutar. |
+| `NewQuery` | `function NewQuery: TRadQuery;` / `NewQuery(const ASQL: string): TRadQuery;` | Sahibi nil olan bir sorgu döner; çağıran `Free` eder. |
+| `WithQuery` | `procedure WithQuery(const ASQL: string; AProc: TQueryProc);` | Sorguyu oluşturur, `AProc`'u çalıştırır, sonra `Free` eder. |
+| `QueryInt/Int64/Str/Float/Bool/Var/Exists` | `(const ASQL: string; const AParams: array of Variant; ADefault)` ve parametresiz biçimi | İlk satırın ilk kolonunu döner. |
+| `Exec` | `(const ASQL: string; const AParams: array of Variant)` | SQL çalıştırır. |
+| `InTransaction` | `procedure InTransaction(AProc: TProc);` / `function InTransaction(AFunc: TFunc<Boolean>): Boolean;` | Başarıda commit; hata olursa ya da `False` dönerse rollback. |
+| `WithSavepoint` | `procedure WithSavepoint(const AName: string; AProc: TProc);` | Savepoint açar; hata olursa o noktaya geri döner. |
+| `ExecAsync` | `function ExecAsync(const ASQL: string): TRadTask;` | Klonlanmış bağlantıda çalışır; `.Start` sizin işiniz. |
+| `AuditUser` | `string` | `sys_audit_log.kullanici` kolonuna yazılan kullanıcı. |
+| `Setting` | `TRadConnectionSetting` | `Audit` (`auNone`/`auChange`/`auFull`), `DBSettingTable`, `DBVersionField`, `MigrateDBFolder(AFolder)`. |
+| `IDGenerator`, `CmdExecutor`, `GlobalEvent` | yayımlanmış olaylar | ID üretimi, AutoValue komutu, her dataset olayı. |
+
+**Dikkat:**
+- **`ExecBatch` hiçbir şey yapmaz:** iki overload'un da gövdesi yorum satırında. Kullanmayın; `InTransaction` + `Exec` kullanın.
+- `Query*` parametreleri ada göre değil, sıraya göre bağlar.
+- `InTransaction` açık bir transaction olup olmadığına bakmadan `StartTransaction` çağırır. İç içe bir işlem gerekiyorsa `WithSavepoint` kullanın.
+- `MigrateDBFolder`, `Klasör\<ProviderName>\N.sql` dosyalarından numarası `DBVersion`'dan büyük olanları çalıştırır. Sürüm numarasını kendisi güncellemez.
+- Audit için `sys_audit_log` tablosu var olmalıdır.
+
+### TRadQuery — sorgu (`rad.db`)
+
+`TUniQuery`'den türer. Post ve Delete'te transaction'ı kendisi açar; akıcı kurulum, tek değer
+döndüren uçlar, asenkron açma, olay ve AutoValue dağıtımı sunar.
+
+```pascal
+S := Cn.NewQuery.Text('SELECT ad FROM cari WHERE id = :id').Param('id', 7).ScalarStr('');   // Scalar* sorguyu Free eder
+```
+
+| Üye | Ne yapar |
+|---|---|
+| `Text`, `Param(const AName: string; const AValue: Variant)`, `ParamNull` | Akıcı SQL ve parametre ataması. |
+| `BindDoc(const ADoc: TDocVariantData)` | mORMot belgesindeki değerleri parametrelere bağlar. |
+| `CachedMode(AEnabled: Boolean = True)` | `CachedUpdates` ve `DMLRefresh` açar. |
+| `ScalarInt(ADefault: Integer = 0)`, `ScalarStr`... | `Open`, değeri okur, `Close` ve **`Free`**. |
+| `OpenSelf`, `OpenAsync: TRadTask`, `ExecAsync` | |
+| `Each(AProc: TProc)`, `ToDocList` | Satırları gezer (görsel kontroller kapalı). |
+| `FiltreApply(const AValue: Variant)`, `FiltreClear` | `Setting.Filters`'tan `FilterSQL` üretir. |
+| `Setting: TRadQuerySetting` | `EventHandlers`, `AutoValues`, `Filters`, `Commands`, `DeleteConfirm`, `LoadPermission(AScope, IPermission)`. |
+| `UnitOfWork: TRadUnitOfWork` | Atanırsa sorgu kendi transaction'ını açmaz. |
+| `_GenID(const AScopeName: string = ''): Variant` | Bağlantının `IDGenerator`'ı ile yeni ID üretir. |
+
+**Dikkat:**
+- `Connection` mutlaka bir `TRadConnection` olmalıdır; kod sert cast yapar.
+- Yalnız Win32 ve Win64 hedeflerini destekler.
+- Post ve Delete: bağlantıda açık transaction varsa savepoint açılır, yoksa transaction başlatılır ve commit edilir. `UnitOfWork` atanmışsa ya da `CachedUpdates` açıksa transaction açılmaz.
+- `Scalar*` metotlarını DFM'deki bir sorguda **kullanmayın**: sorguyu serbest bırakır.
+- `FiltreApply` değerleri SQL metnine gömer, parametre kullanmaz. Kullanıcı girdisi için `rad.sqlfilter` kullanın.
+- `Setting.Commands` içindeki `rcNoInsert`, `rcNoEdit`, `rcNoDelete` `rad.db`'de uygulanmaz; yalnız düğme görünürlüğünü etkiler (`help.Dev`).
+- DOĞRULANMADI / risk: `OpenAsync` worker'da sorgunun bağlantısını klonlanmış bir bağlantıyla değiştiriyor; başarılı durumda o bağlantı serbest bırakılmıyor gibi görünüyor.
+
+### TRadUnitOfWork — tek transaction'da toplu kayıt (`rad.db`)
+
+```pascal
+Uow.Connection := Cn;
+QryFis.UnitOfWork := Uow;
+QryFis.CachedMode;
+Uow.RegisterSQL('UPDATE sayac SET n = n + 1');
+if not Uow.Commit then ...   // bağlantı yoksa ya da iş yoksa False; hata olursa rollback edip yeniden fırlatır
+```
+
+- **Üyeler:** `RegisterDataSet(ADataSet; AAction: TRadWorkAction)`, `RegisterSQL`, `Commit: Boolean`, `Rollback`, `Clear`, `InWork`, `InCommit`, `Connection`.
+- **Dikkat:**
+  - Atomiklik yalnız `CachedUpdates` açık sorgularda sağlanır. Önbelleksiz bir sorgu, `UnitOfWork` atanmış olsa da Post anında veritabanına yazar.
+  - `InWork` iken `Connection` değiştirilirse istisna fırlatılır.
+
+### TRadEventHandler ve TRadFieldCascade (`rad.db`)
+
+**TRadEventHandler** birden çok sorgunun paylaştığı olay işleyicisidir.
+- **Kurulum:** Forma bırakın; `Events := [evBeforePost]` ayarlayın, `OnEvent`'i doldurun. Sorguya `Qry.Setting.EventHandlers.Add.Handler := EvH` ile bağlayın.
+- **OnEvent imzası:** `procedure(const AEvent: TRadDSEventKind; ADataSet: TDataSet; const AArgs: TArray<TValue>) of object`. `AArgs` her zaman boştur.
+- **Çağrı sırası:** önce bağlantının `GlobalEvent`'i, sonra `AutoValues`, sonra `EventHandlers`.
+
+**TRadFieldCascade** bir alan düzenlenince zincirde ondan sonra gelen alanları siler.
+- **Kurulum:** `ADataSource := dsSirket`; `AChains` listesine her satıra bir zincir yazın (`'ulke;sehir;ilce'`).
+- Gezinme, Cancel, Post sonrası tazeleme ya da aynı değerin yeniden yazılması hiçbir şey silmez. `Cancel` silinenleri geri getirir.
+
+### rad.sqlfilter — parametreli WHERE / ORDER BY
+
+Akıcı filtre: değerler her zaman `:p1, :p2...` parametresi olur, boş değer koşul üretmez.
+
+```pascal
+uses rad.sqlfilter, Help.uni;
+
+LF := Cn._NewFilter                      // lehçe bağlantının ProviderName'inden
+  .Equal('tip', cmbTip.EditValue)
+  .Contains('ad', edtAd.Text)
+  .BeginOr.Equal('a', 1).Equal('b', 2).EndOr
+  .AddOrderBy('ad');
+Qry._OpenFilter(LF);
+// ya da: Q.SQL.Text := 'select * from cari ' + LF.GetSql; Q._ApplyFilter(LF);
+```
+
+- Doğrudan oluşturma: `TRadSqlFilter.New(ADialect = sdPostgreSQL; AMode = rfmSkipEmpty)`.
+- **Ayarlar:** `Wildcards(AMany, AOne: Char)`, `CaseSensitive(Boolean)`, `ParamPrefix(const string)`, `WholeDay`.
+- **Koşullar:**
+  - `Equal`, `Contains`
+  - `Like(AField, APattern; AEscape = True; ACase = rcDefault)`
+  - `InList(AField; array of Variant)`
+  - `Between(AField, AFrom, ATo)`
+  - `Raw(ASql; array of Variant)`: içindeki `?` işaretleri parametre olur.
+- **Çıktı:** `GetWhere`, `GetConditions`, `GetOrderBy`, `GetSql`, `Params`. `GetDebugSql` yalnız log içindir.
+- **Dikkat:**
+  - Alan adı (`AField`) doğrulanmaz; yalnız koddan gelmelidir, kullanıcıdan asla.
+  - İç içe `BeginOr` hata verir. `rfmStrict` modunda boş değer `ERadSqlFilter` fırlatır.
+  - UNION içeren sorguda ya da parametre adı çakışırsa `_UseFilter` hata verir; çakışmada `ParamPrefix`'i değiştirin. Filtre etkinken `SQL.Text`'i elle değiştirmeyin.
+  - Tanınan lehçeler: `PostgreSQL`, `SQL Server`, `MySQL`, `InterBase`. MySQL doğrulanmadı.
+  - Filtre bir interface'tir; sınıf tipli bir değişkende tutmayın.
+- Spesifikasyon: `docs/specs/rad.sqlfilter.md`.
+
+### rad.searchexpr — arama kutusu ifadesi → filtre
+
+Arama metnini terimlere ayırır; her terimi alanın türüne göre filtre koşuluna çevirir. Desteklenen
+söz dizimi: `"..."`, `=x`, `>5`, `10..20`, `kasa*`, `a?c`.
+
+```pascal
+for T in TRadSearch.Parse(edtAra.Text) do
+begin
+  LF.BeginOr;
+  TRadSearch.Apply(LF, 'c.ad', skText, T);
+  TRadSearch.Apply(LF, 'c.bakiye', skDecimal, T);   // türü uymayan terimde False döner, koşul eklemez
+  LF.EndOr;
+end;
+```
+
+- Alan türleri (`TRadSearchKind`): `skText`, `skInteger`, `skDecimal`, `skDate`, `skBoolean`, `skDigits`.
+- **Dikkat:**
+  - **Hiçbir pakette değil:** birimi projeye kaynak olarak ekleyin.
+  - Terimler birbirine AND ile bağlanır; alanlar arasında OR grubunu çağıran açar.
+  - Eski adlar `RadSearchParse/Value/Apply` deprecated.
+
+### Özel alanlar: rad.customfield, TRadCustomFieldsFrame, TRadCustomFieldDesigner
+
+Çalışma zamanında tabloya gerçek kolon olarak özel alan (`ozel_N`) ekler. Çekirdek model ve DDL
+`rad.customfield`'da, UniDAC deposu `Help.uni`'de, DevExpress arayüzü `rad.dev.customfields`'da.
+
+```pascal
+Store := Cn._CustomFields;             // her çağrıda yeni depo; bağlantıyı sahiplenmez
+Store.EnsureDefinitionTables;          // idempotent
+D := TRadCustomFieldDef.Create;
+D.TableName := 'cari';
+D.GroupId := G.Id;
+D.Caption := 'Bölge';
+D.FieldType := cfText;
+D.Length := 50;
+Store.AddField(D);                     // D.Id ve D.ColumnName dolar
+
+// Formda:
+TRadCustomFieldsFrame.DefaultStore := Cn._CustomFields;   // açılışta bir kez
+Fr.TableName := 'cari';
+Fr.DataSource := dsCari;
+Fr.UserId := KullaniciId;
+Fr.CanDesign := Yetkili;
+Fr.Rebuild;
+// Filtre kipi: Fr.Mode := cfmFilter; Fr.Rebuild; Fr.ApplyFilter(LF, 'c');
+```
+
+- **Ana sorgunun kolonları:** `Cn._CustomFieldColumns(ATable, AAlias)`, `Qry._ApplyCustomFieldMacro('ozel', 'cari', 'c')`, kapalı dataset'te `_EnsureCustomFields`.
+- **Çerçeve özellikleri:** `UserId`, `CanDesign` (False), `AutoValidate` (True), `AutoDefaults` (True), `Mode` (`cfmEdit`), `FilterFlaggedOnly` (True).
+- **Çerçeve metotları ve olayı:** `ShowDesigner`, `SaveLayout`, `ResetLayout`, `MissingRequired`, `ClearFilter`, `HasFilterValues`, `OnFieldsChanged`.
+- **Tasarımcı penceresi:** `TRadCustomFieldDesigner.CreateDesigner(Self, Store, 'cari')`, ardından `ShowModal` ve `Modified` kontrolü. Normalde çerçevenin `ShowDesigner`'ı açar.
+- **Çoklu seçim değerleri:** `TRadMultiChoice.Join`, `Split`, `Wrap('k')` (sonuç `'|k|'`), `Has`.
+- **Dikkat:**
+  - `UpdateField` tipi ya da kolon adını değiştiremez (`ERadCustomField`); `ExtendLength` yalnız uzunluğu genişletir.
+  - Kolonlar NULL'a izin verir; zorunluluk ve varsayılan değer çerçevede uygulanır.
+  - Silme `aktif_mi = false` ile yapılır; fiziksel DROP yok.
+  - Firebird'de ayrı bir `TUniTransaction` gerekir. MySQL'de DDL geri alınamaz.
+  - Çerçeve dataset'in `BeforePost` ve `OnNewRecord` olaylarını devralır, mevcut işleyicileri zincirler. `DataSource` atandıktan sonra bu olayları elle değiştirmeyin.
+  - `DefaultStore`, bağlantı kapanmadan önce nil yapılmalı: depo bağlantıyı tutar.
+  - Kod ile spec arasında farklar var: `AddField` bir procedure, `_EnsureCustomFields` parametresiz, olay tek (`OnFieldsChanged`). Kodu esas alın.
+- Spesifikasyon: `docs/specs/rad.customfield.md`.
+
+### Yardımcılar: Help.DB, Help.uni
+
+- **Help.DB:** `TDataSet` (`TDataSetHelper`) ve `TField` (`TFieldsHelper`) için yardımcılar.
+  - Alan adıyla okuma ve yazma: `_S['ad']`, `_I[]`, `_B[]`, `_D[]`, `_DT[]`, `_V[]`.
+  - `_Value(AFieldName, AValue, AIIF = True, aError = True)`, akıcı yazma için `_W(...)`, `_F(FieldName)`.
+  - Gezinme: `_DoEof(AProc; SavePosition = False)`, `_DoEofAndClose`, `_Locate`.
+  - Diğerleri: `_LoadValue`, `_LoadValueALL`, `_ToJSONArray`, `_ToJSONObject`, `_FromJson`.
+  - `FieldToSqlStr` değeri SQL metnine literal olarak yazar; parametreli SQL yerine kullanmayın.
+- **Help.uni:** `TUniConnection` ve `TCustomDADataSet` için yardımcılar.
+  - Bağlantı ayarı (akıcı): `_SetProvider`, `_SetServer`..., `_SetPool(AMin = 1, AMax = 10)`.
+  - `_CreateQuery(sql, IsOpen, AParams)`: dönen sorguyu çağıran `Free` eder; parametreler sırayla bağlanır.
+  - Tek değerli sorgular: `_sqlResults`, `_sqlCount`, `_ExitsTable`, `_ServerDate`.
+  - `_ConnectTestAsync`: başlatılmamış bir `TRadTask` döner, `.Start` gerekir. Zaman aşımı için `SpecificOptions['ConnectionTimeout']` kullanın.
+  - Fabrika metotları: `_NewFilter`, `_SqlDialect`, `_CustomFields`, `_Scripts`.
+  - Dataset yardımcıları: `_ApplyFilter` (yalnız parametreleri yazar), `_UseFilter` (SQL'e WHERE/ORDER BY ekler, açmaz), `_OpenFilter`, `_ReOpen`, `_Macro`.
+- İki birimin de tam listesi birimin kendisinde.
+
+## DevExpress editörleri ve diğer görsel bileşenler
+
+Editörler `rad.dev` biriminde (RadKon). Palet "RadKon"; edit repository öğeleri tasarım paketinde
+(RadKonD) kaydedilir. Çalışma zamanında `rad.dev` sınıflarını kendisi kaydeder.
+
+### TRadLookupComboBox / TRadDBLookupComboBox / TRadLookupComboBoxRepository
+
+Sunucu taraflı, birbirine bağlı lookup zinciri kurar (Ülke → Şehir → İlçe):
+- **Pull:** bağımlı liste açılırken master'ın değerine göre süzülür.
+- **Push:** master değişince hedefler geçersiz kılınır.
+
+```pascal
+// Veri modülünde, ortak davranış repository'de:
+riSehir.Properties.ListSource := dsSehir;
+riSehir.Properties.AMasterField := 'ulke_id';
+riSehir.Properties.AAutoFilter := afServerParam;     // UniDAC parametresiyle süzer
+riSehir.Properties.AOnSearch := DM.SehirAra;
+riSehir.Properties.AOnLocate := DM.SehirBul;
+// Formda, tüketiciye özel:
+cbSehir.RepositoryItem := riSehir;
+cbSehir.Properties.AMaster := cbUlke;
+cbUlke.Properties.AClearTargetsOnCascade := True;
+```
+
+Sorgu şu biçimde olmalı: `where ulke_id = :ulke_id and ad ilike :arama ... limit N`. Satır sınırını bileşen koymaz, uygulama koyar.
+
+| Özellik | Varsayılan | Ne yapar |
+|---|---|---|
+| `AMaster: TComponent` | | Pull kaynağı: bir editör ya da grid kolonu. |
+| `AMasterField: string` | '' | Otomatik kipte süzülecek parametre/alan adı; `AOnFilter`'a da gider. |
+| `AAutoFilter: TRadAutoFilter` | `afNone` | `afServerParam`: UniDAC parametresi; `afClientFilter`: istemcide süzme. |
+| `ASearchDelay: Cardinal` | 500 | Aramayı geciktirme süresi (ms). |
+| `AMinSearchLength: Integer` | 3 | Bu uzunluğun altında `AOnSearch` çağrılmaz. |
+| `AClearTargetsOnCascade` | False | Push'tan önce hedeflerin değerini temizler. |
+| `AFilterOnPopup` | True | Liste her açılışta `AOnFilter`'ı çağırır. |
+| `AEditOnPopup` | False | DB editöründe açılışta dataset'i Edit kipine alır. |
+| `AOnSearch` | | `(Sender; ASource; var AText, ATail: string; ANext: Boolean)`: artımlı arama. |
+| `AOnLocate` | | `(Sender; ASource; const AKey: Variant)`: süzülmüş listede olmayan anahtarı getirir. |
+| `AOnFilter` | | `(Sender; ASource, AMaster; const AMasterValue)`: pull. |
+| `AOnCascade` | | `(Sender; ASource, ATarget; const AValue)`: her hedef için bir kez. |
+| `RadSetting: TcxRadSetting` | | Tüketiciye özel `Key`, `Tag`, `Idx`, `Master`, `Control1..4`, `DataBinding`. |
+
+Kodla tetikleme: `CascadeNow`, `FilterNow` (editörde); `ResetCaches`, `PullWarning`, `HasMaster` (Properties'te).
+
+**Dikkat:**
+- Birim başlığı "SearchDelay 0" diyor; gerçek varsayılan **500**.
+- `AMinSearchLength = 3`: "TL", "kg" gibi kısa kodlar sessizce boş liste getirir. Bu tür listelerde 0 verin.
+- **`Sender` ve `ASource`:**
+  - `Sender` paylaşılan Properties nesnesidir. Tüketiciye özel bilgiyi `TDev.OwnProperties(ASource)` ile okuyun; `_OwnProperties` deprecated.
+  - `ASource`, `OnLocate`'te nil olabilir.
+  - Grid içinde `ASource` inplace editördür; kolona `TcxCustomTextEdit(ASource)._Host` ile ulaşılır.
+- **Zincir kurulumu:**
+  - Aynı RepositoryItem iki zincir konumunda kullanılamaz; zinciri tüketicinin kendi `Properties`'inde kurun.
+  - İşleyici `SQL.Text`'i yeniden atarsa master parametresi kaybolur: yalnız parametreye değer atayın.
+  - `AMasterValue` Null ya da Unassigned gelebilir; ikisini de kontrol edin.
+- **Süzme kipleri:**
+  - `afClientFilter` yalnız tamsayı ve metin anahtarlarında çalışır; 200 satırdan büyük listede `PullWarning` verir.
+  - `afServerParam` bir UniDAC dataset'i ister.
+- **Kaskad ne zaman çalışmaz:**
+  - Yükleme, yıkım ve tasarım sırasında çalışmaz. Koddan yükledikten sonra `CascadeNow` çağırın.
+  - Liste penceresi hiç açılmadıysa süzme de olmaz; `FilterNow` kullanın.
+- Yalnız ana iş parçacığı.
+
+### TRadComboBox / TRadDBComboBox / TRadComboBoxRepository
+
+Liste açılışta tek bir `AOnFill` olayıyla doldurulur. Master alanların değeri değişmediyse liste yeniden doldurulmaz.
+
+```pascal
+riSehir.Properties.AEditorId := 'sehir';
+riSehir.Properties.AMasterFields := 'ulke';          // ';' ayraçlı
+riSehir.Properties.AOnFill := DM.ListeDoldur;        // (Sender: TRadComboBoxProperties; ASource: TComponent; AParams: TParams; AItems: TStrings)
+cbSehir.RepositoryItem := riSehir;
+```
+
+- **Diğer üyeler:**
+  - Özellikler: `AOnCascade`, `AEditOnPopup` (False), `AllowDropDownWhenReadOnly` (True).
+  - Metotlar: `ResetItems`, `FillItems`, `CascadeWarning`, `MissingMasterFields`.
+- **Dikkat:**
+  - Listeyi `AItems` parametresine doldurun. Repository atanmışsa editörün kendi `Items`'i kullanılmaz.
+  - `OnButtonClick`'i yalnız repository'ye yazın; editöre de yazılırsa iki kez tetiklenir.
+  - Zincir kurulu ama `AOnCascade` atanmamışsa hedefin listesi değişmez; `CascadeWarning` bunu bildirir.
+
+### TRadCheckComboBox / TRadDBCheckComboBox, TRadCheckListBox / TRadDBCheckListBox
+
+Her öğe bir `Value` taşır. `EditValue` seçili değerlerin ayraçlı listesidir (`'t;f'`); SQL `in` ifadesi üretilebilir.
+
+```pascal
+cb.Properties.Items.AddItem('Aktif', 't');
+cb.AValues := ['A', 'AS'];
+S := cb.AValuesIn('cari_tip');      // "cari_tip in ('A','AS')"
+lb.Items.AddItem('Aktif', 't');     // check list box: RadSetting kontrolün kendisinde
+```
+
+- **Özellikler:** `AValueDelimiter` (`;`), `AValueWrap` (False; `|a|b|` biçimi), `EditValueFormat` (`cvfStatesString`), `AValues`, `AHasValues`.
+- **Dikkat:**
+  - `OnStatesToEditValue` ya da `OnEditValueToStates` atanırsa olay kazanır, değer kipi sessizce kapanır.
+  - Grid filtre satırında değer kipi çalışmaz.
+  - DB editöründe `AValues` ataması kaydı Edit kipine alır. Alana yazma `PostEditValue` ile ya da odak çıkınca olur.
+
+### RadSetting taşıyan editörler
+
+Şu editörler stok DevExpress editörüne yalnız `Properties.RadSetting: TcxRadSetting` ekler; davranışları stok editörle aynıdır:
+- `TRadButtonEdit`, `TRadImageComboBox`, `TRadExtLookupComboBox`, `TRadPopupEdit`
+- bunların DB sürümleri ve `*Repository` öğeleri
+
+`TcxRadSetting` alanları: `Key`, `Tag`, `Idx`, `Master`, `Control1..4`, `DataBinding` (salt okunur). Ayrıca DFM'e yazılmayan `Data: TObject`.
+
+Zincir sorunlarını raporlamak için `TRadChain.Audit(ARoot): string` kullanılır; IDE'de "zincir denetimi" menüsü de var. `RadChainAudit` deprecated.
+
+### TRadPermission ve IPermission (`Permission.Edit`, `rad.permission`)
+
+- **Ne yapar:**
+  - `Tree` yetki tanımlarını JSON olarak tutar; DFM'de ya da bir veritabanı alanında saklanır.
+  - `Edit` / `Show` düzenleyiciyi modal açar.
+  - `Data: IPermission` verilmiş yetkilerin kümesidir.
+- **Kurulum:**
+
+```pascal
+Perm1.Storage := psDatabase;                 // psDfm (varsayılan) ya da psDatabase
+Perm1.DataBinding.DataSource := dsAyar;
+Perm1.DataBinding.DataField := 'yetki_tree';
+Perm1.Edit;
+Perm1.Data.FromJson('["stok.ekle"]');
+if Perm1.Data.Get('stok.ekle') then ...
+```
+
+**Dikkat:**
+- **`Data`'yı bileşen doldurmaz:** boş başlar. Verilmiş yetkileri uygulama yüklemeli.
+- **Veritabanında saklama:**
+  - `SaveToField` bağlantı eksikse `ERadPermission` fırlatır; `LoadFromField` aynı durumda False döner.
+  - `psDatabase` seçiliyken IDE'deki düzenleme canlı veritabanına yazar.
+  - `Loaded`, yalnız çalışma zamanında ve `psDatabase` iken alandan yükler.
+- DOĞRULANMADI: `Get` ve `IsExists` anahtarı `RawUtf8`'e çevirmeden mORMot'a veriyor, `Add` ise çeviriyor. Türkçe karakterli ya da büyük/küçük harfi farklı anahtarlarla test edin.
+
+### TRadActionList, TRadAction, TRadDataSetPost, TRadDataSetCancel (`rad.rtl`)
+
+- **Ne yapar:**
+  - `TRadActionList` kısayolları JSON olarak kaydeder ve geri yükler. `IRadStateful` olduğu için `TRadPropertiesStore.Items`'a eklenebilir.
+  - Eylemler `GlobalKey: string` taşır: aynı anahtarlı eylemler formlar arasında aynı kısayolu paylaşır. JSON anahtarı `GlobalKey` doluysa o, değilse eylemin `Name`'idir.
+- **Kod:** `ActionList1.ToJson`, `LoadFromJson(J)`, `ShortCutDefaultRestore`.
+- **Dikkat:**
+  - **`RadCommitEditors` / `RadCancelEditors` kancalarını kod hiçbir yerde atamıyor.** Post/Cancel eylemi açık satır içi editörün değerini kendiliğinden işlemez. Gerekiyorsa uygulama bu kancaları kendisi atamalı.
+  - `TRadActionList.OnSave` bildirilmiş ama hiç çağrılmıyor; `OnLoad` yalnız `Loaded`'da çağrılıyor.
+  - `rad.vcl` boş bir birim; içinde tip yok.
+
+### TRadFormTabs (`rad.tms.formtabs`)
+
+Her form (MDI olsun olmasın) bir TMS `TAdvOfficeTabSet` sekmesi olur. Pencereler bağımsız kaldığı için çoklu monitörde çalışır. RadKon paketinde; `TMSVCLUIPackPkg` gerekir.
+
+```pascal
+GlobalFormFactory := TFormFactory.Create;   // Help.vcl; kendiliğinden yaratılmaz
+FormTabs1.AutoAttach := True;
+FormTabs1.Attach(Form2);
+```
+
+- **Özellikler:**
+  - `AutoAttach` (False).
+  - `HideInactive` (False): çoklu monitörde False bırakın.
+  - `OnAcceptForm(Sender; AForm: TForm; var AAccept: Boolean)`.
+- **Metotlar:** `Detach`, `ActivateForm`, `TabOf`, `FormOf`.
+- **Dikkat:**
+  - **Hangi formlar sekme olur:**
+    - Varsayılan kural modal formları, ana formu, sekme setinin bulunduğu formu ve görünmeyen formları dışlar.
+    - `TRadFormBase`'de `ShowInTabs` (True) belirleyicidir.
+    - Kod bir formu gizlerse sekmesi de kaldırılır.
+  - **`GlobalFormFactory`:** nil iken `AutoAttach` fabrika dinleyicisini eklemez; yalnız `Screen.OnActiveFormChange` yolu çalışır.
+  - Sekme kapatma ertelenir (`TThread.ForceQueue`); yalnız ana iş parçacığı.
+  - Eski `rad.tms` birimindeki `TAdvOfficeMDITabSetHack` paketlenmemiş ve kullanılmıyor; `TRadFormTabs`'ı kullanın.
+
+`TRadFieldCascade` için Veritabanı bölümüne, `TRadPropertiesStore` için Form durumu bölümüne bakın.
+
+## Script sistemi (TMS Scripter) — host tarafı
+
+ERP kullanıcısı ya da bir AI, programı yeniden derlemeden davranış ekler:
+- Kaydet'ten önce kontrol, kayıttan sonra yan etki, formu değiştirme.
+- Kontrol panelinde (KP) bir olaya bağlı ya da zamanlanmış iş.
+- Modül menüsüne komut, script'in kendi penceresi, masaüstü widget'ı.
+
+Ayrıntılar:
+- Script'ler Pascal sözdizimiyle TMS Scripter 8.1'de çalışır.
+- Şirket veritabanında 5 tabloda saklanır: `script_paket`, `script`, `script_parametre`, `script_db`, `script_kaynak`. Paketler tek bir `<kod>.radpaket` (JSON) dosyasıyla taşınır.
+- Script türleri: `skForm`, `skEvent`, `skSchedule`, `skCommand`, `skLibrary`, `skWindow`.
+- **Script yazmak** için: `.agents/skills/rad-script/SKILL.md` ve `docs/script-api.md`. Bu bölüm yalnız hostun yapacaklarını anlatır.
+
+**Birimler ve paketler:**
+- **ERP:** yalnız `uses rad.scripting;`. KP'de yalnız `uses rad.scripting.kp;`; tasarımcı ve IDE KP'de yok.
+- **Masaüstü widget'ları:** `uses rad.desktop.script;`. `rad.scripting` bu birimi dışa vermez.
+- **Paketler:**
+
+| Paket | İçerik | Requires |
+|---|---|---|
+| RadKon | `rad.script`, script deposu | — |
+| RadScriptTms (çalışma zamanı) | motor, kancalar, işler, facade | RadKon, TMSScripter, TMSScripter_VCL, DevExpress, UniDAC |
+| RadScriptTmsDesign | tasarımcı, IDE, paket yöneticisi, `rad.scripting`, form özelleştirme oturumu | RadScriptTms |
+
+- **Dağıtım:** ERP'ye RadScriptTmsDesign kurulur, KP için RadScriptTms yeter.
+
+### ERP kurulumu (bağlantı kurulunca bir kez)
+
+```pascal
+uses rad.scripting;
+
+var
+  LSetup: TRadScriptingSetup;
+begin
+  LSetup := Default(TRadScriptingSetup);
+  LSetup.Connection := cnSirketDB;          // TUniConnection, zorunlu (nil → ERadScript)
+  LSetup.UserId := ...;  LSetup.UserName := ...;  LSetup.UserCode := ...;
+  LSetup.CompanyCode := ...;  LSetup.CompanyName := ...;
+  LSetup.Mailer := ...;                     // IRadScriptMailer; nil → Mail.Gonder ERadScript fırlatır
+  // isteğe bağlı: OnLog, OnMessage, OnConfirm, OnWarning, OnError
+  TRadScripting.Kur(LSetup);                // önceki kurulumu kapatır, 5 tabloyu gerekirse yaratır
+end;
+```
+
+Diğer çağrılar:
+
+```pascal
+// Taban formda, DoCreate içinde inherited'dan sonra:
+TRadScripting.Bagla(Self);   // düzen + script'ler + kancalar; script yoksa ya da derleme hatası varsa nil
+
+// Modül başlangıcında, modülün 'komut' script'leri menüye:
+TRadScripting.KomutlariBagla(Self,
+  procedure(const ACode, ACaption: string; AOnExecute: TNotifyEvent)
+  begin
+    Komut(ACode, ACaption, 'Script', '', -1, AOnExecute, False);   // hostun kendi menü ekleme rutini
+  end);
+
+// Sistem → Script paketleri (yetki kontrolü hostta):
+F := TRadScripting.PaketYoneticisi(Application);   // her çağrıda yeni, modeless form
+F.OnOpenFormForDesign :=
+  procedure(const AFormClassName, APackageCode: string)
+  begin
+    { host o sınıfın formunu açar, sonra: } TRadScripting.Tasarla(LForm, APackageCode);
+  end;
+
+// Kapanışta:
+TRadScripting.Kapat;
+```
+
+| Üye | Ne yapar |
+|---|---|
+| `TRadScripting.Kur(const ASetup: TRadScriptingSetup)` | Kurulum. Yeniden çağrılırsa önce `Kapat` yapar. |
+| `Bagla(AForm: TCustomForm): TRadScriptAttachment` | Önce formun düzeni (`<Sınıf>.duzen.json`) uygulanır. Sonra sınıfın ve atalarının script'leri yüklenir (önce ata), kancalar kurulur ve `Form_AfterCreate` çalışır. |
+| `KomutlariBagla(AModule: TComponent; const AAdd: TRadScriptAddCommand)` | Modülün `komut` script'leri için `AAdd`'i çağırır. Script tarafındaki giriş rutini `<Kod>_Execute(Sender)`. |
+| `PaketYoneticisi(AOwner): TRadScriptPackagesForm` | Paket yöneticisi. "IDE'de aç" ve "Tasarla" düğmeleri bu formun içinde. |
+| `Tasarla(AForm; const APackageCode): TRadScriptDesigner` | Açık formda tasarım kipi. Paket yoksa, korumalıysa ya da başka bir oturum açıksa `ERadScript` fırlatır. |
+| `Kapat`, `Kurulu`, `Store: IRadScriptStore`, `Context` | Kapatır; durum sorgusu; script deposu; çalışma bağlamı. |
+| `TRadScriptEngine.RegisterClass(AClass)`, `RegisterClassHidden(AClass; const AHiddenMembers: array of string)` | Script'lerin kullanabileceği ek sınıfları kaydeder. |
+| `TRadScriptPackageFile.ExportPackage(APkg): RawUtf8`, `ImportPackage(const AJson): TRadScriptPackage` | `.radpaket` dosyası yazar ve okur. |
+
+Hata sınıfları: `ERadScript` (alt sınıfı `ERadScriptFormat`) ve `ERadScriptExec` (alt sınıfları `ERadScriptCompile`, `ERadScriptRuntime`, `ERadScriptTimeout`).
+
+### KP: olay ve zaman görevleri
+
+```pascal
+uses rad.scripting.kp;
+
+Jobs := TRadScriptingKp.Kur(LKp, Bus, Workers);   // LKp: TRadScriptingKpSetup = ERP alanları + DeadlineMs (0 = sınırsız) + OnError
+TRadScriptingKp.Yenile;                            // paketler değişince abonelikleri ve planları yeniler
+TRadScriptingKp.Kapat;
+```
+
+- **Olay ve zaman script'leri:**
+  - `olay` script'leri `Bus` (rad.eventbus) kanalına abone olur; `zaman` script'leri `Workers` (rad.worker) ile planlanır.
+  - Her tetiklemede yeni bir motor yaratılır.
+  - KP'de `Msg.Soru` her zaman `False` döner.
+- **Paket değişince:** KP'ye haber vermek hostun işidir. Yönetici tarafı `script.paket.degisti` kanalına yayın yapar, KP de `Yenile` çağırır.
+- DOĞRULANMADI: KP bütün görevlere aynı bağlantıyı veriyor, oysa görevler ayrı iş parçacıklarında çalışıyor. İş parçacığı başına bağlantı hostun sorumluluğu; kod bağlantıyı klonlamıyor.
+
+### Masaüstü widget script'leri
+
+```pascal
+uses rad.desktop.script;
+
+FScriptWidgets := TRadDeskScriptWidgets.Create;
+FScriptWidgets.Load(TRadScripting.Store, TRadDesktop.Widgets);  // her '<Kod>_Yenile(W)' → 'script:<Kod>'
+// paketler değişince: Load yeniden; kapanışta: Unload(TRadDesktop.Widgets) ve Free
+```
+
+- Bir script'in süre sınırı 3 saniye, yenileme aralığı 60 saniyedir.
+- DOĞRULANMADI: Widget motorunda facade nesnelerinin (`Db`, `Msg`...) kurulduğu kodda görülmüyor. Widget script'inden `Db` kullanmadan önce deneyin.
+
+**Dikkat:**
+- **Bağlama ve form sınıfı:**
+  - Bağlama anahtarı form sınıf adı ve bileşen `Name`'idir. Adsız bileşen ne kancalanır ne de tasarımcıda görünür.
+  - Host sözleşmesi: kayıt formunda `btnKaydet`, `btnVazgec`, `qry`, `lyt` adları sabittir.
+  - Form sınıfını `RegisterClass` ile kaydetmeyin: TMS'de kalıtım kopar.
+- **İş parçacığı:**
+  - `Bagla`, tasarımcı ve kancalar ana iş parçacığında çalışır.
+  - Bir script motoru başka bir iş parçacığından durdurulamaz.
+  - Script deposu thread-safe değildir: bağlantı başına bir depo.
+- **Hata davranışı:**
+  - `_After` kancasındaki hata gösterilir ama kayıt geri alınmaz. Transaction gerektiren kontrol `_Before`'a yazılır.
+  - `ApplyPendingDbSteps` ilk hatada durur.
+  - `DeletePackage`, script'in yarattığı kullanıcı tablolarına dokunmaz.
+- **Ömür:** `TRadScriptAttachment` formun sahipliğindedir. `Kapat` açık IDE ve tasarımcı oturumlarını da kapatır.
+- **Gereken paketler:** TMS Scripter (`TMSScripter`, `TMSScripter_VCL`; tasarım için `_Memo` ve `_IDE`), DevExpress, UniDAC.
+- **Spesifikasyonlar:** `docs/specs/rad.script.md`, `rad.script.hooks.md`, `rad.script.facade.md`, `rad.script.ide.md`, `rad.script.designer.md`.
+
+## Çekirdek servisler (RTL + mORMot2)
+
+**Paketler:**
+- RadKon'da: `rad.core`, `rad.cache`, `rad.config`, `rad.cipher`, `rad.cmd`, `rad.eventbus`, `rad.thread`, `rad.utils`.
+- Hiçbir pakette değil, projeye kaynak olarak eklenir: `rad`, `rad.AESObj`, `rad.hash`, `rad.worker`, `rad.date`, `rad.tms`, `help.date`, `help.str`, `help.rtti`, `help.mormot`.
+
+### rad — uygulama tekili
+
+```pascal
+uses rad;
+
+Caption := TRadApp.Instance.Info.AppInfo;
+TRadApp.Config.SetV('ui.tema', 'koyu');       // TRadConfig
+TSmartCache.Global.AddOrSet('k', 42);
+```
+
+- **Bağımlılıklar:** JCL (`JclSysInfo`) ve `Dext.Types.UUID`.
+- **İlk çağrı:** `TRadApp.Instance` ve `TRadApp.Config` ilk kullanımda kilitsiz oluşturulur; ilk çağrıyı ana iş parçacığında yapın.
+- **Bozuk: `TRadApp.Folders.App`.** `TFolders.GetStr` sonuç döndürmüyor; bu özelliği kullanmayın.
+- **Deprecated rutinler:** `RadApp`, `Config`, `DateEQ`/`LT`/`LE`/`GT`/`GE`, `FixDT`, `DayOfMonth2Date`. Yerine `TRadDate.*` kullanın.
+- **Ad çakışması:** Aynı adlı rutinler `rad.utils`'te de var; ikisi birlikte kullanılırsa hangisinin geçerli olacağı `uses` sırasına bağlı.
+
+### rad.core — TResult<T>, kilitler, ILockable
+
+```pascal
+var
+  R: TResult<Integer>;
+begin
+  R := TResult<Integer>.Success(5);       // atama şart: atamadan çağırmak derlenir ama bir şey yapmaz
+  if R.IsSuccess then X := R.Value;       // başarısızsa Value EInvalidOpException
+  R.SetFailure('hata');                   // yerinde değiştirir (closure'lar için)
+end;
+
+type
+  TMyRepo = class
+  private
+    FLock: TRadLock;                      // alan olarak tutun, kopyalamayın
+  public
+    procedure Oku;
+  end;
+
+procedure TMyRepo.Oku;
+begin
+  FLock.LockedRead(procedure begin { ... } end);   // LockedWrite, LockedUpdate da var
+end;
+```
+
+- **Kilit seviyeleri:** `TRadLock` çok okuyucu / tek yazar çalışır: `ReadLock`, `WriteLock`, `UpdateLock` + `Unlock`; ya da `LockedRead/Write/Update`.
+- **Dikkat:**
+  - **İç içe kilit:** `TRadLock`'ta ReadLock içinde WriteLock (ya da tersi) **sessizce sonsuz döner**. Okuyup sonra yazacaksanız `UpdateLock` ile başlayın.
+  - **Kilit tipi seçimi:** `TRadOSLock` için `Done` çağrısı zorunludur. `TRadOSLock` ile test edilmiş kod `TRadLock`'a çevrilince kilitlenebilir. Varsayılan `TRadLock`.
+  - **Kilidi dışarı vermek:** record tipli bir kilit property ile dışarı verilecekse `PRadLock` (işaretçi) döndürün, değer değil (`delphi-conventions.md`).
+  - **Paylaşılan veri:** veriyi paylaşan çocuk nesne `GetSafe`'i override edip kökün kilidini döndürür.
+  - **`Enabled` değişimi:** kilit tutuluyorken `Enabled` değiştirmek `ERadLock` fırlatır.
+
+### rad.cache — ISmartCache
+
+Thread-safe bir anahtar → `TValue` deposu. Değişiklik olayları, JSON/YAML/XML dosyaya kaydetme ve otomatik kayıt sunar.
+
+```pascal
+var
+  C: ISmartCache;
+begin
+  C := TSmartCache.New;                                   // interface: Free yok
+  C.AddOrSet('db.host', 'localhost');
+  N := C.Get('db.port', 5432);
+  L := TSmartCacheView(C).Get<TStringList>('liste', nil);
+  C.RegisterEvent('db.host',
+    function(K: string; O, N: TValue): Boolean
+    begin
+      Result := True;                                     // False yazmayı iptal eder
+    end);
+  C.FileSave('ayar.json');
+  C.FileLoad('ayar.json');
+end;
+```
+
+- **Diğer üyeler:**
+  - `TryGet<T>`: istisna fırlatmaz.
+  - `GetOrAdd(AKey, AFactory)`: değer yoksa üretir.
+  - `SectionKeys(ASection)`: bir bölümün anahtarları.
+  - `SetDoc`/`GetDoc`: belgeyi kopya olarak saklar.
+  - `LoadJson(AJson, AClearFirst = True)`: JSON'u noktalı anahtarlara açar.
+  - `AutoSave`: 5-10 sn gecikmeyle kaydeder.
+  - `TSmartCache.Global`: ortak örnek.
+- **Dikkat:**
+  - **Tutma biçimi:** bir örneği ya `ISmartCache` olarak ya da `TSmartCache` olarak tutup `Free` edin; ikisini karıştırmayın.
+  - **Nesneler:** cache, içindeki `TObject` değerlerin sahibi değildir.
+  - **Tipler:** tip uyuşmazlığı "bulunamadı" sayılır. `'42'` metin olarak saklandıysa `Get('k', 0)` 0 döner.
+  - **`GetOrAdd`:** üretici fonksiyon yazma kilidi altında çalışır; içinden aynı cache'e erişmeyin.
+  - **Şifreli kayıt yok:** `FileSave(..., ACipher = True)` `ESmartCacheJson` fırlatır.
+  - **Deprecated:** `NewSmartCache`, `Cache`.
+
+### rad.config — TRadConfig
+
+mORMot tabanlı ayar nesnesi. JSON/YAML/INI dosyasını published özelliklere yükler; serbest anahtarları `Root: IDocDict`'te tutar.
+
+```pascal
+Cfg := TRadApp.Config;
+Cfg.SetV('tema', 'koyu').SetV('boyut', 12);
+T := Cfg.Get('tema', 'acik');
+Cfg.RecordSave<TMyRec>('pencere', R);
+Cfg.SaveIfNeeded;                       // içerik değişmediyse yazmaz
+```
+
+- **Dikkat:**
+  - **Açılış:** dosya adı `<exe>.setting.json`; dosya varsa açılışta yüklenir. Dosya bozuksa `ERadConfig` fırlatır ve otomatik kaydı kapatır.
+  - **Kapanış:** `Destroy` kaydetmez. Kapanışta `SaveIfNeeded`'i siz çağırın.
+  - **`Json` özelliği** bir anlık kopya döner; kopyadaki değişiklik kaybolur.
+
+### rad.cipher — IRadCipher (AES-GCM)
+
+Bayt dizilerini şifreler ve kurcalamayı yakalar.
+
+```pascal
+var
+  C: IRadCipher;
+begin
+  C := TRadAesGcmCipher.Create(LKey);   // Create(const AKey; AKeySizeBits: Integer = 256)
+  FillZero(LKey);
+  Enc := C.Encrypt(Plain);              // aynı girdi her seferinde farklı çıktı verir
+  Plain := C.Decrypt(Enc);              // bozulmuş veride ERadCipherData
+end;
+```
+
+- **Dikkat:**
+  - **Koruma düzeyi:** saklanan veriyi gizler, gerçek gizlilik sağlamaz. Anahtar exe'nin içindedir; kart, sağlık verisi ya da başkasının sırrını buraya koymayın.
+  - **Anahtar:** kit varsayılan bir anahtar taşımaz. Her uygulama kendi anahtarını üretir; birim başlığında anahtarı parçalara bölüp birleştirme örneği var.
+  - **Anahtar boyutu:** 128, 192 ya da 256 bit; başka bir boyutta `ERadCipherKey` fırlatılır.
+  - Thread-safe.
+
+### rad.cmd — ICmds (komut kaydı)
+
+```pascal
+var
+  Cmds: ICmds;
+begin
+  Cmds := TRadCmds.New;
+  Cmds.RegisterCommand('Topla',
+    function(S: TObject; const A: TArray<TValue>): TValue
+    begin
+      Result := A[0].AsInteger + A[1].AsInteger;
+    end);
+  R := Cmds.Execute('topla', nil, [1, 2]);
+  Cmds.ExecuteAsync('topla', nil, [1, 2], procedure(V: TValue) begin end);
+end;
+```
+
+- **Dikkat:**
+  - Komut adları büyük/küçük harf duyarsızdır.
+  - `Execute` bilinmeyen bir adda `Exception` fırlatır; `TryExecute` hatayı loglayıp False döner.
+  - `ExecuteAsync`'in `OnDone` ve `OnError` geri çağırımları ana iş parçacığına aktarılır.
+  - Masaüstünde göstermek için: `TRADCommands.AddSource(TRadDeskCmdSource.Create(Cmds))`.
+
+### rad.eventbus — TChannelBus
+
+Adlandırılmış kanallarla pub/sub veriyolu.
+- **Teslim modları:** `dmSync`, `dmAsync`, `dmMainSync`, `dmMainAsync`.
+- **Diğer özellikler:** joker kanal adları (`'siparis.*'`), debounce, interceptor'lar.
+
+```pascal
+Sub := TChannelBus.Global.Subscribe<TSiparisEvent>('order.process', dmMainAsync,
+  procedure(const E: TSiparisEvent) begin { ... } end);
+TChannelBus.Global.Publish<TSiparisEvent>('order.process', S);
+Sub.Unsubscribe;          // ya da WaitAndUnsubscribe(ATimeoutMs): çalışan teslimleri bekler
+```
+
+- **Abonelik biçimleri:**
+  - `Subscribe` dinamik biçimde `TArray<TValue>`, JSON biçiminde `IDocDict` yükü taşır.
+  - `Publish<T>(AChannel, AEvent, ADelivery)` teslim modunu o yayın için değiştirir.
+- **Ayrı bus ve hatalar:** yalıtılmış bir bus için `TChannelBus.New(AOverflowPolicy, AQueueDepth, AErrorIsolation)`. Abone hataları `OnError`'a gelir.
+- **Dikkat:**
+  - **Ömür:** `New` ile oluşturulanı `Free` edin. `Global`'i `Free` etmeyin.
+  - **Tipler:** `Subscribe<T>` ve `Publish<T>` yalnız record tipleriyle çalışır.
+  - **Abone türleri karışmaz:** generic, dinamik ve JSON aboneleri yalnız kendi türlerindeki yayını alır.
+  - **`UnsubscribeChannel`** joker desenli abonelikleri silmez.
+  - **Deprecated:** `ChannelBus` fonksiyonu; yerine `TChannelBus.Global`.
+
+### rad.thread — TRadTask
+
+Arka planda iş çalıştırır; yaşam döngüsü geri çağırımları UI iş parçacığında çalışır.
+
+```pascal
+TRadTask.Create(procedure(t: TRadTask) begin t.StepResult := TValue.From<Integer>(42) end)
+  .Named('Yukle')
+  .Before(procedure(t: TRadTask) begin t.SetData('q', Edit1.Text) end)
+  .OnSuccess(procedure(t: TRadTask) begin Caption := t.StepResult.ToString end)
+  .OnError(procedure(t: TRadTask) begin ShowMessage(t.ErrorMsg) end)
+  .Retry(3, 500)
+  .WithTimeout(10000)
+  .Start;
+```
+
+- **Dikkat:**
+  - **Ömür:** `Start` ve `Wait` görevi kendiliğinden serbest bırakır. `Free` çağırmayın, referansı sonra kullanmayın.
+  - **Hatalı kullanım:** ikinci kez başlatmak `ERadTaskAlreadyStarted`, `Create(nil)` `ERadTaskInvalidArgument` fırlatır.
+  - **Zaman aşımı:** iş kendisi kontrol ederek durur. Süre dolunca `OnCancel` değil `OnTimeout` çalışır.
+  - **Veri:** `StepResult` kilitsizdir, yalnız pipeline içinde kullanın; `Data` kilitlidir.
+  - **`WhenAll`:** başlatılmamış bir görev döner ve verilen görevleri kendisi başlatır; onları ayrıca başlatmayın.
+  - **İptal:** dışarıdan iptal için `TRadCancellation.NewSource` + `WithCancel`.
+
+### rad.worker — Workers (iş havuzu)
+
+```pascal
+Id := Workers.Post(procedure begin { ... } end);
+Workers.Every(procedure begin { ... } end, 60000);
+Workers.Plan(procedure begin { ... } end, '0 */5 * * * ?');   // 7 alanlı Quartz maskesi (rad.date)
+Workers.WaitJob(Id, 5000, True);
+S := Workers.GetJobStatus(Id);
+```
+
+- Ayrıca `Delay`, `LongJob`, `ForEach` var.
+- **Dikkat:**
+  - **Ömür:** `Workers` global bir nesnedir, birim kendisi oluşturup serbest bırakır.
+  - **Veri kopyalanmaz:** `Post`'a verilen `IDocDict` kopyalanmaz; gerekiyorsa kopyasını verin.
+  - **`MaxWorkers`:** değiştirmek havuzu baştan kurar, ucuz değildir.
+  - **Durum tablosu:** yüksek hacimde `Clear` çağırın, kendiliğinden temizlenmez.
+  - **COM:** COM kullanan sürücüler için `ComInitPerWorker := True`.
+  - DOĞRULANMADI: örnek maskedeki `*/5` ve `?` söz dizimi çalıştırılarak denenmedi.
+
+### rad.date ve help.date — tarih ve süre
+
+- **`rad.date` parçaları:**
+  - `TDtElapsed`: ns hassasiyetinde süre ölçümü. `T0 := TDtElapsed.Now; Ms := T0.Elapsed.ToMilliseconds`.
+  - `TDtInterval`: takvimsel süre. `Now + TDtInterval.EncodeInterval(0, 1)`.
+  - `TDtTimeZone`: saat dilimi. `TDtTimeZone.ToUtc(Now, 'Turkey Standard Time')`.
+  - `TDtSchedule`: Quartz maskesiyle plan. `TDtSchedule.Create('0 0 9 * * ?').NextTime(Now)`.
+- **`help.date`:** `TDateTime` için record helper, yaklaşık 90 metot.
+  - Dönüşüm: `_ToISO8601`, `_FromISO8601`, `_ToUnix`.
+  - Ay ve gün hesabı: `_StartOfMonth`, `_EndOfMonth`, `_DaysBetween`.
+  - Biçim: `_Format` (ISO hafta), `_ToRelativeString`.
+  - İş günleri ve yaş: `_IsWorkingDay`, `_IncWorkDays`, `_Age`.
+- **Dikkat:**
+  - Farklı kaynaklardan gelen `TDtElapsed` değerleri karıştırılamaz (`EInvalidOpException`).
+  - **Sistem saatini değiştirenler:** `ChangeOperatingSystemTimeZone`, `_SetOperatingSystemDateTime` ve `_SetOperatingSystemTimeZone` işletim sisteminin gerçek saatini değiştirir.
+- **`TRadDate` (`rad.utils`):** tarihleri 1/10 ms toleransla karşılaştırır: `TRadDate.EQ(D1, D2)`, `LT`, `LE`, `GT`, `GE`.
+
+### rad.utils — TRadFluent (kod üretici)
+
+`TRadFluent.GenerateCode` ve `GenerateUnit(AClass, AOutputPath, ...)` bir sınıftan RTTI ile fluent sarmalayıcı kaynağı üretir.
+- **Dikkat:**
+  - **Görünmeyen enumlar:** değeri açıkça atanmış enumlar (`kl128 = 128`) RTTI'de görünmez; `AUnitSourcePath` verin.
+  - **Varsayılanlar:** `GenerateUnit` dosya varsa varsayılan olarak hata verir (`fumFailIfExists`). `PruneRegions`'ın `ADryRun`'ı varsayılan True.
+  - **Üretilen birimler:** `rad.AESObj` bu yolla üretilmiştir (TMS Cryptography fluent sarmalayıcıları). İçindeki `RAD-FLUENT` bölgelerini elle düzenlemeyin; yeniden üretimde kaybolur.
+
+### Yardımcılar: help.str, help.rtti, help.mormot, rad.hash
+
+- **`help.str`:** `string` için record helper.
+  - Türkçe: `_ToUpperTR` (i/İ/ı/I eşlemesi).
+  - Dönüşüm ve kırpma: `_ToIntOrDefault`, `_Truncate`, `_Mask`, `_DefaultIfEmpty`.
+  - Eşleştirme ve bölme: `_IsWildcardMatch`, `_Between`, `_SplitTrimmed`, `_ToUtf8`.
+  - **Dikkat:** bu birim `uses`'tayken RTL'in noktalı string metotları (`S.Trim`, `S.StartsWith`) **E2003** verir; `Trim(S)` ve `StrUtils` fonksiyonlarını kullanın.
+- **`help.rtti`:** dosya adı `help.rtti.pas`, birim adı `Help.Rtti`. `TRtti` (static üyeler):
+  - Özellik erişimi: `PropertyExists`, `ReadPropertyText`, `WritePropertyVariant`.
+  - Yolla erişim: `ReadPathText`, `WritePathText` (`'Font.Style'` gibi).
+  - Toplu işlemler: `ToJson`, `FromJson`, `CopyProperties`, `GetPropertyNames`.
+- **`help.mormot`:** `TMormot` (static) ve `TDocVariantDataHelp`.
+  - `TMormot.Flatten(var ADoc; ACollision = fcRaise)` **yıkıcıdır**: sonrasında `GetValueByPath` boş döner.
+  - Dönüşüm: `YamlToJsonText`, `XmlToJsonText`, `JsonToYamlText`, `StripBom`.
+  - Kayıt: `_RecordLoad<T>`, `_RecordSave<T>`.
+  - Ayar dosyalarında `woDontStoreDefault` ve `woDontStoreVoid` kullanmayın.
+- **`rad.hash`:** tek metot `THash.md5(v): string`. Ad RTL'deki `System.Hash.THash` ile çakışır; `uses` sırasına dikkat edin.
+
+## Kodda bulunan ve henüz düzeltilmemiş hatalar
+
+Bu kılavuz yazılırken (2026-11-06) kodda görülen ve doğrulanan, henüz düzeltilmemiş sorunlar.
+Düzeltilen satırı buradan ve ilgili bölümden silin.
+
+| Yer | Sorun | Şimdilik |
+|---|---|---|
+| `rad.db` `TRadConnection.ExecBatch` (iki overload) | Gövde yorum satırında; hiçbir şey çalıştırmaz. | `InTransaction` + `Exec` kullanın. |
+| `rad` `TFolders.GetStr` | `Result` atanmıyor; `TRadApp.Folders.App` boş döner. | Kullanmayın. |
+| `rad.rtl` `RadCommitEditors` / `RadCancelEditors` | Kod hiçbir yerde atamıyor. Post/Cancel eylemi açık satır içi editörü işlemez. | Gerekirse host kendisi atar. |
+| `rad.rtl` `TRadActionList.OnSave` | Bildirilmiş ama hiç çağrılmıyor. | — |
+| `Permission.Edit` `TRadPermission.Data` | Bileşen doldurmuyor; boş başlıyor. | Verilmiş yetkileri uygulama yükler. |
+| `rad.dev` birim başlığı | "SearchDelay 0 (varsayılan)" yazıyor; gerçek varsayılan 500. | Başlık yanlış, kod doğru. |
+| `rad.searchexpr` | Hiçbir pakette değil. | Kaynak olarak ekleyin. |
+| `rad.db` `TRadQuery.OpenAsync` | DOĞRULANMADI: klonlanan bağlantı başarılı durumda serbest bırakılmıyor gibi. | Uzun süre çalışan uygulamada izleyin. |
+| `rad.scripting.kp` | DOĞRULANMADI: bütün görevler aynı bağlantıyı paylaşıyor. | İş parçacığı başına bağlantı hostta. |

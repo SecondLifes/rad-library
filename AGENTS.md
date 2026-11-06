@@ -746,6 +746,9 @@ Always load, regardless of tool:
 
 - `AGENTS.md` — universal rules
 - `README.md` — project overview
+- `docs/kullanim-kilavuzu.md` — how to use every component and system of this library (read it
+  before using one; update it in the same commit when usage changes —
+  `.agents/rules/component-usage-guide.md`)
 - `src/**/*` — this project's actual generated units (the default output location — see Working Directory above)
 - `examples/**/*.pas` — good practice examples
 - `docs/**/*.md` — documentation

@@ -1,5 +1,8 @@
 # `src/` layout
 
+> **Using a component?** `../docs/kullanim-kilavuzu.md` gives the unit, package, setup call, members
+> and traps of every component and system here — read it before opening the source.
+
 This directory now contains the real **Rad Core** library — imported from
 its original working repository (`Rad Core | Enterprise Delphi Framework`,
 maintained separately outside this kit). It is the reference implementation

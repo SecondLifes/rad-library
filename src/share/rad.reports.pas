@@ -42,7 +42,10 @@ uses
   frxIOTransportDropbox, frxIOTransportOneDrive, frxIOTransportBoxCom, frxIOTransportGoogleDrive,
   frxIOTransportGMail, frxIOTransportYandexDisk, frxIOTransportOutlook, frxIOTransportNextCloud,
   frxIOTransportS3, frxIOTransportFTP,
-  fs_iinterpreter, fs_ipascal, fs_iclassesrtti, fs_igraphicsrtti, fs_idbrtti, fs_ichartrtti;
+  fs_iinterpreter, fs_ipascal, fs_iclassesrtti, fs_igraphicsrtti, fs_idbrtti, fs_ichartrtti, frxIOTransportS3Base, frxIOTransportNextCloudBase,
+  frxIOTransportOutlookBase, frxIOTransportYandexDiskBase, frxBaseMailApi, frxIOTransportGMailBase, frxIOTransportGoogleDriveBase,
+  frxIOTransportBoxComBase, frxIOTransportOneDriveBase, frxIOTransportHelpers, frxIOTransportDropboxBase, frxExportHelpers,
+  frxExportBaseImageSettingsDialog, frxExportBaseDialog, frCoreClasses;
 
 type
   /// <summary>Desteklenen export biçimleri. Liste bilerek dar (ZPL, DBF, EMF, BMP, GIF yok).</summary>

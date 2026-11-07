@@ -6,7 +6,7 @@ object dm_dev: Tdm_dev
   object SkinController: TdxSkinController
     NativeStyle = False
     SkinName = 'WXICompact'
-    SkinPaletteName = 'Clearness'
+    SkinPaletteName = 'Sharpness'
     Left = 584
     Top = 8
   end

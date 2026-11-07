@@ -24,6 +24,18 @@ that break something else in the kit.
 
 ## [Unreleased]
 
+### Added — skin paletinin renkleri: `TRadDeskSkin.PaletteColors`
+
+- `rad.desktop.theme`: `TRadDeskSkin.PaletteColors` (aktif skin ya da verilen painter) aktif paletin
+  bütün renklerini ad ve `TColor` olarak döner (WXI'de `'Primary Background 0'`, `'Red'`...; adlar skin'e
+  göre değişir). Yeni kayıt tipi
+  `TRadDeskSkinColor`; giriş birimi `rad.desktop` ikisini de dışa verir. Skin yoksa ya da raster skin'de
+  boş dizi. Skin verisine DevExpress'in kendi örneğindeki yoldan (`GetPainterData`) ulaşır.
+- Test `PaletteColors_NoSkinEmpty_WXIMatchesPalette` (`rad.desktop.view.Tests`): skin yokken boş, WXI'de
+  her renk paletin aynı adla çözdüğü renge eşit. Önce zorla kırmızı, sonra Win32 ve Win64 65/65.
+  RadKon paketi derlendi, DevExpress birimi örtük içe aktarılmadı.
+- `docs/kullanim-kilavuzu.md`: yeni `TRadDeskSkin` bölümü.
+
 ### Fixed — `Help.DB` JSON metin değerleri
 
 - `TDataSetHelper._ToJSONObject` / `_ToJSONArray` (ve iç içe veri kümeleri) metin alanlarını tırnaksız

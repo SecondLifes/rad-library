@@ -25,7 +25,7 @@ Bütün kütüphane, hostlar gibi `{$Q+}` ve `{$R+}` açıkken test edilir.
 
 ## İçindekiler
 
-1. ERP masaüstü, komutlar ve arama: `TRADCommands`, `TRADDesktopView`/`TRadDesktop`, `TRadSearchBox`
+1. ERP masaüstü, komutlar ve arama: `TRADCommands`, `TRADDesktopView`/`TRadDesktop`, `TRadDeskSkin`, `TRadSearchBox`
 2. Form durumu ve form özelleştirici: `TRadFormState`, `TRadPropertiesStore`, depolar, `TRadFormCustomizer`
 3. Veritabanı katmanı: `TRadConnection`, `TRadQuery`, `TRadUnitOfWork`, `TRadEventHandler`, `TRadFieldCascade`, `rad.sqlfilter`, `rad.searchexpr`, özel alanlar, `Help.DB`/`Help.uni`
 4. DevExpress editörleri ve diğer görsel bileşenler: lookup/combo zinciri, check combo, `TRadPermission`, `TRadActionList`, form yaratma (`TFormHelper`, `TFormFactory`), `TRadFormTabs`
@@ -153,6 +153,42 @@ Koddan kullanılan metotlar:
 - Kullanıcının görünüm ayarları (tema, arka plan, renkler, şablonlar) düzenle birlikte saklanır ve kullanıcıyı her makineye izler.
 - `TRadDesktop` durumu sınıf düzeyinde tutar: aynı anda tek masaüstü çalışabilir.
 - Spesifikasyon: `docs/specs/rad.desktop.md`.
+
+### TRadDeskSkin — DevExpress skin renkleri
+
+Uygulamanın DevExpress skin'inden renk okur. Masaüstü kullanır, ama her form kullanabilir.
+
+- **Birim / paket:** `rad.desktop` (giriş birimi; `TRadDeskSkin` ve `TRadDeskSkinColor`'ı dışa verir). Kod `rad.desktop.theme` biriminde (RadKon).
+
+```pascal
+uses rad.desktop;
+
+var
+  C: TRadDeskSkinColor;
+  Renk: Cardinal;
+begin
+  for C in TRadDeskSkin.PaletteColors do       // aktif skin'in paleti; WXI'de 'Primary Background 0', 'Red'...
+    Memo1.Lines.Add(C.Name + ' = ' + ColorToString(C.Color));
+  Renk := TRadDeskSkin.ColorOf('@Danger', $FFFF0000);   // ARGB
+end;
+```
+
+| Üye | İmza | Ne yapar |
+|---|---|---|
+| `PaletteColors` | `class function PaletteColors: TArray<TRadDeskSkinColor>; overload; static;` | Aktif skin'in aktif paletindeki renkler, paletteki sırayla. |
+| `PaletteColors` | `class function PaletteColors(APainter: TcxCustomLookAndFeelPainter): TArray<TRadDeskSkinColor>; overload; static;` | Aynısı, etkin olmayan bir skin'in painter'ı için. |
+| `TRadDeskSkinColor` | `record Name: string; Color: TColor; end` | Palet rengi: adı ve değeri. |
+| `TryResolve` | `class function TryResolve(const AName: string; out AArgb: Cardinal): Boolean; static;` | `'@Primary'`, `'#RRGGBB'`, `'#AARRGGBB'` ya da `'clRed'` → ARGB. |
+| `ColorOf` | `class function ColorOf(const AName: string; AFallback: Cardinal): Cardinal; static;` | Çözülmezse `AFallback`. |
+| `SkinNames` | `class function SkinNames: TArray<string>; static;` | Uygulamaya bağlı skin adları, sıralı. |
+| `NameOf` | `class function NameOf(AColor: TColor): string; static;` | Renk o an bir `@` adının gösterdiği renkse o ad, değilse ''. |
+
+**Dikkat:**
+- Palet yalnız vektör skin'lerde vardır (WXI, Basic, Office2019*, TheBezier). Skin yoksa ya da raster skin'de `PaletteColors` boş dizi döner.
+- Renk adları skin'e göre değişir: WXI'de `Primary Background 0`, `Foreground 100`, `Red`; başka skin'lerde `Key Paint`, `Accent Brush` gibi. Bir adı koda gömmeden önce o skin'in listesine bakın.
+- Değerler okunduğu anki skin ve palete aittir. Skin değişince yeniden okuyun; `TRadDeskSkinWatcher` değişikliği haber verir.
+- `@Primary`, `@Danger` gibi adlar palet adı değildir. DevExpress'in adlandırılmış renkleridir ve paletteki bir renge çözülür (`@Danger` → `Red`). `PaletteColors` ham palet adlarını verir.
+- `ColorOf`/`TryResolve` ARGB `Cardinal` döner, `PaletteColors` `TColor` döner.
 
 ### TRadSearchBox — menü ve kayıt araması
 

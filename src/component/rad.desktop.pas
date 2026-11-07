@@ -58,6 +58,7 @@ type
   TRadDeskTheme = rad.desktop.theme.TRadDeskTheme;
   TRadDeskThemeKind = rad.desktop.theme.TRadDeskThemeKind;
   TRadDeskSkin = rad.desktop.theme.TRadDeskSkin;
+  TRadDeskSkinColor = rad.desktop.theme.TRadDeskSkinColor;
   TRadDeskPalette = rad.desktop.theme.TRadDeskPalette;
   TRadDeskPaletteRole = rad.desktop.theme.TRadDeskPaletteRole;
   TRadDeskStore = rad.desktop.core.TRadDeskStore;

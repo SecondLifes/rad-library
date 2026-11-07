@@ -98,6 +98,7 @@ type
     [Test] procedure Dither_SameSeedSamePixels;
     [Test] procedure SkinColor_NoSkin_UsesDevExpressFallback;
     [Test] procedure SkinColor_Skin_ComesFromPalette;
+    [Test] procedure PaletteColors_NoSkinEmpty_WXIMatchesPalette;
     [Test] procedure SkinTheme_FollowsSkinChangeLive;
     [Test] procedure GroupColorName_FollowsSkinChangeLive;
     [Test] procedure Widget_TimerRefreshAfterDue_NoOverflow;
@@ -794,6 +795,29 @@ begin
   Assert.IsTrue(TRadDeskSkin.TryResolve('@Danger', C));
   Assert.AreEqual(TRadDeskDraw.FromColor(TdxAlphaColors.ToColor(LPalette.GetFillColor('Red'))), C,
     '@Danger is the palette''s Red');
+end;
+
+procedure TDesktopViewTests.PaletteColors_NoSkinEmpty_WXIMatchesPalette;
+var
+  LColors: TArray<TRadDeskSkinColor>;
+  LColor: TRadDeskSkinColor;
+  LPalette: IdxColorPalette;
+  LHasRed: Boolean;
+begin
+  UseSkin('');
+  Assert.AreEqual(0, Length(TRadDeskSkin.PaletteColors), 'no skin, no palette');
+  UseSkin('WXI');
+  LColors := TRadDeskSkin.PaletteColors;
+  Assert.IsTrue(Length(LColors) > 0, 'WXI is a vector skin with a palette');
+  LPalette := RootLookAndFeel.Painter.ActiveColorPalette;
+  LHasRed := False;
+  for LColor in LColors do
+  begin
+    Assert.AreEqual(Integer(TdxAlphaColors.ToColor(LPalette.GetFillColor(LColor.Name))), Integer(LColor.Color),
+      LColor.Name + ' is what the palette resolves by that name');
+    LHasRed := LHasRed or (LColor.Name = 'Red');
+  end;
+  Assert.IsTrue(LHasRed, 'the palette lists Red, which @Danger uses');
 end;
 
 procedure TDesktopViewTests.SkinTheme_FollowsSkinChangeLive;

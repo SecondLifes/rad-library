@@ -132,6 +132,12 @@ type
    '@Danger' is the skin's own red, and follows the user when the skin or palette changes. *)
 
 type
+  /// <summary>One colour of a skin palette: its name ('Key Paint') and value.</summary>
+  TRadDeskSkinColor = record
+    Name: string;
+    Color: TColor;
+  end;
+
   TRadDeskSkin = class abstract
   public
     /// <summary>'@Primary'-style DevExpress names, '#RRGGBB', '#AARRGGBB' or 'clRed' to ARGB.
@@ -146,6 +152,12 @@ type
     class function Theme(APainter: TcxCustomLookAndFeelPainter): TRadDeskTheme; overload; static;
     /// <summary>Names of the DevExpress skins linked into the application, sorted.</summary>
     class function SkinNames: TArray<string>; static;
+    /// <summary>The active palette of the application skin, in palette order. Empty without a skin
+    /// and for raster skins, which have no palette.</summary>
+    class function PaletteColors: TArray<TRadDeskSkinColor>; overload; static;
+    /// <summary>The same for any skin's painter, active or not.</summary>
+    class function PaletteColors(APainter: TcxCustomLookAndFeelPainter): TArray<TRadDeskSkinColor>;
+      overload; static;
     /// <summary>False when no skin of that name is linked in.</summary>
     class function ThemeOfSkin(const ASkinName: string; out ATheme: TRadDeskTheme): Boolean; static;
     /// <summary>Puts the skin's colors in the first 10 slots (the theme row) of a DevExpress Office
@@ -292,7 +304,9 @@ uses
   mormot.core.unicode,
   mormot.core.variants,
   dxGDIPlusClasses,
-  dxSVGImage;
+  dxSVGImage,
+  dxSkinInfo,
+  dxSkinsCore;
 
 // ===== rad.desktop.paint =====
 
@@ -1132,6 +1146,33 @@ begin
     if cxLookAndFeelPaintersManager[I].LookAndFeelStyle = lfsSkin then
       Result := Result + [cxLookAndFeelPaintersManager[I].LookAndFeelName];
   TArray.Sort<string>(Result);
+end;
+
+class function TRadDeskSkin.PaletteColors: TArray<TRadDeskSkinColor>;
+begin
+  Result := PaletteColors(RootLookAndFeel.Painter);
+end;
+
+// GetPainterData sits in a "for internal use" region, but DevExpress's own how-to (docs 150044) reads
+// skin data through it. A change shows as a compile error.
+class function TRadDeskSkin.PaletteColors(APainter: TcxCustomLookAndFeelPainter): TArray<TRadDeskSkinColor>;
+var
+  LInfo: TdxSkinInfo;
+  LPalette: TdxSkinColorPalette;
+  I: Integer;
+begin
+  Result := nil;
+  if (APainter = nil) or not APainter.GetPainterData(LInfo) then
+    Exit;
+  LPalette := LInfo.Skin.ActiveColorPalette;
+  if LPalette = nil then
+    Exit;
+  SetLength(Result, LPalette.Count);
+  for I := 0 to LPalette.Count - 1 do
+  begin
+    Result[I].Name := LPalette[I].Name;
+    Result[I].Color := LPalette[I].Value;
+  end;
 end;
 
 class function TRadDeskSkin.ThemeOfSkin(const ASkinName: string; out ATheme: TRadDeskTheme): Boolean;

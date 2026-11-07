@@ -122,6 +122,12 @@ type
   private
     FAutoFree: Boolean; // Form kapatılınca Free edilsin mi?
     FOldClose: TCloseEvent;
+    { Sozlukten dusurmek icin formun KIMLIGI. FControl'e guvenilemez: form yok
+      edilirken TComponent.Destroy once serbest birakma bildirimlerini gonderir,
+      TWinControlHook.Notification FControl'u nil yapar ve bu kopru ANCAK ondan
+      sonra yok edilir. Bu alan yalnizca adres karsilastirmasi icin tutulur,
+      uzerinden forma hic erisilmez. }
+    FForm: TCustomForm;
     procedure HookClose(Sender: TObject; var Action: TCloseAction);
   protected
     procedure DoWndProc(var Message: TMessage); override;
@@ -150,6 +156,13 @@ type
 
     function Get<T: TForm>(const AUniqueName: string = ''; const AFormStyle: TFormStyle = fsNormal; AOwner: TComponent = nil): T;
     function New<T: TForm>(const AFormStyle: TFormStyle; AOwner: TComponent = nil): T;
+    /// <summary>Get&lt;T&gt;'nin sinif referansiyla calisan hali; Get&lt;T&gt; ve TFormHelper._Singleton bunu
+    /// kullanir. AUniqueName bossa anahtar sinif adidir (tek ornek): acik form varsa kucultulmusse normale
+    /// dondurulup one getirilir, yoksa NewForm ile yaratilip kaydedilir.</summary>
+    function GetForm(AClass: TFormClass; const AUniqueName: string = ''; const AFormStyle: TFormStyle = fsNormal;
+      AOwner: TComponent = nil): TForm;
+    /// <summary>New&lt;T&gt;'nin sinif referansiyla calisan hali: _New ile yaratir, AutoFree niyetini uygular.</summary>
+    function NewForm(AClass: TFormClass; const AFormStyle: TFormStyle; AOwner: TComponent = nil): TForm;
 
     constructor Create;
     destructor Destroy; override;
@@ -202,6 +215,11 @@ type
    class Procedure _MainFormLock;
    class Procedure _MainFormUnLock;
    class function _New(const AFormStyle: TFormStyle=fsNormal; AOwner: TComponent = nil):TForm; overload;
+   /// <summary>Formu tek ornek olarak acar: bu sinifin (tam sinif, turevi degil) acik bir ornegi varsa onu
+   /// one getirip dondurur, yoksa yaratir. GlobalFormFactory.GetForm'u kullanir, yani Get&lt;T&gt; ile ayni
+   /// ornegi paylasir ve ayni sozlesmeyi (AutoFree, fabrika olaylari) uygular. GlobalFormFactory
+   /// kurulmamissa hata verir. Modal form icin _Modal kullanilir.</summary>
+   class function _Singleton(const AFormStyle: TFormStyle = fsNormal; AOwner: TComponent = nil): TForm;
 
    class function _Modal(const APosition:TPosition = TPosition.poScreenCenter; const AOnCreate:TProc<TCustomForm>=nil; const AOnBeforeFree:TProc<TCustomForm>=nil):TModalResult; overload;
    /// <summary>
@@ -799,6 +817,18 @@ begin
   end;
 end;
 
+class function TFormHelper._Singleton(const AFormStyle: TFormStyle; AOwner: TComponent): TForm;
+begin
+  { Ayri bir Screen.Forms taramasi YAZILMADI: Get<T> zaten tek ornegi tutuyor ve
+    yarattigi forma AutoFree + fabrika olaylarini bagliyor. Ikinci bir tekil
+    acici bu sozlesmeyi atlardi ve iki yoldan acilan ayni form iki ornek olurdu. }
+  if GlobalFormFactory = nil then
+    raise Exception.CreateFmt(
+      '%s._Singleton: GlobalFormFactory kurulmamis. Uygulama acilisinda ' +
+      '"GlobalFormFactory := TFormFactory.Create;" cagrilmali.', [ClassName]);
+  Result := GlobalFormFactory.GetForm(TFormClass(Self), '', AFormStyle, AOwner);
+end;
+
 function TFormHelper._SetAutoFree(const aAutoFree: Boolean): TCustomForm;
 begin
  Result:=self;
@@ -1081,6 +1111,7 @@ begin
     raise Exception.Create('TFormEventBridge: AForm nil olamaz');
 
   inherited Create(AForm);
+  FForm := AForm;
   AutoFree := aAutoFree;
 
   if AForm is TRadFormBase then
@@ -1107,10 +1138,15 @@ begin
     anahtarla ikinci Get<T> o olu isaretciyi donduruyordu.
 
     Bridge forma ait oldugu icin form yok edilirken bu destructor da
-    calisir - dusurmek icin dogru yer burasi. }
-  if Assigned(GlobalFormFactory) and Assigned(FControl) and
-     (FControl is TCustomForm) then
-    GlobalFormFactory.UnregisterForm(TCustomForm(FControl));
+    calisir - dusurmek icin dogru yer burasi.
+
+    FControl DEGIL FForm: bu noktada FControl zaten nil'dir (bkz. FForm'un
+    aciklamasi). Eski kosul `Assigned(FControl)` yuzunden kayit hic
+    dusmuyordu; serbest kalan bellek baska bir forma verilince
+    UnregisterForm adres karsilastirmasinda once bu olu kaydi bulup
+    yanlis anahtari siliyordu (olculdu: rad_formfactory testi 29, 31). }
+  if Assigned(GlobalFormFactory) and Assigned(FForm) then
+    GlobalFormFactory.UnregisterForm(FForm);
   inherited Destroy;
 end;
 
@@ -1222,6 +1258,13 @@ end;
 
 function TFormFactory.New<T>(const AFormStyle: TFormStyle; AOwner: TComponent): T;
 begin
+  { Govde NewForm'da: sinif referansiyla da (TFormHelper._Singleton) ayni yol
+    kullanilsin diye. Iki kopya, iki sozlesme demekti. }
+  Result := NewForm(T, AFormStyle, AOwner) as T;
+end;
+
+function TFormFactory.NewForm(AClass: TFormClass; const AFormStyle: TFormStyle; AOwner: TComponent): TForm;
+begin
   if AOwner = nil then AOwner := Application;
 
   { _New() PARAMETRESIZ cagriliyordu; yani hem AOwner hem AFormStyle sessizce
@@ -1229,7 +1272,7 @@ begin
     fsNormal ile yaratiliyordu. Cagiranin verdigi Owner hicbir zaman
     kullanilmiyordu (H2077 bunu gosteriyordu). Artik ikisi de geciriliyor;
     asagidaki stil duzeltmesi de boylece cogu durumda hic gerekmiyor. }
-  Result := TFormClass(T)._New(AFormStyle, AOwner) as T;
+  Result := AClass._New(AFormStyle, AOwner);
   //TForm(T).VisualManager:=Self as IFormVisualManager;
   
   { IKI AILE, AYNI SOZLESME - ama farkli yoldan.
@@ -1274,13 +1317,21 @@ begin
 end;
 
 function TFormFactory.Get<T>(const AUniqueName: string; const AFormStyle: TFormStyle; AOwner: TComponent): T;
+begin
+  { Govde GetForm'da (bkz. New<T>). Get<T> ile TFormHelper._Singleton ayni
+    sozlugu ve ayni anahtari (sinif adi) kullanir, yani ayni ornegi paylasir. }
+  Result := GetForm(T, AUniqueName, AFormStyle, AOwner) as T;
+end;
+
+function TFormFactory.GetForm(AClass: TFormClass; const AUniqueName: string; const AFormStyle: TFormStyle;
+  AOwner: TComponent): TForm;
 var
   LKey: string;
   LExisting: TCustomForm;
 begin
   // Container (Key) İsmi Belirleme
   if AUniqueName.Trim = '' then
-    LKey := T.ClassName // Singleton Modu (Sınıf Adı Key olur)
+    LKey := AClass.ClassName // Singleton Modu (Sınıf Adı Key olur)
   else
     LKey := AUniqueName; // Multi-Instance Modu (Verilen Ad Key olur)
 
@@ -1291,12 +1342,12 @@ begin
       anahtari iki farkli form sinifiyla kullanmak (ki AUniqueName verildiginde
       cok kolay) bir formu baska bir sinif sanip donduruyordu; her alan
       erisimi yanlis ofsete gidiyordu. Sessiz tip bozulmasi yerine acik hata. }
-    if not (LExisting is T) then
+    if not (LExisting is AClass) then
       raise Exception.CreateFmt(
         'TFormFactory.Get<%s>: "%s" anahtari zaten bir %s tutuyor.',
-        [T.ClassName, LKey, LExisting.ClassName]);
+        [AClass.ClassName, LKey, LExisting.ClassName]);
 
-    Result := T(LExisting);
+    Result := TForm(LExisting);
     // Mevcut formu öne getir ve küçültülmüşse normal hale getir
     if Result.WindowState = wsMinimized then
       Result.WindowState := wsNormal;
@@ -1305,7 +1356,7 @@ begin
   else
   begin
     // 2. Yoksa Yarat (New metodunu kullanıyoruz)
-    Result := New<T>(AFormStyle, AOwner);
+    Result := NewForm(AClass, AFormStyle, AOwner);
 
     // Dictionary'ye kaydet
     FForms.Add(LKey, Result);

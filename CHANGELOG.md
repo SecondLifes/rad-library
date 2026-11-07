@@ -41,6 +41,13 @@ that break something else in the kit.
 
 ### Added
 
+- `TFormHelper._Singleton(AFormStyle, AOwner)` (`Help.vcl`): formu tek örnek olarak açar; açıksa öne
+  getirir (küçültülmüşse normale döndürür), yoksa yaratır. Ayrı bir `Screen.Forms` taraması değil:
+  `TFormFactory.Get<T>` ile aynı sözlüğü ve anahtarı kullanır, yani aynı örneği paylaşır ve aynı sözleşmeyi
+  (AutoFree, fabrika olayları) uygular. `GlobalFormFactory` kurulmamışsa açık hata verir. Bunun için
+  `Get<T>`/`New<T>` gövdeleri sınıf referansıyla çalışan `TFormFactory.GetForm`/`NewForm`'a taşındı; generic
+  sürümler onlara yönleniyor. Kılavuzda yeni bölüm "Form yaratma: TFormHelper ve TFormFactory". Testler
+  `src/test/scratch/rad_formfactory` 23-30 (önce kırmızı: `E2003 _Singleton`).
 - `docs/kullanim-kilavuzu.md` — bütün bileşen ve sistemlerin kullanım kılavuzu (birim, paket, kurulum,
   üyeler, tuzaklar, spesifikasyon bağlantısı) ve kodda bulunan, düzeltilmemiş hataların listesi;
   başka oturumlar kaynak araştırmadan kullanabilsin diye. `AGENTS.md`, `.claude/CLAUDE.md`,
@@ -186,6 +193,15 @@ that break something else in the kit.
 
 ### Fixed
 
+- `TFormEventBridge` (düz `TForm`, `TFormFactory.Get<T>` ile açılan): form kapanınca fabrikanın
+  sözlüğünden düşmüyordu. `TComponent.Destroy` önce serbest bırakma bildirimlerini gönderiyor,
+  `TWinControlHook.Notification` `FControl`'u nil yapıyor ve köprü ancak ondan sonra yok ediliyor;
+  `Destroy`'daki `Assigned(FControl)` koşulu yüzünden `UnregisterForm` hiç çağrılmıyordu. Ölü kayıt kalınca
+  serbest bellek başka bir forma verildiğinde `UnregisterForm` adres karşılaştırmasında önce ölü kaydı bulup
+  YANLIŞ anahtarı siliyordu: `TRadFormBase` formunun kaydı sarkan işaretçi oluyor, bir sonraki `Get<T>`
+  serbest bırakılmış formu döndürüyordu (ölçüldü). Köprü artık formu ayrı bir alanda (`FForm`, yalnız adres
+  karşılaştırması) tutuyor. Testler `rad_formfactory` 31 (önce kırmızı) ve 29 (önce kırmızı, test programı
+  çift serbest bırakmada kilitleniyordu); 31/31 yeşil, `rad_formtabs` 55/55 yeşil.
 - `TRADDesktopView`: widget zamanlayıcısı `{$Q+}` ile derlenen uygulamada her saniye `EIntOverflow` veriyordu. Yenileme zamanı geçince `Integer(LDue - LNow)` işaretsiz çıkarması eksiye düşüyordu. Kullanıcı bunu kısayol penceresi açıkken art arda gelen hata kutuları olarak gördü. Sayaçlar artık `TThread.GetTickCount64` ile tutuluyor; böylece 49 günde bir sarma ve `LNow + MaxInt` taşması da ortadan kalktı. Klavyeyle arama zamanlayıcısı da 64-bit oldu. Test `Widget_TimerRefreshAfterDue_NoOverflow`: önce kırmızıydı (`EIntOverflow`), şimdi Win32 ve Win64'te yeşil.
 - `TRadDeskDraw.Dither`: taşma denetimiyle (`{$Q+}`) derlenen uygulamada (ERPPlus) her duvar kağıdı çiziminde `EIntOverflow` veriyordu; sözde rastgele üretecin 32-bit taşması artık 64-bit aritmetikle yapılıyor, çıktı pikselleri aynı. Masaüstü test derlemesi (`build_and_run.bat`) artık `-$Q+ -$R+` ile derleniyor; eski kodla VCL testleri takıldı, düzeltmeyle 35/36/5 test Win32 ve Win64'te geçiyor.
 - `TRADDesktopView`: klavyeyle bağlam menüsü (Shift+F10, Menü tuşu) odakta kutucuk yokken, boş masaüstü dahil, hiçbir şey açmıyordu: tıklama türü `hkNone` kalıyordu. Artık masaüstü menüsü açılıyor. Test `Keyboard_ContextMenu_NoFocus_OpensDesktopMenu` (önce kırmızı: `hkNone`).

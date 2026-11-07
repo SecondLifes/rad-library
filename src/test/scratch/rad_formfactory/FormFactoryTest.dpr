@@ -17,6 +17,8 @@ uses
   Winapi.Messages,
   System.SysUtils,
   System.Classes,
+  System.Rtti,
+  System.Generics.Collections,
   Vcl.Forms,
   Vcl.Controls,
   rad.core in '..\..\..\core\rad.core.pas',
@@ -66,6 +68,10 @@ type
   public
     constructor Create(AOwner: TComponent); override;
   end;
+
+  { _Singleton tam sinif eslesmesi icin: TRadTest acikken TRadTestAlt._Singleton
+    TRadTest'i DONDURMEMELI (ve tersi). Kurucu TRadTest'inkini kullanir. }
+  TRadTestAlt = class(TRadTest);
 
   TOlayDinleyici = class
   public
@@ -340,6 +346,102 @@ begin
   end;
 end;
 
+function SozlukteVar(const AAnahtar: string): Boolean;
+var
+  LCtx: TRttiContext;
+  LSozluk: TDictionary<string, TCustomForm>;
+begin
+  { FForms ozel alan; davranisi sozluk uzerinden olcmenin tek yolu RTTI. }
+  LSozluk := LCtx.GetType(TFormFactory).GetField('FForms').GetValue(GlobalFormFactory).AsObject
+    as TDictionary<string, TCustomForm>;
+  Result := LSozluk.ContainsKey(AAnahtar);
+end;
+
+procedure DuzFormKaydiDusuyor;
+var
+  LDuz: TDuzTest;
+begin
+  Writeln;
+  Writeln('=== Duz TForm kapaninca sozluk kaydi dusuyor mu ===');
+
+  { Hata: TComponent.Destroy once serbest birakma bildirimlerini gonderir,
+    TWinControlHook.Notification FControl'u nil yapar, kopru ondan SONRA yok
+    edilir ve FControl nil oldugu icin UnregisterForm'u atlar. Kayit sarkar;
+    bellek yeniden kullanilinca baska bir formun kaydini da bozar. }
+  LDuz := GlobalFormFactory.Get<TDuzTest>('duz-kapanis');
+  LDuz.Show;
+  LDuz.Close;                      // kopru AutoFree: caFree -> Release
+  Application.ProcessMessages;     // CM_RELEASE burada islenir
+  Chk(not SozlukteVar('duz-kapanis'),
+    '31 duz form kapaninca sozluk kaydi dustu (sarkan isaretci yok)');
+end;
+
+procedure SingletonDavranisi;
+var
+  LBir, LIki, LAlt: TForm;
+  LGet: TRadTest;
+  LOnce: Integer;
+  LFabrika: TFormFactory;
+  LHata: Boolean;
+begin
+  Writeln;
+  Writeln('=== TFormHelper._Singleton: tek ornek, fabrika ile ayni cekirdek ===');
+
+  LOnce := GYaratmaSayaci;
+  LBir := TRadTest._Singleton;
+  Chk(Assigned(LBir) and (LBir is TRadTest) and (GYaratmaSayaci = LOnce + 1),
+    '23 ilk cagri formu yaratti');
+
+  LOnce := GYaratmaSayaci;
+  LIki := TRadTest._Singleton;
+  Chk((LIki = LBir) and (GYaratmaSayaci = LOnce),
+    '24 ikinci cagri AYNI ornegi dondurdu, kurucu calismadi');
+
+  LBir.Show;
+  LBir.WindowState := wsMinimized;
+  Application.ProcessMessages;
+  TRadTest._Singleton;
+  Chk(LBir.WindowState = wsNormal, '25 kucultulmus form normale dondu');
+
+  LOnce := GYaratmaSayaci;
+  LAlt := TRadTestAlt._Singleton;
+  Chk((LAlt <> LBir) and (LAlt.ClassType = TRadTestAlt) and (GYaratmaSayaci = LOnce + 1),
+    '26 alt sinif acikken taban sinifin ornegi DONMEDI (tam sinif eslesmesi)');
+
+  Chk(TRadTest(LBir)._AutoFree,
+    '27 _Singleton Get<T> ile ayni sozlesme: _AutoFree=True');
+
+  LGet := GlobalFormFactory.Get<TRadTest>;
+  Chk(LGet = LBir, '28 Get<T> ile _Singleton ayni ornegi paylasiyor (tek cekirdek)');
+
+  LOnce := GYaratmaSayaci;
+  LBir.Free;
+  LIki := TRadTest._Singleton;
+  Chk(GYaratmaSayaci = LOnce + 1,
+    '29 serbest birakilan formdan sonra YENI ornek yaratildi (sarkan kayit yok)');
+  if GYaratmaSayaci = LOnce then
+    Exit;   // 29 kaldiysa LIki olu isaretcidir: asagidaki Free cift serbest birakip testi kilitlerdi
+
+  LFabrika := GlobalFormFactory;
+  GlobalFormFactory := nil;
+  LHata := False;
+  try
+    try
+      TRadTest._Singleton;
+    except
+      on E: Exception do
+        LHata := Pos('GlobalFormFactory', E.Message) > 0;
+    end;
+  finally
+    GlobalFormFactory := LFabrika;
+  end;
+  Chk(LHata, '30 fabrika kurulmamisken acik hata verdi');
+
+  LIki.Free;
+  LAlt.Free;
+  Application.ProcessMessages;
+end;
+
 begin
   GOk := 0;
   GFail := 0;
@@ -352,6 +454,8 @@ begin
     ShowWaitDavranisi;
     SarkanIsaretci;
     CokluDinleyici;
+    DuzFormKaydiDusuyor;
+    SingletonDavranisi;
   except
     on E: Exception do
     begin

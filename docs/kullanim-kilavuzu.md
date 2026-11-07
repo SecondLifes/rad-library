@@ -28,7 +28,7 @@ Bütün kütüphane, hostlar gibi `{$Q+}` ve `{$R+}` açıkken test edilir.
 1. ERP masaüstü, komutlar ve arama: `TRADCommands`, `TRADDesktopView`/`TRadDesktop`, `TRadSearchBox`
 2. Form durumu ve form özelleştirici: `TRadFormState`, `TRadPropertiesStore`, depolar, `TRadFormCustomizer`
 3. Veritabanı katmanı: `TRadConnection`, `TRadQuery`, `TRadUnitOfWork`, `TRadEventHandler`, `TRadFieldCascade`, `rad.sqlfilter`, `rad.searchexpr`, özel alanlar, `Help.DB`/`Help.uni`
-4. DevExpress editörleri ve diğer görsel bileşenler: lookup/combo zinciri, check combo, `TRadPermission`, `TRadActionList`, `TRadFormTabs`
+4. DevExpress editörleri ve diğer görsel bileşenler: lookup/combo zinciri, check combo, `TRadPermission`, `TRadActionList`, form yaratma (`TFormHelper`, `TFormFactory`), `TRadFormTabs`
 5. Script sistemi: host tarafı kurulum
 6. Çekirdek servisler: `rad`, `rad.core`, `rad.cache`, `rad.config`, `rad.cipher`, `rad.cmd`, `rad.eventbus`, `rad.thread`, `rad.worker`, tarih, yardımcılar
 7. Kodda bulunan ve henüz düzeltilmemiş hatalar
@@ -723,6 +723,42 @@ if Perm1.Data.Get('stok.ekle') then ...
     Host kendi kancasını `Help.Dev` yüklenmeden önce atarsa ona dokunulmaz.
   - `TRadActionList.OnSave` bildirilmiş ama hiç çağrılmıyor; `OnLoad` yalnız `Loaded`'da çağrılıyor.
   - `rad.vcl` boş bir birim; içinde tip yok.
+
+### Form yaratma: TFormHelper ve TFormFactory (`Help.vcl`)
+
+Formu yaratmanın, tek örnek açmanın ve modal göstermenin tek yolu. `TFormHelper` her `TCustomForm`
+sınıfına sınıf metodu ekler (`TKasa_K._Modal`); `TFormFactory` tek örnekleri bir sözlükte tutar ve
+form olaylarını dinleyicilere dağıtır.
+
+- **Birim:** `Help.vcl` (çekirdek; RadKon).
+- **Kurulum:** `GlobalFormFactory` kendiliğinden yaratılmaz. Uygulama, ana formdan önce kurar:
+  `GlobalFormFactory := TFormFactory.Create;` (ERPPlus bunu `ERPPlus.dpr`'da yapar).
+
+```pascal
+TKasa_Liste._Singleton(fsMDIChild)._SetStateMaximized;   // açıksa öne gelir, yoksa yaratılır
+if TKasa_K._Modal = mrOk then ...                         // yaratır, gösterir, serbest bırakır
+```
+
+| Üye | İmza | Ne yapar |
+|---|---|---|
+| `_New` | `class function _New(const AFormStyle: TFormStyle=fsNormal; AOwner: TComponent = nil):TForm` | Her çağrıda yeni form. Sözlüğe kaydetmez, AutoFree bağlamaz |
+| `_Singleton` | `class function _Singleton(const AFormStyle: TFormStyle = fsNormal; AOwner: TComponent = nil): TForm` | Bu sınıfın açık örneği varsa küçültülmüşse normale döndürüp öne getirir, yoksa yaratır. `GlobalFormFactory.GetForm` ile çalışır |
+| `_Modal` | `class function _Modal(const APosition:TPosition = TPosition.poScreenCenter; const AOnCreate:TProc<TCustomForm>=nil; const AOnBeforeFree:TProc<TCustomForm>=nil):TModalResult` | Yaratır (sahipsiz), modal gösterir, kapanınca serbest bırakır |
+| `_SetAutoFree` | `function _SetAutoFree(const aAutoFree:Boolean):TCustomForm` | `TRadFormBase` kapanınca kendini serbest bıraksın |
+| `_SetStateMaximized` | `function _SetStateMaximized:TCustomForm` | Pencereyi büyütür (zincirlenir) |
+| `TFormFactory.Get<T>` | `function Get<T: TForm>(const AUniqueName: string = ''; const AFormStyle: TFormStyle = fsNormal; AOwner: TComponent = nil): T` | `AUniqueName` boşsa tek örnek (anahtar sınıf adı), doluysa o adla ayrı örnek |
+| `TFormFactory.GetForm` | `function GetForm(AClass: TFormClass; const AUniqueName: string = ''; const AFormStyle: TFormStyle = fsNormal; AOwner: TComponent = nil): TForm` | `Get<T>`'nin sınıf referanslı hâli; `Get<T>` ve `_Singleton` bunu kullanır |
+| `TFormFactory.New<T>` / `NewForm` | `function NewForm(AClass: TFormClass; const AFormStyle: TFormStyle; AOwner: TComponent = nil): TForm` | `_New` + AutoFree; düz `TForm`'a olay köprüsü takar |
+
+- **Dikkat:**
+  - **`_Singleton` ile `Get<T>` aynı örneği paylaşır** (ikisi de sınıf adını anahtar alır). `_New` ise sözlüğe
+    hiç yazmaz: aynı formu bir yerden `_New`, başka yerden `_Singleton` ile açmak iki örnek üretir. Tek
+    örnek istenen formu her yerde `_Singleton` (ya da `Get<T>`) ile açın.
+  - **Tam sınıf eşleşmesi:** `TKasa_Liste` açıkken `TKasa_ListeOzel._Singleton` (türev) ayrı bir örnek açar.
+  - `GlobalFormFactory` kurulmamışsa `_Singleton` açık bir hata verir; `_New` ve `_Modal` fabrikasız çalışır.
+  - Aynı `AUniqueName` farklı bir sınıfla kullanılırsa `Get<T>`/`GetForm` hata verir (yanlış tipte form dönmez).
+  - Modal formu `_Singleton` ile açmayın; `_Modal` formu kendi serbest bırakır.
+  - Spec: yok. Davranış testleri `src/test/scratch/rad_formfactory` (31 kontrol).
 
 ### TRadFormTabs (`rad.tms.formtabs`)
 

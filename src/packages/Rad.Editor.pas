@@ -61,7 +61,7 @@ type
      procedure Edit; override;
   end;
 
-  TRadPermissonEditor = class(TComponentEditorBase)
+  TRadPermissionEditor = class(TComponentEditorBase)
     public
      procedure Edit; override;
      function GetItem:TArray<string>;override;
@@ -171,7 +171,7 @@ type
 procedure Register;
 begin
   //RegisterComponentEditor(TAksaPropertiesStore,TAksaPropertiesStoreEditor);
-  RegisterComponentEditor(TRadPermission,TRadPermissonEditor);
+  RegisterComponentEditor(TRadPermission,TRadPermissionEditor);
   RegisterComponentEditor(TRadPropertiesStore,TRadFormStateEditor);
   RegisterPropertyEditor(TypeInfo(TRadStateItems), TRadPropertiesStore, 'Items', TRadStateItemsProperty);
   RegisterComponentEditor(TRadFormCustomizer, TRadFormCustomizerEditor);
@@ -341,8 +341,6 @@ begin
   Result := ['Kullan'#305'c'#305' '#304'zinleri...'];
 end;
 
-{ TAksaPermissonEditor }
-
 { TRadChainAuditEditor }
 
 function TRadChainAuditEditor.GetItem: TArray<string>;
@@ -377,19 +375,19 @@ begin
     ShowMessage(LRapor);
 end;
 
-procedure TRadPermissonEditor.Edit;
+procedure TRadPermissionEditor.Edit;
 begin
   TRadPermission(GetComponent).Edit;
   Designer.Modified;
 end;
 
-procedure TRadPermissonEditor.ExecuteVerb(Index: Integer);
+procedure TRadPermissionEditor.ExecuteVerb(Index: Integer);
 begin
   Edit;
 
 end;
 
-function TRadPermissonEditor.GetItem: TArray<string>;
+function TRadPermissionEditor.GetItem: TArray<string>;
 begin
    Result:=['Düzenle']
 end;

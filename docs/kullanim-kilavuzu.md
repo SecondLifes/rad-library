@@ -119,7 +119,7 @@ TRadDesktop.Kapat;   // kapanışta: bekleyen kaydı yazar, görünüm olduğu g
 - **Menü ağacı:** `TRadDesktop.MenuAgaci(TreeList, MainMenu, Images, Owner)` bir `TRadDeskMenuTree` döner. Kur'dan bağımsızdır.
   - Girişten ve her yetki/menü değişikliğinden sonra `Doldur` çağırın.
   - `Suz(Metin)` filtreler.
-  - Tıklama ya da Enter, menü öğesinin `Click`'ini çalıştırır.
+  - Çift tıklama ya da Enter, menü öğesinin `Click`'ini çalıştırır. Tek tıklama yalnız grubu açıp kapatır.
 - **Script widget'ları:** `TRadDeskScriptWidgets` (`rad.desktop.script`, RadScriptTms) kütüphane scriptlerini widget olarak yükler.
   - `Create`, ardından `Load(ScriptStore, TRadDesktop.Widgets)`.
   - Her `<Kod>_Yenile(W)` rutini `script:<Kod>` widget'ı olur.

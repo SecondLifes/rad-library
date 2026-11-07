@@ -24,6 +24,11 @@ that break something else in the kit.
 
 ## [Unreleased]
 
+### Changed — menü ağacı çift tıklamayla çalıştırır
+
+- `rad.desktop.menutree`: `TRadDeskMenuTree` menü öğesini artık tek tıklamada değil çift tıklamada (ya da
+  Enter ile) çalıştırır; ağacın `OnClick` yerine `OnDblClick`'ini zincirler. Tek tıklama grubu açıp kapatır.
+
 ### Added — skin paletinin renkleri: `TRadDeskSkin.PaletteColors`
 
 - `rad.desktop.theme`: `TRadDeskSkin.PaletteColors` (aktif skin ya da verilen painter) aktif paletin

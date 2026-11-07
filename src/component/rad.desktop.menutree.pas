@@ -32,7 +32,7 @@ type
     FFilter: string;
     FFilled: Boolean;
     FPending: TMenuItem;
-    FOldClick: TNotifyEvent;
+    FOldDblClick: TNotifyEvent;
     FOldKeyDown: TKeyEvent;
     procedure Track(AItem: TMenuItem);
     procedure UntrackAll;
@@ -47,7 +47,7 @@ type
     function ApplyFilter(AParent: TcxTreeListNode; const APath: string): Boolean;
     procedure Activate(ANode: TcxTreeListNode);
     procedure RunPending;
-    procedure TreeClick(Sender: TObject);
+    procedure TreeDblClick(Sender: TObject);
     procedure TreeKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
     class function KeyOf(ANode: TcxTreeListNode): string; static;
   protected
@@ -127,9 +127,9 @@ begin
   FTree.OptionsBehavior.HotTrack := True;
   // Grup tek tıklamayla açılıp kapanır; çift tıklama ikinci kez çevirmesin.
   FTree.OptionsBehavior.ExpandOnDblClick := False;
-  FOldClick := FTree.OnClick;
+  FOldDblClick := FTree.OnDblClick;
   FOldKeyDown := FTree.OnKeyDown;
-  FTree.OnClick := TreeClick;
+  FTree.OnDblClick := TreeDblClick;
   FTree.OnKeyDown := TreeKeyDown;
 end;
 
@@ -142,7 +142,7 @@ begin
     FTree.RemoveFreeNotification(Self);
     if not (csDestroying in FTree.ComponentState) then
     begin
-      FTree.OnClick := FOldClick;
+      FTree.OnDblClick := FOldDblClick;
       FTree.OnKeyDown := FOldKeyDown;
       FTree.Clear;
     end;
@@ -151,7 +151,7 @@ begin
     FMenu.RemoveFreeNotification(Self);
   FTree := nil;
   FMenu := nil;
-  FOldClick := nil;
+  FOldDblClick := nil;
   FOldKeyDown := nil;
   FFilled := False;
   FFilter := '';
@@ -458,10 +458,10 @@ begin
     end;
 end;
 
-procedure TRadDeskMenuTree.TreeClick(Sender: TObject);
+procedure TRadDeskMenuTree.TreeDblClick(Sender: TObject);
 begin
-  if Assigned(FOldClick) then
-    FOldClick(Sender);
+  if Assigned(FOldDblClick) then
+    FOldDblClick(Sender);
   // Genişletme düğmesine tıklama ağacın kendi işidir; iki kez çevrilmesin.
   if Assigned(FTree) and FTree.HitTest.HitAtNode and not FTree.HitTest.HitAtButton then
     Activate(FTree.HitTest.HitNode);

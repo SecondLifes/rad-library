@@ -24,6 +24,17 @@ that break something else in the kit.
 
 ## [Unreleased]
 
+### Fixed — `Help.DB` JSON metin değerleri
+
+- `TDataSetHelper._ToJSONObject` / `_ToJSONArray` (ve iç içe veri kümeleri) metin alanlarını tırnaksız
+  yazıyordu: `{"ad":abc}`. `WriteFieldJson` `AddJsonEscapeString` kullanıyordu; bu yöntem yalnız kaçışlar,
+  tırnak eklemez (`mormot.core.json`). Çıktıyı PostgreSQL `jsonb` reddediyor, mORMot'un kendi ayrıştırıcısı
+  ise kabul ediyordu, bu yüzden fark edilmedi. Artık `"abc"`.
+- Yeni test `src/test/scratch/rad_helpdb_json/` (`HelpDbJsonTest.dpr`, `build_and_run.bat`): metin, sayı,
+  boş metin, dışlanan alan, `_FromJson` ile geri okuma. Önce kırmızı (2 hata), sonra Win32 ve Win64 6/6.
+- Bilinen, düzeltilmedi: `SetFieldFromJsonValue` `ftFloat`/`ftBCD`/`ftFMTBcd` alanlarını
+  `Iso8601ToDateTime` ile, yani tarih olarak çözüyor; `WriteFieldJson` BCD'yi `Double`'a çevirerek yazıyor.
+
 ### Breaking — komut kataloğu bileşen oldu (`docs/specs/rad.commands.md`)
 
 - Kaldırıldı: `TRadDesktop.Ekle`, `EkleAksiyonlar`, `EkleMenu`, `Izin`, `TRadDesktop.Commands`;

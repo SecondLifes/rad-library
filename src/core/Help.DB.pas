@@ -228,7 +228,12 @@ begin
     ftCurrency:
       W.AddCurr(AField.AsCurrency);
     ftString, ftWideString, ftMemo, ftWideMemo:
+    begin
+      // AddJsonEscapeString yalnız kaçışlar, tırnak eklemez (mormot.core.json).
+      W.Add('"');
       W.AddJsonEscapeString(AField.AsWideString.Trim);
+      W.Add('"');
+    end;
     ftDate:
     begin
       dt := AField.AsDateTime;

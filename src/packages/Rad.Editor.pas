@@ -1,4 +1,4 @@
-
+ï»¿
 unit Rad.Editor;
 
 
@@ -282,7 +282,7 @@ end;
 
 function TAksaPropertiesStoreEditor.GetItem: TArray<string>;
 begin
-  Result:=['Düzenle']
+  Result:=['DÃ¼zenle']
 end;
 
 { TRadFormStateEditor }
@@ -389,7 +389,7 @@ end;
 
 function TRadPermissionEditor.GetItem: TArray<string>;
 begin
-   Result:=['Düzenle']
+   Result:=['DÃ¼zenle']
 end;
 
 { TListBase }
@@ -513,7 +513,7 @@ var
  edt:IComponentEditor;
 begin
 
-  // Designer üzerinden property'yi bul, Edit'i tetikle
+  // Designer Ã¼zerinden property'yi bul, Edit'i tetikle
   //edt:=GetComponentEditor(Component,Designer);
   //GetComponentProperties()
 

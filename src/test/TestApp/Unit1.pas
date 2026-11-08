@@ -1,4 +1,4 @@
-unit Unit1;
+ï»¿unit Unit1;
 
 interface
 
@@ -103,7 +103,7 @@ s:string;
 
 begin
  Memo1.Lines.Clear;
-    //s:= rad.json.NewJson('').SetStr('Adý','Emrah').SetStr('soyad','BAÞPINAR').SetInt('phone',5555575595).ToJson;
+    //s:= rad.json.NewJson('').SetStr('AdÄ±','Emrah').SetStr('soyad','BAÅžPINAR').SetInt('phone',5555575595).ToJson;
 {
 SetLength(TRadApp.Config.Connection.FArgStr,2);
 SetLength(TRadApp.Config.Connection.FArgInt,2);
@@ -118,11 +118,11 @@ TRadApp.Config.Connection.Port:=1452;
 TRadApp.Config.Connection.UserName :='emrah';
 TRadApp.Config.Connection.Passport:='02450350';
 TRadApp.Config.Connection.BeniHatirla:=True;
-TRadApp.Config.Connection.FDeneme.Ad:='Þenay';
-TRadApp.Config.Connection.FDeneme.Soyad:='BAÞPINAR';
+TRadApp.Config.Connection.FDeneme.Ad:='Åženay';
+TRadApp.Config.Connection.FDeneme.Soyad:='BAÅžPINAR';
 TRadApp.Config.Connection.FDeneme.yas:=48;
 }
-TRadApp.Config.AddOrSet('emr.string','Emrah BAÞPINAR');
+TRadApp.Config.AddOrSet('emr.string','Emrah BAÅžPINAR');
 TRadApp.Config.AddOrSet('emr.int',14725);
 TRadApp.Config.AddOrSet('float',12.99);
 TRadApp.Config.AddOrSet('DateTime',Now);
@@ -162,7 +162,7 @@ CFluentGenDefaultOptions,fumMergeRegions
  }
 exit;
  //  var AES:=TAESEncryptionFluent.Create(TAESEncryption.Create(nil),True);
- //  Memo1.Lines.Text := AES.SetAType(atECB).SetOutputFormat(base64url).SetKeyLength(kl128).SetKey('8l6x0rszJkcUviIX4BR-Hg==').Encrypt('Emrah BAÞPINAR')
+ //  Memo1.Lines.Text := AES.SetAType(atECB).SetOutputFormat(base64url).SetKeyLength(kl128).SetKey('8l6x0rszJkcUviIX4BR-Hg==').Encrypt('Emrah BAÅžPINAR')
  // Memo1.Lines.Text:=GenerateFluentCode(TAESEncryption);
 end;
 

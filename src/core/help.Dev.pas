@@ -1,4 +1,4 @@
-unit Help.Dev;
+ï»¿unit Help.Dev;
 
 interface
 
@@ -256,20 +256,20 @@ begin
 end;
 begin
 
-    Up(Self.Append,0,'Kayýt Ekle');
-    Up(Self.Cancel,1,'Düzenlemeyi Ýptal Et');
-    Up(Self.Delete,2,'Aktif Kaydý Sil');
-    Up(Self.Edit,3,'Kaydý Düzenle');
-    Up(Self.Filter,4,'Filtre Oluþtur');
-    Up(Self.First,5,'Ýlk Kayýt');
+    Up(Self.Append,0,'KayÄ±t Ekle');
+    Up(Self.Cancel,1,'DÃ¼zenlemeyi Ä°ptal Et');
+    Up(Self.Delete,2,'Aktif KaydÄ± Sil');
+    Up(Self.Edit,3,'KaydÄ± DÃ¼zenle');
+    Up(Self.Filter,4,'Filtre OluÅŸtur');
+    Up(Self.First,5,'Ä°lk KayÄ±t');
     Up(Self.GotoBookmark,6,'Yerimi ne git');
-    Up(Self.Insert,7,'Kayýt Ekle');
-    Up(Self.Last,8,'Son Kayýt');
-    Up(Self.Next,9,'Sonraki Kayýt');
+    Up(Self.Insert,7,'KayÄ±t Ekle');
+    Up(Self.Last,8,'Son KayÄ±t');
+    Up(Self.Next,9,'Sonraki KayÄ±t');
     Up(Self.NextPage,10,'Sonraki Sayfa');
     Up(Self.Post,11,'Kaydet');
-    Up(Self.Prior,12,'Önceki kayýt');
-    Up(Self.PriorPage,13,'Önceki Sayfa');
+    Up(Self.Prior,12,'Ã–nceki kayÄ±t');
+    Up(Self.PriorPage,13,'Ã–nceki Sayfa');
     Up(Self.Refresh,14,'Yenile');
     Up(Self.SaveBookmark,15,'Yerimi Kaydet');
     Self.GotoBookmark.Visible:=False;

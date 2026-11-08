@@ -1,4 +1,4 @@
-unit rad.eventbus.Tests;
+﻿unit rad.eventbus.Tests;
 
 interface
 

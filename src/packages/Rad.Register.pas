@@ -1,4 +1,4 @@
-
+ï»¿
 unit Rad.Register;
 
 interface
@@ -73,14 +73,14 @@ implementation
 
 initialization
 
-  //RegisterEditRepositoryItem(TEditRepositoryFilterLookupEditItem, 'TEditRepositoryFilterLookupEditItem');//   ayraç |
-  RegisterEditRepositoryItem(TRadComboBoxRepository, 'Rad ComboBox');//   ayraç |
+  //RegisterEditRepositoryItem(TEditRepositoryFilterLookupEditItem, 'TEditRepositoryFilterLookupEditItem');//   ayraÃ§ |
+  RegisterEditRepositoryItem(TRadComboBoxRepository, 'Rad ComboBox');//   ayraÃ§ |
   RegisterEditRepositoryItem(TRadCheckComboBoxRepository, 'Rad CheckComboBox');
   RegisterEditRepositoryItem(TRadButtonEditRepository, 'Rad ButtonEdit');
   RegisterEditRepositoryItem(TRadImageComboBoxRepository, 'Rad ImageComboBox');
   RegisterEditRepositoryItem(TRadExtLookupComboBoxRepository, 'Rad ExtLookupComboBox');
   RegisterEditRepositoryItem(TRadPopupEditRepository, 'Rad PopupEdit');
-  RegisterEditRepositoryItem(TRadLookupComboBoxRepository, 'Rad LookupComboBox');//   ayraç |
+  RegisterEditRepositoryItem(TRadLookupComboBoxRepository, 'Rad LookupComboBox');//   ayraÃ§ |
 
   //GetRegisteredEditProperties.Register(TAkComboBoxDBProperties, 'TcxEditRepositoryComboBoxDBItem');
   //FilterEditsController.Register(TAkComboBoxDBProperties, TcxFilterComboBoxHelper);

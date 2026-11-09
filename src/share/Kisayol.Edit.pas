@@ -67,6 +67,7 @@ type
     function IsKeyUses(const AAct:TAction):Boolean;
     procedure ViewCols(AView: TcxCustomGridTableView; out AIdx, AName, AKey: TcxGridColumn);
     function IdxCol(AView: TcxCustomGridTableView): TcxGridColumn;
+    procedure HotKeyAta(AKisayol: TShortCut);
 
   public
     { Public declarations }
@@ -74,12 +75,14 @@ type
    procedure AddAction(const AList: TActionList);
    procedure AddList(const arg: TArray<TActionList>);
   class function Edit(const AOwner: TComponent):Boolean;
+  /// <summary>ShortCutToText gibi; numerik '/' tusunu 'Num /' olarak verir.</summary>
+  class function KisayolMetni(AKisayol: TShortCut): string; static;
   end;
 
 
 
 implementation
-  uses rad.rtl;
+  uses rad.rtl, Winapi.CommCtrl;
 {$R *.dfm}
   var
    Kisayol_Edit: TKisayol_Edit;
@@ -171,7 +174,7 @@ begin
  if (ActiveAct <> nil) and (TcxPopupEditAccess(LEd).PopupWindow.ModalResult = mrOk) then
   begin
     ActiveAct.ShortCut:=HotKey1.HotKey;
-    LEd.EditingText:=ShortCutToText(ActiveAct.ShortCut);
+    LEd.EditingText:=KisayolMetni(ActiveAct.ShortCut);
     LEd.PostEditValue;
   end;
 end;
@@ -188,7 +191,7 @@ begin
     //TextToShortCut(ActiveAct.ShortCut);
     ActiveAct:=ArgAct[Integer(cxG.ActiveView.DataController.Values[i,
       IdxCol(TcxCustomGridTableView(cxG.ActiveView)).Index])];
-    HotKey1.HotKey:=ActiveAct.ShortCut; //cxG.ActiveView.DataController.Values[i,colKey.Index];
+    HotKeyAta(ActiveAct.ShortCut);
   end;
 
 end;
@@ -355,7 +358,7 @@ begin
         j:=view.DataController.AppendRecord;
         view.DataController.Values[j,LIdx.Index]:=i;
         view.DataController.Values[j,LName.Index]:=StripHotkey(act.Caption);
-        view.DataController.Values[j,LKey.Index]:=ShortCutToText(act.ShortCut);
+        view.DataController.Values[j,LKey.Index]:=KisayolMetni(act.ShortCut);
         view.DataController.PostEditingData;
       end;
       Inc(i);
@@ -406,6 +409,34 @@ var
   LName, LKey: TcxGridColumn;
 begin
   ViewCols(AView, Result, LName, LKey);
+end;
+
+procedure TKisayol_Edit.HotKeyAta(AKisayol: TShortCut);
+begin
+  { THotKey.SetHotKey genisletilmis tus bitini (HOTKEYF_EXT) gondermez; numerik '/'
+    kutuda '.' gorunur. Modifiers'in bit sirasi HOTKEYF_SHIFT/CONTROL/ALT ile aynidir. }
+  HotKey1.HotKey := AKisayol;
+  if LoByte(Word(AKisayol)) = VK_DIVIDE then
+    SendMessage(HotKey1.Handle, HKM_SETHOTKEY,
+      MakeWord(VK_DIVIDE, Byte(HotKey1.Modifiers) or HOTKEYF_EXT), 0);
+end;
+
+class function TKisayol_Edit.KisayolMetni(AKisayol: TShortCut): string;
+const
+  CGenisletilmis = 1 shl 24;
+var
+  LAd: array[0..63] of Char;
+begin
+  { ShortCutToText tus adini genisletilmis bit olmadan sorar: numerik '/' (VK_DIVIDE)
+    '.' gorunur ve Ctrl+. ile ayirt edilemez. O tusun adi Windows'tan bu bitle alinir. }
+  if (LoByte(Word(AKisayol)) <> VK_DIVIDE) or (GetKeyNameText(
+    Integer(MapVirtualKey(VK_DIVIDE, MAPVK_VK_TO_VSC) shl 16) or CGenisletilmis, LAd, Length(LAd)) = 0) then
+    Exit(ShortCutToText(AKisayol));
+  Result := '';
+  if AKisayol and scCtrl <> 0 then Result := Result + GetMenuKeyCap(mkcCtrl);
+  if AKisayol and scAlt <> 0 then Result := Result + GetMenuKeyCap(mkcAlt);
+  if AKisayol and scShift <> 0 then Result := Result + GetMenuKeyCap(mkcShift);
+  Result := Result + LAd;
 end;
 
 initialization

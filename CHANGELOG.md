@@ -24,6 +24,14 @@ that break something else in the kit.
 
 ## [Unreleased]
 
+### Fixed — Kısayollar editörü numerik `/` tuşunu `.` gösteriyordu
+
+- `Kisayol.Edit`: Ctrl+Num / ile Ctrl+. listede ikisi de "Ctrl+." görünüyordu (`ShortCutToText` tuş adını
+  genişletilmiş tuş biti olmadan sorar; Türkçe Q'da `VK_DIVIDE` adı `.` çıkar). Yeni
+  `TKisayol_Edit.KisayolMetni` (public, static) bu tuşu "Num /" verir, diğerlerinde `ShortCutToText` ile
+  aynıdır; liste ve düzenleme kutusu onu kullanır. Kısayol kutusu (`HotKey1`) mevcut Num / kısayolunu
+  `HOTKEYF_EXT` ile gösterir. VCL menüleri kendi `ShortCutToText`'iyle çizdiği için orada hâlâ "Ctrl+." görünür.
+
 ### Changed — menü ağacı çift tıklamayla çalıştırır
 
 - `rad.desktop.menutree`: `TRadDeskMenuTree` menü öğesini artık tek tıklamada değil çift tıklamada (ya da

@@ -70,6 +70,12 @@ type
     procedure LoadState(const ADoc: IDocDict);
   end;
 
+  /// <summary>Optional on an IRadStateful: LoadState also runs, with an empty document, when there is no
+  /// usable saved section (first run, another version), so it can show its own defaults.</summary>
+  IRadStateAlways = interface
+    ['{0B6C2F4E-9D71-4A38-B5E2-7C1F3A9D6E42}']
+  end;
+
   /// <summary>Optional on an IRadStateful: a saved section of another version is not loaded.</summary>
   IRadStateVersion = interface
     ['{8C2A3D71-6F0B-4E5A-9B1C-2D7E4F6A8B90}']
@@ -122,8 +128,7 @@ type
     class function VersionMatches(const ADoc: IDocDict; AVersion: Integer): Boolean; static;
     class function Ppi(const ADoc: IDocDict): Integer; static;
     /// <summary>The section by reference: valid only until a key is added to or removed from ADoc.</summary>
-    class function Section(const ADoc: IDocDict; const AName: RawUtf8;
-      out ASection: IDocDict): Boolean; static;
+    class function Section(const ADoc: IDocDict; const AName: RawUtf8; out ASection: IDocDict): Boolean; static;
     /// <summary>Version saved for 'custom/Name' or 'ext/Name'; a missing entry counts as 0.</summary>
     class function SectionVersion(const ADoc: IDocDict; const AKey: RawUtf8): Integer; static;
     /// <summary>Records it only when not 0, so old records and version-less participants stay as they were.</summary>
@@ -132,7 +137,30 @@ type
     class function MapValue(const ADoc: IDocDict; const AMap, AKey: RawUtf8): Int64; static;
     /// <summary>Records it only when not 0.</summary>
     class procedure SetMapValue(const ADoc: IDocDict; const AMap, AKey: RawUtf8; AValue: Int64); static;
+    /// <summary>A saved record's bytes as a document; False and AError for anything else.</summary>
+    class function Parse(const AData: RawByteString; out ADoc: IDocDict; out AError: string): Boolean; static;
+    /// <summary>Hash of the content without savedAt, which it removes from ADoc.</summary>
+    class function ContentHash(const ADoc: IDocDict): Cardinal; static;
+    /// <summary>Writes savedAt (UTC) into ADoc.</summary>
+    class procedure Stamp(const ADoc: IDocDict); static;
   end;
+
+  /// <summary>Application-wide participants. rad.formstate.dev adds its grid and layout providers in its
+  /// initialization; a host never calls this.</summary>
+  TRadStateProviders = class abstract
+  strict private
+    class var FList: TArray<IRadStateProvider>;
+  public
+    /// <summary>Adds AProvider; one with the same Name is replaced.</summary>
+    class procedure Add(const AProvider: IRadStateProvider); static;
+    class procedure Remove(const AName: RawUtf8); static;
+    class function All: TArray<IRadStateProvider>; static;
+  end;
+
+const
+  /// <summary>Provider names TRadAppStorage.SaveGrids and SaveLayouts switch off.</summary>
+  RAD_STATE_PROVIDER_GRID = 'cxgrid';
+  RAD_STATE_PROVIDER_LAYOUT = 'dxlayout';
 
 implementation
 
@@ -488,6 +516,64 @@ begin
     LMap.I[AKey] := AValue;
     ADoc.D[AMap] := LMap; // stores a copy, so it is filled first
   end;
+end;
+
+class function TRadStateDoc.Parse(const AData: RawByteString; out ADoc: IDocDict; out AError: string): Boolean;
+var
+  LData: TDocVariantData;
+begin
+  ADoc := nil;
+  AError := '';
+  // DocDict() accepts broken JSON silently (verified-api-traps.md); InitJson reports it.
+  if (AData = '') or (AData[1] <> '{') or not LData.InitJson(AData, JSON_FAST_FLOAT) or
+    (LData.Kind <> dvObject) then
+    AError := 'not a JSON object (an encrypted record from an older version cannot be read)'
+  else
+  begin
+    ADoc := DocDictCopy(LData); // DocDict(LData) would be a weak reference to this stack record
+    if not IsSupported(ADoc) then
+      AError := 'unsupported schema';
+  end;
+  Result := AError = '';
+  if not Result then
+    ADoc := nil;
+end;
+
+class function TRadStateDoc.ContentHash(const ADoc: IDocDict): Cardinal;
+var
+  LJson: RawUtf8;
+begin
+  // savedAt changes on every save; leaving it out lets an unchanged form skip the write.
+  ADoc.Del(RAD_STATE_FIELD_SAVED_AT);
+  LJson := ADoc.Json;
+  Result := crc32c(0, pointer(LJson), Length(LJson));
+end;
+
+class procedure TRadStateDoc.Stamp(const ADoc: IDocDict);
+begin
+  ADoc.U[RAD_STATE_FIELD_SAVED_AT] := NowUtcToString(True, 'T') + 'Z';
+end;
+
+{ TRadStateProviders }
+
+class procedure TRadStateProviders.Add(const AProvider: IRadStateProvider);
+begin
+  Remove(AProvider.Name);
+  FList := FList + [AProvider];
+end;
+
+class procedure TRadStateProviders.Remove(const AName: RawUtf8);
+var
+  I: Integer;
+begin
+  for I := High(FList) downto 0 do
+    if FList[I].Name = AName then
+      Delete(FList, I, 1);
+end;
+
+class function TRadStateProviders.All: TArray<IRadStateProvider>;
+begin
+  Result := Copy(FList); // a provider may be removed while the caller walks the list
 end;
 
 end.

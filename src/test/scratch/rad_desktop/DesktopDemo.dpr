@@ -1,4 +1,4 @@
-program DesktopDemo;
+﻿program DesktopDemo;
 
 { rad.desktop demo. DesktopDemo.exe --shot <folder> writes PNG snapshots and exits; any error goes to
   <folder>\error.txt instead of a dialog, so an unattended run can never hang. }
@@ -68,7 +68,7 @@ var
 begin
   FOpen.Enabled := False;
   FClose.Enabled := True;
-  TRadDeskPickerForm.Execute(TRadDesktop.View.Commands.All, LIds);
+  TRadDeskPickerForm.Execute((Application.MainForm as TDemoForm).Desktop.Commands.All, LIds);
   Application.Terminate;
 end;
 

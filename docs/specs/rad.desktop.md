@@ -274,14 +274,19 @@ Masaüstü ExpressDashboards'a bağımlı değildir; RDS'de yönetici bu öğe t
   - `TRadDeskTheme`
 - **Cannot be aliased:** Enum değerleri. Bunlar `const` olarak yeniden verilir (`dkShortcut`, `gsBox`
   vb.).
-- **Setup call:**
-  - `TRadDesktop.Kur(AView, ARepository, AUser)` kaydı bağlar, şirket ve kullanıcı katmanlarını yükler.
-  - Komutlar Kur'da değil: formdaki `TRADCommands` (`Sources`, `OnAllow`) `TRADDesktopView.Commands`'a
-    bağlanır. `TRadDesktop.Ekle/EkleAksiyonlar/EkleMenu/Izin` 2026-11-05'te kaldırıldı.
-  - `TRadDesktop.EkleWidget(AProvider)` bir widget kaynağı ekler.
-  - `TRadDesktop.Kapat` bekleyen kaydı yazar.
-  - `TRadDesktop.MenuAgaci(ATree, AMenu, AImages, AOwner)` menü ağacını bağlar; `Kur`'dan bağımsızdır.
-- **Acceptance:** Demo uygulaması yalnız `rad.desktop` unit'ini ekleyerek çalışır.
+- **Setup call: yok (2026-11-09, kullanıcı kararı).** `TRadDesktop.Kur/EkleWidget/Kaydet/Sifirla/VarsayilanYap/Kapat`
+  kaldırıldı:
+  - Görünüm bir `IRadStateful` + `IRadStateAlways`: formun `TRadPropertiesStore.Items`'ına eklenir; seçimi
+    store yapar. Kullanıcı düzeni formun kaydındaki `custom.<görünüm adı>` bölümüdür.
+  - Şirket katmanı, o store'un `TRadAppStorage`'ında kullanıcısız `desktop\base` anahtarındadır
+    (`TRadDeskStore(AStorage)`: `LoadBase`, `Combine`, `SaveBase`).
+  - Komutlar formdaki `TRADCommands` (`Sources`, `OnAllow`) → `TRADDesktopView.Commands`.
+  - Widget'lar görünümün kendi listesi: `RegisterWidget(AProvider)`; saat başta vardır.
+  - Gecikmeli kayıt görünümde: `SaveDelayMs` sonra `TRadPropertiesStore.SaveFor(Self)`; `SaveNow` hemen yazar.
+    "Sıfırla" (`DoResetLayout`) kullanıcı bölümünü bırakır, "Şirket varsayılanı yap" (`DoSaveAsBase`) `CanEditBase` ile.
+  - Eski `desktop\user.<kullanıcı>` kaydı bir kez okunur, ilk kayıtta forma taşınıp silinir.
+  - `TRadDesktop.MenuAgaci(ATree, AMenu, AImages, AOwner)` kalır.
+- **Acceptance:** `src/test/unit/rad.desktop.view.Tests.pas` (`TDesktopStoreTests`) ve demo, Win32 + Win64.
 
 ## Uygulama notları ve ölçümler (2026-11-04)
 

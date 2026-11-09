@@ -1,8 +1,8 @@
 ﻿unit rad.formstate.dev;
 
 { DevExpress providers of the form-state system (docs/specs/rad.formcustomizer.md): every named
-  grid view and layout control of a form keeps the user's layout. Register them once:
-  TRadFormState.RegisterProvider(TRadGridStateProvider.Create). }
+  grid view and layout control of a form keeps the user's layout. Linking this unit registers both;
+  TRadAppStorage.SaveGrids and SaveLayouts switch them off. }
 
 interface
 
@@ -133,7 +133,7 @@ end;
 
 function TRadGridStateProvider.Name: RawUtf8;
 begin
-  Result := 'cxgrid';
+  Result := RAD_STATE_PROVIDER_GRID;
 end;
 
 function TRadGridStateProvider.Matches(AComponent: TComponent): Boolean;
@@ -156,7 +156,7 @@ end;
 
 function TRadLayoutStateProvider.Name: RawUtf8;
 begin
-  Result := 'dxlayout';
+  Result := RAD_STATE_PROVIDER_LAYOUT;
 end;
 
 function TRadLayoutStateProvider.Matches(AComponent: TComponent): Boolean;
@@ -173,5 +173,13 @@ procedure TRadLayoutStateProvider.RestoreFrom(AComponent: TComponent; AStream: T
 begin
   TdxCustomLayoutControl(AComponent).LoadFromStream(AStream);
 end;
+
+initialization
+  TRadStateProviders.Add(TRadGridStateProvider.Create);
+  TRadStateProviders.Add(TRadLayoutStateProvider.Create);
+
+finalization
+  TRadStateProviders.Remove(RAD_STATE_PROVIDER_GRID);
+  TRadStateProviders.Remove(RAD_STATE_PROVIDER_LAYOUT);
 
 end.

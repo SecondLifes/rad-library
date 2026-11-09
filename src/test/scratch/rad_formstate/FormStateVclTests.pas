@@ -1,7 +1,7 @@
 ﻿unit FormStateVclTests;
 
 { VCL integration tests of TRadPropertiesStore on DFM-loaded forms and a data module.
-  Every test runs against a fresh temporary file store. }
+  Every test runs against a fresh TRadAppStorage over a temporary folder. }
 
 interface
 
@@ -30,6 +30,7 @@ type
   TRadFormStateVclTests = class
   private
     FRoot: string;
+    FStorage: TRadAppStorage;
     function StateFile(const AName: string): string;
     function LoadDoc(const AName: RawUtf8): IDocDict;
     procedure PatchDoc(const AName: RawUtf8; const APatch: TProc<IDocDict>);
@@ -61,7 +62,7 @@ type
     [Test]
     procedure DataModule_RoundTrip_HasNoFormSection;
     [Test]
-    procedure Kapat_SavesFormsStillOpen;
+    procedure StorageFreedFirst_SavesFormsStillOpen;
     [Test]
     procedure ActionList_ShortcutsRoundTripThroughTheStore;
     [Test]
@@ -75,7 +76,13 @@ type
     [Test]
     procedure Provider_Failure_DoesNotStopOthers;
     [Test]
-    procedure Attach_StatefulWithoutItem_RoundTripsAndForgetsFreed;
+    procedure Provider_StorageSwitchOff_IsSkipped;
+    [Test]
+    procedure Stateful_ListedInItems_RoundTripsAndForgetsFreed;
+    [Test]
+    procedure Stateful_Always_GetsLoadStateWithoutRecord;
+    [Test]
+    procedure SaveFor_SavesOnlyTheStoresThatListIt;
     [Test]
     procedure ResetSaved_DeletesRecordAndBlocksSave;
     [Test]
@@ -83,11 +90,15 @@ type
     [Test]
     procedure StoredValue_TypeChange_ConvertsDesignValue;
     [Test]
-    procedure Storage_ExeFolderRootAndName_UsesThatFile;
+    procedure Storage_OwnAppStorageAndName_UsesThatFile;
     [Test]
-    procedure Storage_Encrypted_WorksWithAndWithoutKeyOthersStayPlain;
+    procedure Storage_None_LoadsAndSavesNothing;
     [Test]
-    procedure Storage_Unusable_LoadsAndSavesNothing;
+    procedure Storage_OldEncryptedRecord_OpensWithDesign;
+    [Test]
+    procedure Storage_Events_CarryKeyAndBytes;
+    [Test]
+    procedure OldDfm_RemovedProperties_StillLoad;
     [Test]
     procedure Measure_ThreeHundredPaths;
   end;
@@ -101,13 +112,15 @@ uses
   mormot.core.unicode,
   rad.formstate.core,
   rad.formstate.store,
+  FormStateTestHelper,
   FormStateTestA,
   FormStateTestTwo,
   FormStateTestDm,
+  FormStateTestLink,
   FormStateTestPlain;
 
 const
-  SCOPE = 'test';
+  SCOPE = TEST_USER;
 
 type
   /// Saves the owner's caption under ext.Name; counts loads, can refuse or fail.
@@ -129,10 +142,38 @@ type
   TFakeStateful = class(TComponent, IRadStateful, IRadStateVersion)
   public
     Value: Integer;
+    Loads: Integer;
     procedure SaveState(const ADoc: IDocDict);
     procedure LoadState(const ADoc: IDocDict);
     function StateVersion: Integer;
   end;
+
+  /// Shows its default (-1) when there is nothing saved.
+  TFakeAlways = class(TFakeStateful, IRadStateAlways)
+  end;
+
+  /// Records what TRadAppStorage hands to its events.
+  TEventLog = class
+  public
+    Keys: string;
+    Data: RawByteString;
+    procedure DoLoad(Sender: TRadAppStorage; const AKey: string; AData: PRawByteString; var AFound: Boolean);
+    procedure DoSave(Sender: TRadAppStorage; const AKey: string; AData: PRawByteString);
+  end;
+
+procedure TEventLog.DoLoad(Sender: TRadAppStorage; const AKey: string; AData: PRawByteString;
+  var AFound: Boolean);
+begin
+  Keys := Keys + 'load:' + AKey + ';';
+  AData^ := Data;
+  AFound := Data <> '';
+end;
+
+procedure TEventLog.DoSave(Sender: TRadAppStorage; const AKey: string; AData: PRawByteString);
+begin
+  Keys := Keys + 'save:' + AKey + ';';
+  Data := AData^;
+end;
 
 constructor TFakeProvider.Create(const AName: RawUtf8; AVersion: Integer);
 begin
@@ -177,7 +218,11 @@ end;
 
 procedure TFakeStateful.LoadState(const ADoc: IDocDict);
 begin
-  Value := ADoc.I['value'];
+  Inc(Loads);
+  if ADoc.Exists('value') then
+    Value := ADoc.I['value']
+  else
+    Value := -1;
 end;
 
 function TFakeStateful.StateVersion: Integer;
@@ -192,15 +237,15 @@ end;
 
 procedure TRadFormStateVclTests.Setup;
 begin
-  FRoot := TPath.Combine(TPath.GetTempPath, 'radfsvcl_' + TGuid.NewGuid.ToString);
-  TRadFormState.Kur(TRadFormState.FileStore(FRoot), SCOPE);
+  FStorage := TStateTestStorage.Open('radfsvcl_', FRoot);
 end;
 
 procedure TRadFormStateVclTests.TearDown;
 begin
-  TRadFormState.Kapat;
-  if TDirectory.Exists(FRoot) then
-    TDirectory.Delete(FRoot, True);
+  TStateTestStorage.Close(FStorage, FRoot);
+  TRadStateProviders.Remove('fake');
+  TRadStateProviders.Remove('bad');
+  TRadStateProviders.Remove('good');
 end;
 
 function TRadFormStateVclTests.StateFile(const AName: string): string;
@@ -210,8 +255,7 @@ end;
 
 function TRadFormStateVclTests.LoadDoc(const AName: RawUtf8): IDocDict;
 begin
-  if not TRadFormState.Repository.Load(TRadStateKey.Make(SCOPE, AName), Result) then
-    Result := nil;
+  Result := TStateTestStorage.LoadDoc(FStorage, Utf8ToString(AName));
 end;
 
 procedure TRadFormStateVclTests.PatchDoc(const AName: RawUtf8; const APatch: TProc<IDocDict>);
@@ -221,7 +265,7 @@ begin
   LDoc := LoadDoc(AName);
   Assert.IsTrue(LDoc <> nil, 'record exists');
   APatch(LDoc);
-  Assert.IsTrue(TRadFormState.Repository.Save(TRadStateKey.Make(SCOPE, AName), LDoc), 'patched');
+  TStateTestStorage.SaveDoc(FStorage, Utf8ToString(AName), LDoc);
 end;
 
 function NewChangedFormA: TFormA;
@@ -244,16 +288,11 @@ begin
   AForm.Free;
 end;
 
-{ Re-points Store1 of a fresh TFormA (which already read the default) and loads again. }
-function FormAWith(AType: TRadStorageType; const ARoot, AName: string; AEncrypted: Boolean;
-  out ALoaded: Boolean): TFormA;
+function LoadDocFile(const AFile: string): IDocDict;
+var
+  LError: string;
 begin
-  Result := TFormA.Create(nil);
-  Result.Store1.StorageType := AType;
-  Result.Store1.StorageRoot := ARoot;
-  Result.Store1.StorageName := AName;
-  Result.Store1.Encrypted := AEncrypted;
-  ALoaded := Result.Store1.Load;
+  Assert.IsTrue(TRadStateDoc.Parse(StringFromFile(AFile), Result, LError), LError);
 end;
 
 function ErrorsOf(AForm: TFormA): string;
@@ -261,82 +300,93 @@ begin
   Result := Utf8ToString(RawUtf8ArrayToCsv(AForm.Store1.Errors));
 end;
 
-procedure TRadFormStateVclTests.Storage_ExeFolderRootAndName_UsesThatFile;
+procedure TRadFormStateVclTests.Storage_OwnAppStorageAndName_UsesThatFile;
 var
-  LTop, LRoot: string;
+  LOther: TRadAppStorage;
+  LOtherRoot: string;
   LForm: TFormA;
-  LLoaded: Boolean;
 begin
-  LTop := 'radtest_' + TGuid.NewGuid.ToString;
-  LRoot := LTop + '\rapor';
+  LOther := TStateTestStorage.Open('radfsother_', LOtherRoot);
   try
-    LForm := FormAWith(stExeFolder, LRoot, 'ayar', False, LLoaded);
+    LForm := TFormA.Create(nil); // loaded from Default (FStorage) while the DFM had no link
+    LForm.Store1.AppStorage := LOther;
+    LForm.Store1.StorageName := 'rapor\ayar';
+    Assert.IsTrue(LForm.Store1.Storage = LOther);
+    LForm.Store1.Load;
     LForm.Edit1.Width := 222;
     SaveAndFree(LForm);
-    Assert.IsTrue(FileExists(ExtractFilePath(ParamStr(0)) + LRoot + '\' + SCOPE + '\ayar.state'),
-      'exe folder \ StorageRoot \ scope \ StorageName.state');
-    Assert.IsFalse(FileExists(StateFile('TFormA')), 'the default store is untouched');
-    LForm := FormAWith(stExeFolder, LRoot, 'ayar', False, LLoaded);
+    Assert.IsTrue(FileExists(TPath.Combine(LOtherRoot, SCOPE + '\rapor\ayar.state')),
+      'Folder \ User \ StorageName.state of the linked storage');
+    Assert.IsFalse(FileExists(StateFile('TFormA')), 'the default storage is untouched');
+  finally
+    TStateTestStorage.Close(LOther, LOtherRoot);
+  end;
+end;
+
+procedure TRadFormStateVclTests.Storage_None_LoadsAndSavesNothing;
+var
+  LForm: TFormA;
+begin
+  FreeAndNil(FStorage);
+  Assert.IsNull(TRadAppStorage.Default);
+  LForm := TFormA.Create(nil);
+  Assert.Contains(ErrorsOf(LForm), 'TRadAppStorage');
+  LForm.Edit1.Width := 222;
+  SaveAndFree(LForm);
+  Assert.IsFalse(TDirectory.Exists(FRoot), 'nothing written anywhere');
+end;
+
+procedure TRadFormStateVclTests.Storage_OldEncryptedRecord_OpensWithDesign;
+var
+  LForm: TFormA;
+begin
+  ForceDirectories(ExtractFilePath(StateFile('TFormA')));
+  FileFromString(RawByteString('RADS'#1#7'AES-GCM') + RawByteString(StringOfChar('x', 40)), StateFile('TFormA'));
+  LForm := TFormA.Create(nil);
+  try
+    Assert.AreEqual(121, LForm.Edit1.Width, 'the DFM layout');
+    Assert.Contains(ErrorsOf(LForm), 'encrypted');
+  finally
+    LForm.Free;
+  end;
+end;
+
+procedure TRadFormStateVclTests.Storage_Events_CarryKeyAndBytes;
+var
+  LLog: TEventLog;
+  LForm: TFormA;
+begin
+  LLog := TEventLog.Create;
+  try
+    FStorage.OnLoad := LLog.DoLoad;
+    FStorage.OnSave := LLog.DoSave;
+    SaveAndFree(NewChangedFormA);
+    Assert.AreEqual('load:test\TFormA;save:test\TFormA;', LLog.Keys);
+    Assert.IsFalse(TDirectory.Exists(FRoot), 'the events replaced the file');
+    LForm := TFormA.Create(nil);
     try
-      Assert.IsTrue(LLoaded, ErrorsOf(LForm));
-      Assert.AreEqual(222, LForm.Edit1.Width);
+      Assert.AreEqual(222, LForm.Edit1.Width, 'restored from the bytes the event kept');
     finally
       LForm.Free;
     end;
   finally
-    if TDirectory.Exists(ExtractFilePath(ParamStr(0)) + LTop) then
-      TDirectory.Delete(ExtractFilePath(ParamStr(0)) + LTop, True);
+    FStorage.OnLoad := nil;
+    FStorage.OnSave := nil;
+    LLog.Free;
   end;
 end;
 
-procedure TRadFormStateVclTests.Storage_Encrypted_WorksWithAndWithoutKeyOthersStayPlain;
+procedure TRadFormStateVclTests.OldDfm_RemovedProperties_StillLoad;
 var
-  LKey: THash256;
-  LForm: TFormA;
-  LLoaded: Boolean;
+  LForm: TFormLink;
 begin
-  LForm := FormAWith(stDefault, '', 'gomulu', True, LLoaded);
-  LForm.Edit1.Width := 222;
-  SaveAndFree(LForm);
-  Assert.IsTrue(TRadStateEnvelope.IsEncrypted(StringFromFile(StateFile('gomulu'))), 'no key: the built-in key');
-  LForm := FormAWith(stDefault, '', 'gomulu', True, LLoaded);
+  // FormStateTestLink.dfm still carries Encrypted = True and the customizer's old Store = Store2.
+  LForm := TFormLink.Create(nil);
   try
-    Assert.IsTrue(LLoaded, ErrorsOf(LForm));
-    Assert.AreEqual(222, LForm.Edit1.Width);
+    Assert.AreEqual('gizli', LForm.Store2.StorageName, 'the rest of the store streamed');
   finally
     LForm.Free;
   end;
-  FillChar(LKey, SizeOf(LKey), $5A);
-  TRadFormState.Kur(TRadFormState.FileStore(FRoot), SCOPE, TRadAesGcmCipher.Create(LKey));
-  LForm := FormAWith(stDefault, '', 'gizli', True, LLoaded);
-  LForm.Edit1.Width := 222;
-  SaveAndFree(LForm);
-  Assert.IsTrue(TRadStateEnvelope.IsEncrypted(StringFromFile(StateFile('gizli'))), 'Encrypted store');
-  SaveAndFree(NewChangedFormA);
-  Assert.IsFalse(TRadStateEnvelope.IsEncrypted(StringFromFile(StateFile('TFormA'))),
-    'a key alone does not encrypt the other stores');
-  LForm := FormAWith(stDefault, '', 'gizli', True, LLoaded);
-  try
-    Assert.IsTrue(LLoaded, ErrorsOf(LForm));
-    Assert.AreEqual(222, LForm.Edit1.Width);
-  finally
-    LForm.Free;
-  end;
-end;
-
-procedure TRadFormStateVclTests.Storage_Unusable_LoadsAndSavesNothing;
-var
-  LForm: TFormA;
-  LLoaded: Boolean;
-begin
-  LForm := FormAWith(stExeFolder, '..\radtest_disari', '', False, LLoaded);
-  Assert.Contains(ErrorsOf(LForm), 'StorageRoot');
-  SaveAndFree(LForm);
-  LForm := FormAWith(stDatabase, '', '', False, LLoaded);
-  Assert.Contains(ErrorsOf(LForm), 'SetDatabase');
-  LForm.Edit1.Width := 222;
-  SaveAndFree(LForm);
-  Assert.IsFalse(FileExists(StateFile('TFormA')), 'an unusable setting never falls back to the default');
 end;
 
 procedure TRadFormStateVclTests.Form_CloseAndReopen_RestoresPropsValuesAndPlacement;
@@ -626,16 +676,17 @@ begin
   end;
 end;
 
-procedure TRadFormStateVclTests.Kapat_SavesFormsStillOpen;
+procedure TRadFormStateVclTests.StorageFreedFirst_SavesFormsStillOpen;
 var
   LForm: TFormA;
 begin
   LForm := NewChangedFormA;
   try
-    TRadFormState.Kapat;
-    Assert.IsTrue(FileExists(StateFile('TFormA')), 'saved by Kapat');
+    FreeAndNil(FStorage); // a data module freed before the forms at shutdown
+    Assert.IsTrue(FileExists(StateFile('TFormA')), 'saved while the storage was going');
+    Assert.AreEqual(Int64(222), LoadDocFile(StateFile('TFormA')).O['props'].O['Edit1'].I['Width']);
   finally
-    LForm.Free; // after Kapat a store saves nothing and must not fail
+    LForm.Free; // no storage left: saves nothing and must not fail
   end;
 end;
 
@@ -709,7 +760,7 @@ var
 begin
   LProvider := TFakeProvider.Create('fake', 2);
   LKeep := LProvider;
-  TRadFormState.RegisterProvider(LKeep);
+  TRadStateProviders.Add(LKeep);
   LForm := TFormPlain.Create(nil);
   try
     LStore := TRadPropertiesStore.Create(LForm);
@@ -723,7 +774,7 @@ begin
     LStore.Load;
     Assert.AreEqual('saved', LForm.Caption);
     LNewer := TFakeProvider.Create('fake', 3); // same name: replaces the first
-    TRadFormState.RegisterProvider(LNewer);
+    TRadStateProviders.Add(LNewer);
     LForm.Caption := 'changed';
     LStore.Load;
     Assert.AreEqual('changed', LForm.Caption, 'another version is skipped');
@@ -745,8 +796,8 @@ var
 begin
   LBad := TFakeProvider.Create('bad', 0);
   LGood := TFakeProvider.Create('good', 0);
-  TRadFormState.RegisterProvider(LBad);
-  TRadFormState.RegisterProvider(LGood);
+  TRadStateProviders.Add(LBad);
+  TRadStateProviders.Add(LGood);
   LForm := TFormPlain.Create(nil);
   try
     LStore := TRadPropertiesStore.Create(LForm);
@@ -765,29 +816,108 @@ begin
   end;
 end;
 
-procedure TRadFormStateVclTests.Attach_StatefulWithoutItem_RoundTripsAndForgetsFreed;
+procedure TRadFormStateVclTests.Provider_StorageSwitchOff_IsSkipped;
 var
   LForm: TFormPlain;
   LStore: TRadPropertiesStore;
-  LPart: TFakeStateful;
+  LGrid: TFakeProvider;
+begin
+  LGrid := TFakeProvider.Create(RAD_STATE_PROVIDER_GRID, 0); // stands in for the cxGrid provider
+  TRadStateProviders.Add(LGrid);
+  LForm := TFormPlain.Create(nil);
+  try
+    LStore := TRadPropertiesStore.Create(LForm);
+    LForm.Caption := 'saved';
+    FStorage.SaveGrids := False;
+    LStore.Load;
+    Assert.IsTrue(LStore.Save);
+    Assert.IsFalse(LoadDoc('TFormPlain').Exists('ext'), 'SaveGrids = False: no grid section');
+    FStorage.SaveGrids := True;
+    Assert.IsTrue(LStore.Save);
+    Assert.IsTrue(LoadDoc('TFormPlain').Exists('ext'), 'SaveGrids = True: written');
+  finally
+    LForm.Free;
+    TRadStateProviders.Remove(RAD_STATE_PROVIDER_GRID);
+  end;
+end;
+
+function NewPart(AForm: TComponent; AClass: TComponentClass; const AName: string): TFakeStateful;
+begin
+  Result := TFakeStateful(AClass.Create(AForm));
+  Result.Name := AName;
+end;
+
+procedure TRadFormStateVclTests.Stateful_ListedInItems_RoundTripsAndForgetsFreed;
+var
+  LForm: TFormPlain;
+  LStore: TRadPropertiesStore;
+  LPart, LUnlisted: TFakeStateful;
 begin
   LForm := TFormPlain.Create(nil);
   try
     LStore := TRadPropertiesStore.Create(LForm);
-    LPart := TFakeStateful.Create(LForm);
-    Assert.WillRaise(procedure begin LStore.Attach(LPart); end, ERadFormState, 'unnamed');
-    LPart.Name := 'Part1';
-    LStore.Attach(LPart);
-    LStore.Attach(LPart); // twice is harmless
+    LPart := NewPart(LForm, TFakeStateful, 'Part1');
+    LUnlisted := NewPart(LForm, TFakeStateful, 'Part2');
+    LStore.Items.Add.Component := LPart; // the store chooses; the participant does nothing
     LPart.Value := 42;
+    LUnlisted.Value := 7;
     LStore.Load;
     Assert.IsTrue(LStore.Save);
     Assert.AreEqual(4, TRadStateDoc.SectionVersion(LoadDoc('TFormPlain'), 'custom/Part1'));
+    Assert.IsFalse(LoadDoc('TFormPlain').O['custom'].Exists('Part2'), 'not listed: not saved');
     LPart.Value := 0;
     LStore.Load;
     Assert.AreEqual(42, LPart.Value);
     LPart.Free;
+    Assert.AreEqual(0, LStore.Items.Count, 'the freed participant left Items');
     LStore.Save; // must not touch the freed participant
+  finally
+    LForm.Free;
+  end;
+end;
+
+procedure TRadFormStateVclTests.Stateful_Always_GetsLoadStateWithoutRecord;
+var
+  LForm: TFormPlain;
+  LStore: TRadPropertiesStore;
+  LAlways, LPlain: TFakeStateful;
+begin
+  LForm := TFormPlain.Create(nil);
+  try
+    LStore := TRadPropertiesStore.Create(LForm);
+    LAlways := NewPart(LForm, TFakeAlways, 'Always1');
+    LPlain := NewPart(LForm, TFakeStateful, 'Plain1');
+    LStore.Items.Add.Component := LAlways;
+    LStore.Items.Add.Component := LPlain;
+    Assert.IsFalse(LStore.Load, 'no record yet');
+    Assert.AreEqual(1, LAlways.Loads, 'IRadStateAlways: called anyway');
+    Assert.AreEqual(-1, LAlways.Value, 'with an empty document');
+    Assert.AreEqual(0, LPlain.Loads, 'a plain participant is not called');
+  finally
+    LForm.Free;
+  end;
+end;
+
+procedure TRadFormStateVclTests.SaveFor_SavesOnlyTheStoresThatListIt;
+var
+  LForm: TFormPlain;
+  LStore: TRadPropertiesStore;
+  LPart, LOther: TFakeStateful;
+begin
+  LForm := TFormPlain.Create(nil);
+  try
+    LStore := TRadPropertiesStore.Create(LForm);
+    LPart := NewPart(LForm, TFakeStateful, 'Part1');
+    LOther := NewPart(LForm, TFakeStateful, 'Part2');
+    LStore.Items.Add.Component := LPart;
+    LStore.Load;
+    Assert.IsTrue(TRadPropertiesStore.StoreOf(LPart) = LStore);
+    Assert.IsNull(TRadPropertiesStore.StoreOf(LOther));
+    Assert.IsFalse(TRadPropertiesStore.SaveFor(LOther), 'no store lists it');
+    Assert.IsFalse(FileExists(StateFile('TFormPlain')));
+    LPart.Value := 9;
+    Assert.IsTrue(TRadPropertiesStore.SaveFor(LPart));
+    Assert.AreEqual(Int64(9), LoadDoc('TFormPlain').O['custom'].O['Part1'].I['value']);
   finally
     LForm.Free;
   end;

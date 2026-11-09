@@ -53,9 +53,11 @@ kullanıcı katmanı ekler.
 ## Kararlar
 
 1. **İki katılım biçimi, bir kayıt.**
-   - *Bileşen katılımcısı*: `IRadStateful` (değişmez). `Items`'ta yolsuz öğe olarak ya da
-     `Store.Attach(AComponent)` ile katılır (bileşen adı bölüm adıdır). Bölümü `custom.<ad>`.
-   - *Global sağlayıcı*: `IRadStateProvider`, uygulamada bir kez kaydedilir, her store için çağrılır.
+   - *Bileşen katılımcısı*: `IRadStateful` (değişmez). Yalnız store'un `Items`'ında yolsuz öğe olarak
+     katılır; seçimi store yapar (2026-11-09: `Store.Attach` ve customizer'ın `Store` özelliği kaldırıldı).
+     Bileşen adı bölüm adıdır. Bölümü `custom.<ad>`.
+   - *Global sağlayıcı*: `IRadStateProvider`, `rad.formstate.dev` bağlanınca kendini kaydeder
+     (`TRadStateProviders`), her store için çağrılır; `TRadAppStorage.SaveGrids/SaveLayouts` kapatır.
      Bölümü `ext.<ad>`.
 2. **Sürüm kapısı bölüm başına.** `Store.Version` yalnız `form` ve `props`'u kapılar. Her `custom.<ad>`
    ve `ext.<ad>`'ın sürümü kökteki `sections` haritasında (`"custom/<ad>": n`) tutulur; katılımcı kendi
@@ -166,8 +168,8 @@ end;
   görünüm gelir" mesajı verilir (resourcestring).
 
 ### Customizer
-- `Loaded` (çalışma anı): sahibin store'u (ilk bulunan) varsa `Attach(Self, Name)`; yoksa uyarı loglanır
-  ve customizer yalnız oturum içinde çalışır.
+- `Loaded` (çalışma anı): hiçbir store `Items`'ında listelemiyorsa uyarı loglanır ve customizer yalnız
+  oturum içinde çalışır (değişiklikler saklanmaz).
 - `LoadState`: `diff`'i okur, izinli yollarla ve kendi ppi'siyle ölçekleyerek uygular.
 - `SaveState`: `{"ppi":..,"diff":..}`.
 - `Reapply`: son yüklenen farkı yeniden uygular (şirket düzeninden sonra çağrılır).
@@ -182,7 +184,7 @@ end;
   - Seçim → inspector `InspectedObject`. Inspector `FilterPropertyEx` izinli yolu ve öneklerini kabul
     eder; önek satırları salt okunur; başlık `OnDrawRowHeader` ile Türkçe.
   - Kaydet: fark = eski fark + oturum başına göre değişen izinli yollar (varsayılanla kıyaslanmaz);
-    `Store.Save`. Vazgeç: oturum başı değerleri. Geri al: yığından. Varsayılana dön (seçili/tümü):
+    `TRadPropertiesStore.SaveFor(Self)`. Vazgeç: oturum başı değerleri. Geri al: yığından. Varsayılana dön (seçili/tümü):
     anahtarları siler, oturum öncesi varsayılanı uygular, şirket düzenini (varsa) yeniden uygular.
 - Araç penceresi DFM'de: üstte seçili bileşenin Türkçe adı, ortada inspector, altta düğmeler; form
   üzerinde yüzer, ana formu örtmez, son konumu kendi store'unda saklanır.
@@ -207,13 +209,12 @@ end;
 - **Giriş birimi**: `rad.formstate` (değişmez).
 - **Re-export**: + `TRadFormCustomizer`, `IRadStateProvider`, `IRadStateVersion`,
   `TRadGridStateProvider`, `TRadLayoutStateProvider`.
-- **Kurulum**: mevcut `TRadFormState.Kur(...)`; sağlayıcılar isteğe bağlı tek satır:
+- **Kurulum** (2026-11-09): kod yok. Ana DataModule'de `TRadAppStorage` (girişten sonra `User`),
+  formda `TRadPropertiesStore` ve `Items`'ında özelleştirici. Sağlayıcılar kendiliğinden kayıtlıdır.
 
 ```pascal
 uses rad.formstate;
-TRadFormState.Kur(TRadFormState.DbStore(Conn), Oturum.UserName);
-TRadFormState.RegisterProvider(TRadGridStateProvider.Create);
-TRadFormState.RegisterProvider(TRadLayoutStateProvider.Create);
+DmAna.AppStorage1.User := Oturum.UserName;
 ...
 TRadFormState.Reopen := procedure(F: TCustomForm) begin ... end;  // host: formu yeniden aç
 TRadFormState.ResetForm(Self);     // "formu varsayılana döndür" komutu
@@ -307,7 +308,7 @@ Customizer1.Customize;             // "formu düzenle" komutu (RadScriptTmsDesig
      değil; veri bağlı kontrolde veritabanı değerini ezer), `Visible`/`Enabled` (kullanıcı gerekli
      düğmeyi gizleyebilir). Türe göre kural (`TCaption`) reddedildi: `TEdit.Text` de `TCaption`.
    - `Store` yayınlandı: customizer'ın değişiklikleri o store'un kaydına (şifresi, yeri) gider; boşsa
-     sahibin ilk store'u (eski davranış).
+     sahibin ilk store'u (eski davranış). **2026-11-09'da kaldırıldı:** store `Items`'ında seçer.
    - Editör: "Kurallar" sekmesi (ilk sekme), canlı önizleme ("N bileşende M özellik", hatalı satırlar),
      "Hazır görünüm kuralları" düğmesi. Önizleme customizer ile aynı çekirdeği (`PathsFor`) çalıştırır;
      uygulama geneli kurallar tasarım anında bilinmediği için önizlemede yoktur. `LoadFromStore`

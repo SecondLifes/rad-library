@@ -20,6 +20,9 @@ uses
   Vcl.ImgList,
   Winapi.GDIPAPI,
   Winapi.GDIPOBJ,
+  mormot.core.variants,
+  rad.formstate.core,
+  rad.formstate.store,
   rad.desktop.core,
   rad.desktop.commands,
   rad.commands,
@@ -64,11 +67,17 @@ type
   TRadDeskMenuEvent = procedure(Sender: TObject; const AHit: TRadDeskHit; const AScreenPoint: TPoint;
     var AHandled: Boolean) of object;
 
-  TRADDesktopView = class(TCustomControl)
+  /// <remarks>Keeps the user's layout as an IRadStateful: list it in the form's TRadPropertiesStore.Items.
+  /// The company layer lives in that store's TRadAppStorage under 'desktop\base'.</remarks>
+  TRADDesktopView = class(TCustomControl, IRadStateful, IRadStateAlways)
   private
     FLayout: TRadDeskLayout;
     FCommands: TRADCommands;
     FWidgets: TRadDeskWidgets;
+    FOwnWidgets: TRadDeskWidgets;
+    FSaveTimer: TTimer;
+    FHasUserLayout: Boolean;
+    FOldUser: string;
     FImages: TCustomImageList;
     FImageLink: TChangeLink;
     FWallpaper: TPicture;
@@ -120,9 +129,10 @@ type
     FOnChange: TNotifyEvent;
     FOnOpenDashboard: TRadDeskItemEvent;
     FOnConfirm: TRadDeskConfirmEvent;
-    FOnResetLayout: TNotifyEvent;
-    FOnSaveAsBase: TNotifyEvent;
     FOnContextMenu: TRadDeskMenuEvent;
+    procedure SaveTimerTick(Sender: TObject);
+    function DeskStorage: TRadAppStorage;
+    procedure SkipOldProperty(AReader: TReader);
     procedure SetImages(AValue: TCustomImageList);
     procedure SetWallpaper(AValue: TPicture);
     procedure SetThemeKind(AValue: TRadDeskThemeKind);
@@ -225,9 +235,17 @@ type
     procedure ChangeScale(M, D: Integer; isDpiChange: Boolean); override;
     procedure DoEnter; override;
     procedure DoExit; override;
+    procedure DefineProperties(AFiler: TFiler); override;
   public
+    const SaveDelayMs = 1500;
     constructor Create(AOwner: TComponent); override;
     destructor Destroy; override;
+    /// <summary>IRadStateful: the user's layout, nothing after a reset (the company layer shows).</summary>
+    procedure SaveState(const ADoc: IDocDict);
+    /// <summary>IRadStateful: the user's layout (or an older version's record) merged with the company layer.</summary>
+    procedure LoadState(const ADoc: IDocDict);
+    /// <summary>Adds a widget kind that tiles can show; the clock is there from the start.</summary>
+    procedure RegisterWidget(const AProvider: IRadDeskWidgetProvider);
     /// <summary>Re-arranges and repaints after the layout was changed in code; raises OnChange.</summary>
     procedure Changed;
     /// <summary>Re-arranges and repaints without raising OnChange (data or permission changed).</summary>
@@ -261,11 +279,16 @@ type
     function CustomBase: TRadDeskTheme;
     /// <summary>Sets the user's look in code and saves it with the layout.</summary>
     procedure ApplySettings(const ASettings: TRadDeskSettings);
+    /// <summary>Drops the user's layout and shows the company layer.</summary>
     procedure DoResetLayout;
+    /// <summary>Saves the current layout as the company layer (administrators, CanEditBase).</summary>
     procedure DoSaveAsBase;
+    /// <summary>Writes a pending layout change now instead of after SaveDelayMs.</summary>
+    procedure SaveNow;
     function FocusedItem: TRadDeskItem;
     procedure FocusItem(const AItemId: string);
     property Layout: TRadDeskLayout read FLayout;
+    /// <summary>The view's own list (with the clock) unless another one is assigned; nil goes back to it.</summary>
     property Widgets: TRadDeskWidgets read FWidgets write SetWidgets;
     property Theme: TRadDeskTheme read FTheme;
     /// <summary>Arranged tiles of this frame (arranges first when needed).</summary>
@@ -307,8 +330,6 @@ type
     property OnChange: TNotifyEvent read FOnChange write FOnChange;
     property OnOpenDashboard: TRadDeskItemEvent read FOnOpenDashboard write FOnOpenDashboard;
     property OnConfirm: TRadDeskConfirmEvent read FOnConfirm write FOnConfirm;
-    property OnResetLayout: TNotifyEvent read FOnResetLayout write FOnResetLayout;
-    property OnSaveAsBase: TNotifyEvent read FOnSaveAsBase write FOnSaveAsBase;
     /// <summary>Set AHandled to replace the built-in menus.</summary>
     property OnContextMenu: TRadDeskMenuEvent read FOnContextMenu write FOnContextMenu;
   end;
@@ -323,6 +344,7 @@ uses
   Vcl.Dialogs,
   dxMessageDialog,
   Vcl.Imaging.pngimage,
+  rad.formstate.component,
   rad.desktop.appearance,
   rad.desktop.dialogs;
 
@@ -410,6 +432,13 @@ begin
   FPalette.OnChange := PaletteChanged;
   FUserPalette := TRadDeskPalette.Create;
   FSkinWatcher := TRadDeskSkinWatcher.Create(SkinChanged);
+  FOwnWidgets := TRadDeskWidgets.Create;
+  FOwnWidgets.Add(TRadDeskClockWidget.Create);
+  FWidgets := FOwnWidgets;
+  FSaveTimer := TTimer.Create(Self);
+  FSaveTimer.Enabled := False;
+  FSaveTimer.Interval := SaveDelayMs;
+  FSaveTimer.OnTimer := SaveTimerTick;
 end;
 
 destructor TRADDesktopView.Destroy;
@@ -433,6 +462,7 @@ begin
   FScene.Free;
   FTiles.Free;
   FLayout.Free;
+  FOwnWidgets.Free;
   inherited Destroy;
 end;
 
@@ -527,6 +557,8 @@ end;
 
 procedure TRADDesktopView.SetWidgets(AValue: TRadDeskWidgets);
 begin
+  if AValue = nil then
+    AValue := FOwnWidgets;
   FWidgets := AValue;
   FData.Clear;
   FDue.Clear;
@@ -601,6 +633,12 @@ begin
   // The layout may have freed what this points to.
   FHot := TRadDeskHit.None;
   Rebuild;
+  FHasUserLayout := True;
+  if not (csDesigning in ComponentState) then
+  begin
+    FSaveTimer.Enabled := False; // restart: written SaveDelayMs after the last edit
+    FSaveTimer.Enabled := True;
+  end;
   if Assigned(FOnChange) then
     FOnChange(Self);
 end;
@@ -2306,16 +2344,155 @@ begin
   Changed;
 end;
 
-procedure TRADDesktopView.DoResetLayout;
+{ state }
+
+function TRADDesktopView.DeskStorage: TRadAppStorage;
+var
+  LStore: TRadPropertiesStore;
 begin
-  if Assigned(FOnResetLayout) then
-    FOnResetLayout(Self);
+  LStore := TRadPropertiesStore.StoreOf(Self);
+  if LStore <> nil then
+    Result := LStore.Storage
+  else
+    Result := TRadAppStorage.Default;
+end;
+
+procedure TRADDesktopView.SaveState(const ADoc: IDocDict);
+begin
+  if FHasUserLayout then
+    ADoc.Update(DocDict(FLayout.ToJson, mFastFloat)); // empty after a reset: the section goes away
+end;
+
+procedure TRADDesktopView.LoadState(const ADoc: IDocDict);
+var
+  LStorage: TRadAppStorage;
+  LUser: TRadDeskLayout;
+  LStore: TRadDeskStore;
+begin
+  LStorage := DeskStorage;
+  LUser := TRadDeskLayout.Create;
+  try
+    FHasUserLayout := (ADoc.Len > 0) and LUser.FromJson(ADoc.Json);
+    FOldUser := '';
+    if not FHasUserLayout and (LStorage <> nil) and (LStorage.User <> '') then
+    begin
+      LStore := TRadDeskStore.Create(LStorage);
+      try
+        FHasUserLayout := LStore.LoadOldUser(LStorage.User, LUser);
+      finally
+        LStore.Free;
+      end;
+      if FHasUserLayout then
+        FOldUser := LStorage.User; // moved into the form record on the next save, then deleted
+    end;
+    if LStorage = nil then
+    begin
+      FLayout.Clear;
+      if FHasUserLayout then
+        FLayout.Assign(LUser);
+    end
+    else
+    begin
+      LStore := TRadDeskStore.Create(LStorage);
+      try
+        if FHasUserLayout then
+          LStore.Combine(LUser, FLayout)
+        else
+          LStore.Combine(nil, FLayout);
+      finally
+        LStore.Free;
+      end;
+    end;
+  finally
+    LUser.Free;
+  end;
+  CloseFolder;
+  Rebuild;
+  RefreshAllWidgets;
+  if FOldUser <> '' then
+    FSaveTimer.Enabled := True;
+end;
+
+procedure TRADDesktopView.SaveNow;
+var
+  LStorage: TRadAppStorage;
+begin
+  FSaveTimer.Enabled := False;
+  if not TRadPropertiesStore.SaveFor(Self) or (FOldUser = '') then
+    Exit;
+  LStorage := DeskStorage;
+  if LStorage <> nil then
+    LStorage.Delete(RAD_DESK_STATE_SCOPE + RAD_APP_STORAGE_SEPARATOR + RAD_DESK_STATE_USER_PREFIX +
+      System.SysUtils.LowerCase(FOldUser.Trim));
+  FOldUser := '';
+end;
+
+procedure TRADDesktopView.SaveTimerTick(Sender: TObject);
+begin
+  SaveNow;
+end;
+
+procedure TRADDesktopView.DoResetLayout;
+var
+  LStorage: TRadAppStorage;
+  LStore: TRadDeskStore;
+begin
+  FSaveTimer.Enabled := False;
+  CloseFolder;
+  LStorage := DeskStorage;
+  if LStorage = nil then
+    FLayout.Clear
+  else
+  begin
+    LStore := TRadDeskStore.Create(LStorage);
+    try
+      LStore.Combine(nil, FLayout);
+    finally
+      LStore.Free;
+    end;
+  end;
+  FHasUserLayout := False;
+  Rebuild;
+  RefreshAllWidgets;
+  SaveNow; // the record loses the user's section, so the company layer shows next time too
 end;
 
 procedure TRADDesktopView.DoSaveAsBase;
+var
+  LStorage: TRadAppStorage;
+  LStore: TRadDeskStore;
 begin
-  if Assigned(FOnSaveAsBase) then
-    FOnSaveAsBase(Self);
+  LStorage := DeskStorage;
+  if LStorage = nil then
+    raise ERadDesktop.Create('No TRadAppStorage: the company layout cannot be saved');
+  LStore := TRadDeskStore.Create(LStorage);
+  try
+    LStore.SaveBase(FLayout);
+  finally
+    LStore.Free;
+  end;
+  FHasUserLayout := True;
+  SaveNow;
+end;
+
+procedure TRADDesktopView.RegisterWidget(const AProvider: IRadDeskWidgetProvider);
+begin
+  FWidgets.Add(AProvider);
+  Rebuild;
+  RefreshAllWidgets;
+end;
+
+procedure TRADDesktopView.DefineProperties(AFiler: TFiler);
+begin
+  inherited;
+  // Published before the view kept its own state; old DFMs may still carry them.
+  AFiler.DefineProperty('OnResetLayout', SkipOldProperty, nil, False);
+  AFiler.DefineProperty('OnSaveAsBase', SkipOldProperty, nil, False);
+end;
+
+procedure TRADDesktopView.SkipOldProperty(AReader: TReader);
+begin
+  AReader.SkipValue;
 end;
 
 function TRADDesktopView.FocusedItem: TRadDeskItem;

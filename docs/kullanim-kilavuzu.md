@@ -25,8 +25,8 @@ Bütün kütüphane, hostlar gibi `{$Q+}` ve `{$R+}` açıkken test edilir.
 
 ## İçindekiler
 
-1. ERP masaüstü, komutlar ve arama: `TRADCommands`, `TRADDesktopView`/`TRadDesktop`, `TRadDeskSkin`, `TRadSearchBox`
-2. Form durumu ve form özelleştirici: `TRadFormState`, `TRadPropertiesStore`, depolar, `TRadFormCustomizer`
+1. ERP masaüstü, komutlar ve arama: `TRADCommands`, `TRADDesktopView`, `TRadDeskSkin`, `TRadSearchBox`
+2. Form durumu ve form özelleştirici: `TRadAppStorage`, `TRadPropertiesStore`, `TRadFormState`, `TRadFormCustomizer`
 3. Veritabanı katmanı: `TRadConnection`, `TRadQuery`, `TRadUnitOfWork`, `TRadEventHandler`, `TRadFieldCascade`, `rad.sqlfilter`, `rad.searchexpr`, özel alanlar, `Help.DB`/`Help.uni`
 4. DevExpress editörleri ve diğer görsel bileşenler: lookup/combo zinciri, check combo, `TRadPermission`, `TRadActionList`, form yaratma (`TFormHelper`, `TFormFactory`), `TRadFormTabs`
 5. Script sistemi: host tarafı kurulum
@@ -87,41 +87,39 @@ end;
 - Komut adı, liste ya da menü içindeki bileşen `Name`'idir. Adı değişen bir eylem masaüstünde bozuk kutucuk olarak görünür; sessizce kaybolmaz.
 - Spesifikasyon: `docs/specs/rad.commands.md`.
 
-### TRADDesktopView ve TRadDesktop — ERP masaüstü
+### TRADDesktopView — ERP masaüstü
 
 - **Birim / paket:** Giriş birimi `rad.desktop`; bütün tipleri ve sabitleri dışa verir. Görünüm `rad.desktop.view` biriminde (RadKon).
-- **Kurulum:**
-  1. Forma `TRADDesktopView` bırakın.
+- **Kurulum (DFM, kod yok):**
+  1. Forma `TRADDesktopView` ve bir `TRadPropertiesStore` bırakın.
   2. `Commands` özelliğini forma bıraktığınız `TRADCommands`'a, `Images` özelliğini kısayol ikonlarının listesine bağlayın.
-  3. Girişten sonra, kullanıcı belli olunca:
+  3. Görünümü store'un `Items`'ına ekleyin (`Properties` boş). Kullanıcının düzeni formun kaydına, şirket
+     düzeni o store'un `TRadAppStorage`'ına (`desktop\base`) yazılır. Kullanıcı `TRadAppStorage.User`'dan gelir.
+  4. Widget eklemek için:
 
 ```pascal
 uses rad.desktop;
 
-TRadDesktop.Kur(Desktop1, Repository, KullaniciAdi);  // Repository: TRadStateRepository (rad.formstate.store), sahiplenilmez
-TRadDesktop.EkleWidget(TRadDeskFuncWidget.Create('ciro', 'Günlük ciro', dsWide, 60000,
+Desktop1.RegisterWidget(TRadDeskFuncWidget.Create('ciro', 'Günlük ciro', dsWide, 60000,
   procedure(ASettings: string; W: TRadDeskWidgetData)
   begin
     W.Value := '₺1,28 M';
     W.Trend := dtUp;
     W.AddPoint(12.5);
   end));
-// ...
-TRadDesktop.Kapat;   // kapanışta: bekleyen kaydı yazar, görünüm olduğu gibi kalır
 ```
 
-- `TRadDesktop` diğer sınıf metotları:
-  - `Kaydet`: bekleyen değişikliği hemen yazar.
-  - `Sifirla`: kullanıcının düzenini siler, şirket düzenine döner.
-  - `VarsayilanYap`: o anki düzeni şirket katmanı olarak kaydeder.
-  - `Hazir`: Kur çağrıldı mı?
-  - `View`, `Widgets`, `Store`.
-- **Menü ağacı:** `TRadDesktop.MenuAgaci(TreeList, MainMenu, Images, Owner)` bir `TRadDeskMenuTree` döner. Kur'dan bağımsızdır.
+- Görünümün düzen metotları:
+  - `SaveNow`: bekleyen değişikliği hemen yazar.
+  - `DoResetLayout`: kullanıcının düzenini bırakır, şirket düzenine döner (menüdeki "Sıfırla").
+  - `DoSaveAsBase`: o anki düzeni şirket katmanı olarak kaydeder (menüdeki "Şirket varsayılanı yap", `CanEditBase`).
+  - `RegisterWidget(Provider)`: widget türü ekler; saat başta vardır. `Widgets` görünümün kendi listesidir.
+- **Menü ağacı:** `TRadDesktop.MenuAgaci(TreeList, MainMenu, Images, Owner)` bir `TRadDeskMenuTree` döner.
   - Girişten ve her yetki/menü değişikliğinden sonra `Doldur` çağırın.
   - `Suz(Metin)` filtreler.
   - Çift tıklama ya da Enter, menü öğesinin `Click`'ini çalıştırır. Tek tıklama yalnız grubu açıp kapatır.
 - **Script widget'ları:** `TRadDeskScriptWidgets` (`rad.desktop.script`, RadScriptTms) kütüphane scriptlerini widget olarak yükler.
-  - `Create`, ardından `Load(ScriptStore, TRadDesktop.Widgets)`.
+  - `Create`, ardından `Load(ScriptStore, Desktop1.Widgets)`.
   - Her `<Kod>_Yenile(W)` rutini `script:<Kod>` widget'ı olur.
 
 | Yayımlanmış | Varsayılan | Ne yapar |
@@ -138,22 +136,22 @@ TRadDesktop.Kapat;   // kapanışta: bekleyen kaydı yazar, görünüm olduğu g
 | `CanEditBase` | False | Menüde "Şirket varsayılanı yap" görünür (yöneticiler için). |
 | `OnExecute(Sender, Item, var Handled)` | | Kısayolu kendiniz çalıştırmak için. |
 | `OnOpenDashboard(Sender, Item)` | | Dashboard kutucuğu açılınca. |
-| `OnChange`, `OnConfirm`, `OnContextMenu`, `OnResetLayout`, `OnSaveAsBase` | | Kur bunların bir kısmını kendisi bağlar. |
+| `OnChange`, `OnConfirm`, `OnContextMenu` | | Düzen değişince, onay sorulacakken, sağ tıkta. |
 
 Koddan kullanılan metotlar:
 - Grup ve kutucuk ekleme: `NewGroup`, `AddShortcuts(Grup, Kimlikler)`, `AddLooseShortcuts`, `AddWidget`, `AddDashboard`.
 - Diğerleri: `RemoveGroup`, `RemoveItem`, `RefreshAllWidgets`, `EditAppearance` (Görünüm penceresi), `ApplySettings(TRadDeskSettings)`, `SaveSnapshot(PngDosyası)`.
-- Düzeni kodla değiştirdiyseniz `Changed` çağırın (`OnChange` tetiklenir). Yalnız veri ya da yetki değiştiyse `Rebuild` yeter.
+- Düzeni kodla değiştirdiyseniz `Changed` çağırın (`OnChange` tetiklenir, kayıt zamanlanır). Yalnız veri ya da yetki değiştiyse `Rebuild` yeter.
 
 **Dikkat:**
+- Görünüm store'un `Items`'ında listelenmezse düzen saklanmaz.
 - Konumlar piksel değil, ızgara hücresidir; çözünürlük ya da DPI değişince düzen bozulmaz.
-- Kayıt değişiklikten 1,5 saniye sonra yapılır, yıkıcıda hiç yapılmaz. Kapanışta `TRadDesktop.Kapat` çağrılmalı.
+- Kayıt değişiklikten `SaveDelayMs` (1,5 sn) sonra yapılır; form kapanınca da store kaydeder.
+- Eski sürümün `desktop\user.<kullanıcı>` kaydı bir kez okunur, ilk kayıtta forma taşınır ve silinir.
 - Widget'ların `Fetch`'i ana iş parçacığında çalışır. Hata veren widget yalnız kendi kutucuğunda hata gösterir.
 - Kütüphane `{$Q+}` ve `{$R+}` açık hostlarda test edilir; ERPPlus da böyle derlenir.
 - Kullanıcının görünüm ayarları (tema, arka plan, renkler, şablonlar) düzenle birlikte saklanır ve kullanıcıyı her makineye izler.
-- `TRadDesktop` durumu sınıf düzeyinde tutar: aynı anda tek masaüstü çalışabilir.
 - Spesifikasyon: `docs/specs/rad.desktop.md`.
-
 ### TRadDeskSkin — DevExpress skin renkleri
 
 Uygulamanın DevExpress skin'inden renk okur. Masaüstü kullanır, ama her form kullanabilir.
@@ -219,58 +217,87 @@ Host yalnız `uses rad.formstate;` ekler; bu giriş birimi bütün tipleri dış
 birimleri **RadKon** paketinde. Palet kaydı ve özellik editörleri **RadKonD**'de, düzenleme oturumu
 **RadScriptTmsDesign**'da.
 
-### TRadFormState — kurulum
+Kurulum kodu yoktur, iki bileşen yeter (JVCL'deki `TJvFormStorage` → `AppStorage` modeli):
+- Ana DataModule'e bir **`TRadAppStorage`**. Kayıt ve yükleme yalnız burada yapılır.
+- Her forma bir **`TRadPropertiesStore`**. Neyin saklanacağını seçer; nereye yazılacağını bilmez.
 
-Uygulamadaki bütün `TRadPropertiesStore`'lar için tek kurulum noktasıdır. Varsayılan depoyu, scope'u
-(kullanıcıyı), şifreleme anahtarını, veritabanını, sağlayıcıları ve özelleştirici kurallarını belirler.
+### TRadAppStorage — kayıt ve yükleme
+
+Bütün `TRadPropertiesStore`'ların kaydını anahtarla okur ve yazar. Varsayılan olarak dosyaya yazar.
+`OnLoad`/`OnSave`/`OnDelete` atanırsa o iş hostundur (veritabanı, servis).
+
+**Kurulum (DFM):**
+1. Ana DataModule'e bir `TRadAppStorage` bırakın. Uygulamada ilk oluşturulan, `AppStorage`'ı boş olan
+   bütün store'ların deposu olur (`TRadAppStorage.Default`).
+2. Girişten sonra kullanıcıyı atayın: `AppStorage1.User := KullaniciAdi;`
+3. Veritabanına yazmak için üç olayı doldurun:
 
 ```pascal
-uses rad.formstate;
+procedure TDm.AppStorage1Load(Sender: TRadAppStorage; const AKey: string; AData: PRawByteString;
+  var AFound: Boolean);
+begin
+  qState.ParamByName('anahtar').AsString := AKey;
+  qState.Open;
+  AFound := not qState.IsEmpty;
+  if AFound then
+    AData^ := qState.FieldByName('veri').AsAnsiString;
+  qState.Close;
+end;
 
-TRadFormState.Kur(TRadFormState.FileStore, KullaniciAdi);       // ya da TRadFormState.DbStore(Conn)
-TRadFormState.SetDatabase(Conn);       // yalnız StorageType = stDatabase olan store'lar için
-TRadFormState.Prefetch;                // isteğe bağlı; veritabanında önerilir, o anki scope'u okur
-TRadFormState.RegisterProvider(TRadGridStateProvider.Create);   // cxGrid görünümleri
-TRadFormState.CustomizeRules := RAD_CUSTOMIZE_APPEARANCE;
-TRadFormState.Reopen :=
-  procedure(AForm: TCustomForm)
-  begin
-    { formu kapatıp aynı şekilde yeniden aç }
-  end;
-// kapanışta:
-TRadFormState.Kapat;                   // açık formları kaydeder; iki kez çağrılabilir
+procedure TDm.AppStorage1Save(Sender: TRadAppStorage; const AKey: string; AData: PRawByteString);
+begin
+  // AKey: 'emrah\TfrmCari', AData^: UTF-8 JSON
+end;
 ```
+
+| Üye | İmza / tip | Varsayılan | Ne yapar |
+|---|---|---|---|
+| `Folder` | `string` | boş | Dosyaların klasörü; boşsa `%LOCALAPPDATA%\<exe>\state`, göreli yol exe klasöründen başlar. |
+| `User` | `string` | boş | Girişteki kullanıcı; store'lar anahtarın başına koyar. |
+| `SaveGrids`, `SaveLayouts` | `Boolean` | True | cxGrid ve dxLayout kullanıcı düzenlerinin saklanması. |
+| `OnLoad` | `procedure(Sender: TRadAppStorage; const AKey: string; AData: PRawByteString; var AFound: Boolean) of object` | | Atanırsa okumayı host yapar. |
+| `OnSave` | `procedure(Sender: TRadAppStorage; const AKey: string; AData: PRawByteString) of object` | | Atanırsa yazmayı host yapar. |
+| `OnDelete` | `procedure(Sender: TRadAppStorage; const AKey: string) of object` | | Atanırsa silmeyi host yapar. |
+| `Load`, `Save`, `Delete` | `function Load(const AKey: string; AData: PRawByteString): Boolean; virtual;` ... | | Elle okuma, yazma, silme. |
+| `Default` | `class property Default: TRadAppStorage` | | Çalışma zamanında ilk oluşturulan; yok edilince nil. |
+
+**Dikkat:**
+- Anahtar `Kullanıcı\Ad` biçimindedir; `\` ile ayrılmış her parça bir klasördür: `emrah\TfrmCari` →
+  `Folder\emrah\TfrmCari.state`. Masaüstünün şirket düzeni kullanıcısız `desktop\base` anahtarındadır.
+- Dosyaya yazılamazsa (exe Program Files altında, `Folder` göreli) kayıt yazılmaz, yalnız loglanır.
+- Kapanışta DataModule formlardan önce yok edilirse, açık formlar o anda kaydedilir. DB'ye yazıyorsanız
+  bağlantı DFM'de `TRadAppStorage`'dan **önce** gelmeli; bileşenler ters sırada yok edilir.
+- Şifreleme yoktur. Eski sürümün şifreli kayıtları okunamaz; form tasarım görünümüyle açılır ve
+  `Errors`'a bir satır düşer.
+- Thread yoktur: okuma ve yazma ana iş parçacığında, senkron.
+
+### TRadFormState — işlemler
+
+Kurulum içermez; formu sıfırlama ve şirket düzeninden sonra kullanıcı katmanını yeniden uygulama içindir.
 
 | Üye | İmza | Ne yapar |
 |---|---|---|
-| `Kur` | `class procedure Kur(const AStore: IRadStateStore; const AScope: RawUtf8 = ''; const ACipher: IRadCipher = nil); static;` | Varsayılanları ayarlar. `ACipher = nil` ise gömülü anahtar kullanılır. |
-| `SetScope` | `class procedure SetScope(const AScope: RawUtf8); static;` | Girişten sonra scope'u değiştirir. |
-| `FileStore` | `class function FileStore(const AFolder: string = ''): IRadStateStore; overload; static;` ve `FileStore(ABase: TRadStorageRoot; const AFolder: string = RAD_STATE_FOLDER)` | Dosya deposu. |
-| `CallbackStore` | `class function CallbackStore: IRadStateStore; static;` | Kaydı hostun fonksiyonlarına yönlendiren depo. |
 | `ResetForm` | `class procedure ResetForm(AForm: TCustomForm); static;` | Formun kaydını siler, formu `Reopen` ile yeniden açar. |
 | `Reapply` | `class procedure Reapply(AOwner: TComponent); static;` | Şirket düzeni sonradan uygulandıysa kullanıcı katmanını yeniden üste koyar. |
-| `Repository` | `class function Repository: TRadStateRepository; static;` | `stDefault` deposunun repository'si (ERP masaüstü de bunu kullanır). |
 | `Reopen` | `class var Reopen: TRadReopenProc` (`reference to procedure(AForm: TCustomForm)`) | `ResetForm`'un formu yeniden açma yolu. |
+| `CustomizeRules` | `class property CustomizeRules: string` | Bütün özelleştiricilerin kendi `Rules`'undan önce gelen kurallar. |
 
 **Dikkat:**
-- `Kur` çağrılmazsa varsayılan dosya deposu `%LOCALAPPDATA%\<exe>\state` olur.
-- `Kapat`'tan sonra store'lar hiçbir şey yazmaz.
-- Girişten sonra sıra: önce `SetScope`, sonra `Prefetch`.
 - `Reopen` atanmamışsa `ResetForm` bir mesaj gösterip formu kapatır.
-- `FileStore(srExeFolder, ...)`: uygulama Program Files altındaysa kayıtlar yazılmaz, yalnız loglanır.
-- Thread yoktur: yükleme ve kayıt ana iş parçacığında, senkron yapılır.
-- DOĞRULANMADI: Spec "Kur önceki kurulumu kapatır" diyor, ama kod açık store'ları kaydetmiyor. Kurulumu değiştirmeden önce `Kapat` çağırın.
 - Spesifikasyonlar: `docs/specs/rad.formstate.md`, `docs/specs/rad.formcustomizer.md`.
 
 ### TRadPropertiesStore — form ayarlarını saklayan bileşen
 
-Sahibi olan formun ya da DataModule'ün seçilen published özelliklerini, pencere yerleşimini ve
-anahtar/değer çiftlerini JSON olarak saklar. Kaydı sahibin `OnCreate`'inden önce geri yükler.
+Sahibi olan formun ya da DataModule'ün seçilen published özelliklerini, pencere yerleşimini,
+anahtar/değer çiftlerini ve `Items`'ta seçilen bileşenlerin kendi durumlarını JSON olarak saklar. Kaydı
+sahibin `OnCreate`'inden önce geri yükler, `OnCloseQuery`'de kaydeder.
 
 **Kurulum (DFM):**
-1. Bileşeni forma bırakın.
+1. Bileşeni forma bırakın. `AppStorage` boş kalabilir (`TRadAppStorage.Default`).
 2. `Items` içinde her öğe için `Component` ve `Properties` girin. Özellikler noktalı yolla yazılır (`Font.Size`, `Panels.0.Width`).
-3. Ayrıca serbest değerler için `StoredValues` (`Name`, `ValueType`, `Value`) ekleyebilirsiniz.
+3. Kendi durumunu saklayan bileşenleri (`TRadFormCustomizer`, `TRADDesktopView`, `TRadActionList`)
+   `Items`'a `Properties` boş olarak ekleyin. Seçimi store yapar; bu bileşenler store seçmez.
+4. Serbest değerler için `StoredValues` (`Name`, `ValueType`, `Value`) ekleyebilirsiniz.
 
 Kodda serbest değer okuma ve yazma:
 
@@ -281,63 +308,42 @@ RadPropertiesStore1.StoredValue['sonSekme'] := 2;
 
 | Üye | Tip | Varsayılan | Ne yapar |
 |---|---|---|---|
+| `AppStorage` | `TRadAppStorage` | boş | Kaydın gideceği yer; boşsa `TRadAppStorage.Default`. |
+| `StorageName` | `string` | boş | Kayıt adı (`'rapor\ayar'` alt klasör olur); boşsa sahibin sınıf adı. Aynı form sınıfının iki ayrı kaydı için. |
 | `Active` | `Boolean` | True | Kancayı açar ya da kapatır. |
 | `Options` | `TRadStateOptions` | `[soPlacement, soProps, soValues, soCustom]` | Ayrıca `soActiveControl` seçilebilir. |
 | `Version` | `Integer` | 0 | Değişince yalnız `form` ve `props` bölümleri atlanır. |
-| `StorageType` | `TRadStorageType` | `stDefault` | `stLocalAppData`, `stExeFolder`, `stCommonAppData`, `stDatabase`. |
-| `StorageRoot`, `StorageName` | `string` | boş | Göreli klasör ve kayıt adı; boşsa `state` ve sınıf adı. |
-| `Encrypted` | `Boolean` | False | `Kur`'a verilen anahtarla şifreler. |
+| `Items` | `TRadStateItems` | | Yollu bileşenler ve kendini saklayan bileşenler. |
 | `OnLoad`, `OnSave` | `procedure(Sender: TRadPropertiesStore; const ABefore: Boolean) of object` | | Uygulamadan ya da kayıttan önce ve sonra çağrılır. |
 | `OnGetKey` | `TRadStateKeyEvent` | | Kayıt anahtarını değiştirir. |
 | `Load`, `Save` | `function Load: Boolean;`, `function Save: Boolean;` | | Elle yükler ve kaydeder. |
 | `Reset`, `ResetSaved` | `procedure` | | Kaydı siler; `ResetSaved` bu oturumdaki kaydı da engeller. |
-| `Attach`, `Detach` | `procedure Attach(AComponent: TComponent);` | | Adı olan bir `IRadStateful` bileşeni katılımcı yapar. |
+| `Storage` | `function Storage: TRadAppStorage;` | | Kullanılan depo (`AppStorage` ya da `Default`). |
+| `StoreOf` | `class function StoreOf(AComponent: TComponent): TRadPropertiesStore; static;` | | `AComponent`'i `Items`'ta listeleyen store; yoksa nil. |
+| `SaveFor` | `class function SaveFor(AComponent: TComponent): Boolean; static;` | | `AComponent`'i listeleyen store'ları hemen kaydeder; hiçbiri listelemiyorsa False. |
 | `Errors` | `TRawUtf8DynArray` | | Son `Load`'un hataları (`'bileşen.yol: neden'`). |
 
 **Dikkat:**
+- Hiç `TRadAppStorage` yoksa store hiçbir şey okumaz ya da yazmaz, `Errors`'a bir satır düşer.
 - Forma kanca yalnız `Loaded`'da takılır. Koddan oluşturulan bir store hiçbir olaya bağlanmaz; `Load` ve `Save`'i kendiniz çağırırsınız.
 - Kayıt zamanı: form `OnCloseQuery`'de kaydeder; o yolla kaydedilmediyse `OnDestroy` başında kaydeder. `activeControl` ilk `OnShow`'da uygulanır.
 - İçerik değişmediyse depoya yazılmaz.
-- Kullanılamayan bir depo ayarı (veritabanı yok, kökte `..` var) hiçbir şey okumaz ya da yazmaz, yalnız `Errors`'a satır ekler. Varsayılan depoya geri düşülmez.
-- `Encrypted` gömülü anahtarla yalnız "metin editöründe okunmaz" düzeyinde koruma sağlar. Gerçek koruma için `Kur`'a anahtar verin.
-- `Attach` adsız ya da `IRadStateful` olmayan bir bileşende `ERadFormState` fırlatır.
-
-### Depolar: TRadFileStateStore, TRadCallbackStateStore, TRadUniStateStore
-
-Üçü de `IRadStateStore` uygular ve yalnız bayt taşır; şifreleme ve önbellek `TRadStateRepository`'nin işidir.
-
-```pascal
-TRadCallbackStateStore.DoLoad :=
-  function(const AKey: TRadStateKey; out AData: RawByteString): Boolean begin ... end;
-TRadCallbackStateStore.DoSave :=
-  procedure(const AKey: TRadStateKey; const AData: RawByteString) begin ... end;
-TRadFormState.Kur(TRadFormState.CallbackStore, KullaniciAdi);
-
-// Veritabanı: tabloyu migration'da kendiniz oluşturun
-Sql := TRadUniStateStore.CreateTableSql('PostgreSQL');   // 'SQL Server', 'InterBase'
-```
-
-| Tip | Oluşturma | Not |
-|---|---|---|
-| `TRadFileStateStore` | `Create(const ARoot: TFileName = '')` ya da `Create(ABase: TRadStorageRoot; const AFolder: TFileName = RAD_STATE_FOLDER)` | Dosya yolu `Kök\Scope\Ad.state`. Yazma önce geçici dosyaya yapılır. |
-| `TRadCallbackStateStore` | `class var DoLoad, DoSave, DoDelete, DoLoadScope`; `class procedure Reset` | `DoSave` atanmadan `Save` çağrılırsa `ERadFormState` fırlatılır. |
-| `TRadUniStateStore` (`rad.formstate.uni`) | `Create(AConnection: TUniConnection; const ATable: string = RAD_STATE_DEFAULT_TABLE)` | Varsayılan tablo `rad_form_state`. Bağlantıyı açmaz, kapatmaz ve sahiplenmez. |
-
-**Dikkat:**
-- PostgreSQL bağlantısında `UseUnicode=True` olmazsa Türkçe anahtarlar bozulur.
-- Tablo adı geçerli bir tanımlayıcı değilse `ERadFormState` fırlatılır.
+- `Items`'ta listelenmeyen `IRadStateful` bileşen saklanmaz.
+- Eski DFM'lerdeki `StorageType`, `StorageRoot`, `Encrypted` satırları okunup yok sayılır; IDE bir sonraki kayıtta onları siler.
 
 ### Katılımcılar ve sağlayıcılar
 
 Başka bileşenler de aynı kayda veri yazabilir:
-- **Katılımcılar:** `IRadStateful` uygulayan bileşenler; `custom.<ad>` bölümüne yazar.
+- **Katılımcılar:** `IRadStateful` uygulayan ve store'un `Items`'ında listelenen bileşenler; `custom.<ad>` bölümüne yazar.
 - **Sağlayıcılar:** `IRadStateProvider` uygulayan, uygulama genelindeki nesneler; `ext.<ad>` bölümüne yazar.
-- **Hazır sağlayıcılar** (`rad.formstate.dev`): `TRadGridStateProvider` cxGrid görünümlerini, `TRadLayoutStateProvider` dxLayout düzenlerini saklar.
+- **Hazır sağlayıcılar** (`rad.formstate.dev`): `TRadGridStateProvider` cxGrid görünümlerini, `TRadLayoutStateProvider`
+  dxLayout düzenlerini saklar. Birim bağlandığında kendiliğinden kayıt olur; `TRadAppStorage.SaveGrids/SaveLayouts` kapatır.
 
 | Tip | Üyeler |
 |---|---|
 | `IRadStateful` | `procedure SaveState(const ADoc: IDocDict); procedure LoadState(const ADoc: IDocDict);` |
 | `IRadStateVersion` | `function StateVersion: Integer;` |
+| `IRadStateAlways` | Üyesi yok. Kayıt ya da uygun bölüm yoksa da `LoadState` boş belgeyle çağrılır (masaüstü şirket düzenini böyle gösterir). |
 | `IRadStateProvider` | `Name: RawUtf8; Version: Integer; Wants(AOwner: TComponent): Boolean; Save(AOwner; const ADoc: IDocDict); Load(...)` |
 
 **Dikkat:**
@@ -345,7 +351,7 @@ Başka bileşenler de aynı kayda veri yazabilir:
 - Grid ve layout sağlayıcıları tasarıma bağlıdır: geliştirici grid'i ya da layout'u değiştirince eski kullanıcı düzeni uygulanmaz.
 - Yalnız adı olan bileşenler saklanır.
 - Bir bölümün sürümü uymazsa yalnız o bölüm atlanır.
-- `Kapat` kayıtlı sağlayıcıları da kaldırır.
+- Katılımcı kendi değişikliğini hemen yazdırmak isterse `TRadPropertiesStore.SaveFor(Self)` çağırır.
 
 ### TRadFormCustomizer — son kullanıcının formu düzenlemesi
 
@@ -353,7 +359,8 @@ Son kullanıcı çalışan formda, geliştiricinin izin verdiği bileşenleri ta
 verilen özelliklerini değiştirir. Yalnız kullanıcıya özel fark saklanır.
 
 **Kurulum:**
-1. Forma bir `TRadPropertiesStore` ve bir `TRadFormCustomizer` bırakın.
+1. Forma bir `TRadPropertiesStore` ve bir `TRadFormCustomizer` bırakın; özelleştiriciyi store'un `Items`'ına
+   ekleyin (`Properties` boş). Listelenmezse değişiklikler saklanmaz ve log'a bir satır düşer.
 2. `Rules` alanına kuralları satır satır yazın:
 
 ```
@@ -368,7 +375,6 @@ TControl: Left, Top, Font
 
 | Üye | Tip | Varsayılan | Ne yapar |
 |---|---|---|---|
-| `Store` | `TRadPropertiesStore` | boş | Değişikliklerin yazılacağı store; boşsa sahibin ilk store'u. |
 | `PermissionMode` | `TRadPermissionMode` | `rpRulesAndAllowed` | İzin yöntemi; diğer değer `rpAllowedOnly`. |
 | `Rules` | `TStrings` | | İzin açan ya da kapatan kurallar. |
 | `Allowed` | `TRadStateItems` | | Tek bir bileşen için istisnalar. |
@@ -927,8 +933,8 @@ TRadScriptingKp.Kapat;
 uses rad.desktop.script;
 
 FScriptWidgets := TRadDeskScriptWidgets.Create;
-FScriptWidgets.Load(TRadScripting.Store, TRadDesktop.Widgets);  // her '<Kod>_Yenile(W)' → 'script:<Kod>'
-// paketler değişince: Load yeniden; kapanışta: Unload(TRadDesktop.Widgets) ve Free
+FScriptWidgets.Load(TRadScripting.Store, Desktop1.Widgets);  // her '<Kod>_Yenile(W)' → 'script:<Kod>'
+// paketler değişince: Load yeniden; kapanışta: Unload(Desktop1.Widgets) ve Free
 ```
 
 - Bir script'in süre sınırı 3 saniye, yenileme aralığı 60 saniyedir.

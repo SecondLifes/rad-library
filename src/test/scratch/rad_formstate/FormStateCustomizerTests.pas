@@ -22,6 +22,7 @@ type
   TRadFormCustomizerTests = class
   private
     FRoot: string;
+    FStorage: TRadAppStorage;
     function LoadDoc: IDocDict;
     procedure PatchDiff(const APatch: TProc<IDocDict, IDocDict>);
   public
@@ -52,6 +53,7 @@ implementation
 uses
   Winapi.Windows,
   System.IOUtils,
+  FormStateTestHelper,
   FormStateTestCustom;
 
 const
@@ -62,21 +64,17 @@ const
 
 procedure TRadFormCustomizerTests.Setup;
 begin
-  FRoot := TPath.Combine(TPath.GetTempPath, 'radfscust_' + TGuid.NewGuid.ToString);
-  TRadFormState.Kur(TRadFormState.FileStore(FRoot), SCOPE);
+  FStorage := TStateTestStorage.Open('radfscust_', FRoot);
 end;
 
 procedure TRadFormCustomizerTests.TearDown;
 begin
-  TRadFormState.Kapat;
-  if TDirectory.Exists(FRoot) then
-    TDirectory.Delete(FRoot, True);
+  TStateTestStorage.Close(FStorage, FRoot);
 end;
 
 function TRadFormCustomizerTests.LoadDoc: IDocDict;
 begin
-  if not TRadFormState.Repository.Load(TRadStateKey.Make(SCOPE, RECORD_NAME), Result) then
-    Result := nil;
+  Result := TStateTestStorage.LoadDoc(FStorage, RECORD_NAME);
 end;
 
 procedure TRadFormCustomizerTests.PatchDiff(const APatch: TProc<IDocDict, IDocDict>);
@@ -87,7 +85,7 @@ begin
   Assert.IsTrue((LDoc <> nil) and LDoc.Get('custom', LCustom) and LCustom.Get('Customizer1', LSection),
     'customizer section exists');
   APatch(LDoc, LSection);
-  Assert.IsTrue(TRadFormState.Repository.Save(TRadStateKey.Make(SCOPE, RECORD_NAME), LDoc), 'patched');
+  TStateTestStorage.SaveDoc(FStorage, RECORD_NAME, LDoc);
 end;
 
 procedure SaveUserChanges;
@@ -114,7 +112,7 @@ begin
   LForm := TFormCustom.Create(nil);
   try
     LCustomizer := LForm.Customizer1;
-    Assert.IsTrue(LCustomizer.Store = LForm.Store1, 'joined the owner store');
+    Assert.IsTrue(TRadPropertiesStore.StoreOf(LCustomizer) = LForm.Store1, 'the store lists it');
     Assert.IsTrue(LCustomizer.IsAllowed(LForm.Edit1, 'width'), 'case-insensitive path');
     Assert.IsFalse(LCustomizer.IsAllowed(LForm.Edit1, 'Text'));
     Assert.IsFalse(LCustomizer.IsAllowed(LForm.Edit1, 'Name'), 'Name is dropped even when the DFM allows it');

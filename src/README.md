@@ -104,23 +104,20 @@ The console cannot reach these, so run them after every change to the menu:
 
 `TRadPropertiesStore` saves chosen published properties, the window placement and
 free key/value pairs of a form or data module as JSON, and restores them before the
-owner's `OnCreate`. One setup call through the entry unit:
+owner's `OnCreate`. There is no setup code, only two components (the JVCL `AppStorage` model):
+a `TRadAppStorage` on the main data module does every read and write, a `TRadPropertiesStore` on
+each form chooses what to keep.
 
 ```pascal
 uses rad.formstate;
-TRadFormState.Kur(TRadFormState.FileStore, 'emrah');   // or DbStore(Conn), CallbackStore; 3rd: IRadCipher
-// FileStore(srExeFolder, 'state'): beside the exe instead of %LOCALAPPDATA%\<exe>
-TRadFormState.SetDatabase(Conn);                         // for stores with StorageType = stDatabase
-// per store (DFM): StorageType, StorageRoot ('ayarlar\rapor'), StorageName ('ayar' -> ayar.state), Encrypted
-...
-TRadFormState.Kapat;                                    // saves forms still open
+AppStorage1.User := 'emrah';     // after login; records go to Folder\emrah\<FormClass>.state
+// a database instead of files: write AppStorage1.OnLoad / OnSave / OnDelete (key + PRawByteString)
 ```
 
 | Unit | Role |
 |---|---|
 | `core/rad.formstate.core` | dotted property paths over mORMot RTTI, document rules, `IRadStateful` |
-| `core/rad.formstate.store` | file and callback stores, encryption envelope, cached repository, `Prefetch` |
-| `vendor/unidac/rad.formstate.uni` | database store (PostgreSQL, SQL Server, Firebird) |
+| `core/rad.formstate.store` | `TRadAppStorage`: files, or the host's `OnLoad/OnSave/OnDelete` |
 | `component/rad.formstate.component` | `TRadPropertiesStore` |
 | `component/rad.formstate` | entry unit: aliases and `TRadFormState` |
 | `component/rad.formstate.dev` | providers: user grid layouts (`cxgrid`) and layout controls (`dxlayout`) |
@@ -129,11 +126,12 @@ TRadFormState.Kapat;                                    // saves forms still ope
 | `vendor/tms/rad.formstate.customize.session/.tools` | its editing session (TMS designer + DevExpress inspector) |
 | `packages/Rad.Editor.FormState(.Model)` | design-time editor (right click: Durum Editörü... / Kullanıcı İzinleri...) |
 
-Other components join the same record in two ways: an `IRadStateful` component through
-`Store.Attach` (or an `Items` entry), and an application-wide `IRadStateProvider` through
-`TRadFormState.RegisterProvider`. Each section carries its own version, so a store `Version`
-bump drops the layout only. Layout providers are fingerprinted against the designed form and
-skipped once the developer changes the grid or layout. `TRadFormState.ResetForm` deletes the
+Other components join the same record in two ways: an `IRadStateful` component listed in the
+store's `Items` (the store chooses; the component never picks a store), and an application-wide
+`IRadStateProvider`, which `rad.formstate.dev` registers for grids and layout controls
+(`TRadAppStorage.SaveGrids/SaveLayouts` switch them off). Each section carries its own version, so a
+store `Version` bump drops the layout only. Layout providers are fingerprinted against the designed
+form and skipped once the developer changes the grid or layout.`TRadFormState.ResetForm` deletes the
 record and reopens the form through the host's `TRadFormState.Reopen`.
 
 `TRadFormCustomizer` lets the user move, resize and edit what the developer allowed on the live
@@ -142,8 +140,8 @@ form: `Customizer1.Customize` opens the session. Permissions are rules by class,
 `-Edit1.Color` or `-TPanel: Color` closes and always wins. Application rules come first
 (`TRadFormState.CustomizeRules := RAD_CUSTOMIZE_APPEARANCE;`), then the form's `Rules`, then
 `Allowed` for single components; `Name` never opens. `PermissionMode := rpAllowedOnly` shows only
-what `Allowed` lists. `Store` picks the store it saves into (and so
-encryption); empty means the owner's first store. Turkish labels: `Captions`.
+what `Allowed` lists. List the customizer in the form store's `Items`, or nothing is saved.
+Turkish labels: `Captions`.
 The session lives in `RadScriptTmsDesign` and registers itself when `rad.scripting` is linked,
 so the host must `uses rad.scripting` (with runtime packages, that package must be loaded). Only the user's changes are saved; the company layout
 (`TRadScriptDesigner`) is applied first and the user's changes go back on top of it.
@@ -153,8 +151,7 @@ as that type: an unconvertible value falls back to its default, never raises.
 `TRadActionList` implements `IRadStateful`: list it in `Items` and its shortcuts are
 saved with the form. Spec, decisions and measurements: `docs/specs/rad.formstate.md`.
 Tests: `test/scratch/rad_formstate/build_and_run.bat Win32|Win64 <runner>` with
-`RunFormStateTests`, `RunFormStateVclTests`, `RunFormStateEditorTests` or
-`RunFormStateDbTests` (live databases).
+`RunFormStateTests`, `RunFormStateVclTests` or `RunFormStateEditorTests`.
 
 ## ERP desktop (`rad.desktop`)
 
@@ -167,15 +164,13 @@ uses rad.desktop;
 
 // On the form: Commands1: TRADCommands (Sources = ActionList1 -> 'act:<Name>', MainMenu1 -> 'menu:<Name>',
 // OnAllow = permission), Desktop1.Commands = Commands1, SearchBox1: TRadSearchBox (Edit, Commands).
-TRadDesktop.Kur(Desktop1, Repository, KullaniciAdi);   // Desktop1: TRADDesktopView
-TRadDesktop.EkleWidget(TRadDeskFuncWidget.Create('ciro', 'Günlük ciro', dsWide, 60000, ...));
-...
-TRadDesktop.Kapat;                                    // writes a pending change
+// Store1: TRadPropertiesStore with Desktop1 in Items: the user's layout is kept with the form.
+Desktop1.RegisterWidget(TRadDeskFuncWidget.Create('ciro', 'Günlük ciro', dsWide, 60000, ...));
 ```
 
 | Unit | Role |
 |---|---|
-| `core/rad.desktop.core` | model, JSON, company/user merge, grid packing and resolve, keyboard navigation; widget data and providers (a failing provider stays on its own tile); the store (`desktop\base`, `desktop\user.<name>` over `TRadStateRepository`) |
+| `core/rad.desktop.core` | model, JSON, company/user merge, grid packing and resolve, keyboard navigation; widget data and providers (a failing provider stays on its own tile); the company layer (`desktop\base` in a `TRadAppStorage`) |
 | `core/rad.desktop.commands` | command sources (`prefix:name`), permission on every resolve and execute |
 | `component/rad.desktop.view` | `TRADDesktopView` (GDI+, cached scene, drag and drop, keyboard) |
 | `component/rad.desktop.theme` | look: theme record and GDI+ drawing, DevExpress skin colours, `TRadDeskPalette` (every colour as a property), wallpaper pictures |
@@ -183,11 +178,11 @@ TRadDesktop.Kapat;                                    // writes a pending change
 | `component/rad.desktop.dialogs/.picker` | context menus and the shortcut picker (DFM) |
 | `component/rad.commands` | `TRADCommands`: the command catalogue as a component (action lists and menus in `Sources`, `OnAllow`, search, usage counts); shared by the desktop and `TRadSearchBox` (`component/rad.search`) |
 | `component/rad.desktop.menutree` | `TMenu` as a `TcxTreeList` navigation tree: run, filter, keep state (`TRadDesktop.MenuAgaci`) |
-| `component/rad.desktop` | entry unit: aliases and `TRadDesktop` |
+| `component/rad.desktop` | entry unit: aliases and `TRadDesktop.MenuAgaci` |
 | `vendor/tms/rad.desktop.script` | `<Kod>_Yenile(W)` routines of library scripts become `script:<Kod>` widgets |
 
-Saves are debounced (1.5 s), never written in a destructor. "Varsayılana dön" deletes the user
-record; `TRadDesktop.VarsayilanYap` saves the current layout as the company layer. In a remote
+Saves are debounced (1.5 s) and also happen with the form. "Varsayılana dön" drops the user's
+layout; "Şirket varsayılanı yap" (`CanEditBase`) saves the current layout as the company layer. In a remote
 desktop session blur is off and widget refreshes are at least 5 s apart (`Effects = deAuto`).
 Spec and measurements: `docs/specs/rad.desktop.md`. Tests and demo:
 `test/scratch/rad_desktop/build_and_run.bat Win32|Win64 <runner>` with `RunDesktopTests`,

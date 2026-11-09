@@ -1,131 +1,78 @@
 ﻿unit rad.formstate.store;
 
-{ Stores, encryption envelope and the cached repository of the form-state system
-  (docs/specs/rad.formstate.md). RTL + mORMot + rad.cipher; no VCL, no threads. }
+{ TRadAppStorage: where every TRadPropertiesStore of the application reads and writes its record
+  (docs/specs/rad.formstate.md). Files by default; the OnLoad/OnSave/OnDelete events hand the bytes
+  to the host instead (a database, a web service). RTL + mORMot; no VCL. }
 
 interface
 
 uses
   System.SysUtils,
   System.Classes,
-  System.Generics.Collections,
   mormot.core.base,
-  mormot.core.variants,
   rad.core,
-  rad.cipher,
   rad.formstate.core;
 
 const
   RAD_STATE_FOLDER = 'state';
+  /// <summary>Separates the segments of a key; each segment is a folder level of the file.</summary>
+  RAD_APP_STORAGE_SEPARATOR = '\';
 
 type
   ERadFormState = class(ERadCore);
 
-  /// <summary>Base folder of a file store: per user (writable), beside the exe (portable) or
-  /// %ProgramData% (every user of the machine).</summary>
-  TRadStorageRoot = (srLocalAppData, srExeFolder, srCommonAppData);
+  TRadAppStorage = class;
 
-  TRadStateEntry = record
-    Key: TRadStateKey;
-    Data: RawByteString;
-  end;
+  /// <summary>Put the record of AKey into AData^ and set AFound; leave AFound False when there is none.</summary>
+  TRadAppStorageLoadEvent = procedure(Sender: TRadAppStorage; const AKey: string; AData: PRawByteString;
+    var AFound: Boolean) of object;
+  TRadAppStorageSaveEvent = procedure(Sender: TRadAppStorage; const AKey: string; AData: PRawByteString) of object;
+  TRadAppStorageDeleteEvent = procedure(Sender: TRadAppStorage; const AKey: string) of object;
 
-  TRadStateEntries = array of TRadStateEntry;
-
-  /// <summary>Where saved states live. Stores move bytes only; encoding is the repository's job.</summary>
-  IRadStateStore = interface
-    ['{F4348895-7C8D-43E5-BED6-79B1ED9B0F9D}']
-    function Load(const AKey: TRadStateKey; out AData: RawByteString): Boolean;
-    procedure Save(const AKey: TRadStateKey; const AData: RawByteString);
-    procedure Delete(const AKey: TRadStateKey);
-    /// <summary>Every record of one scope, for Prefetch.</summary>
-    function LoadScope(const AScope: RawUtf8): TRadStateEntries;
-  end;
-
-  /// <summary>One file per record: Root\Scope\Name.state, written through a temporary file.</summary>
-  TRadFileStateStore = class(TInterfacedObject, IRadStateStore)
+  /// <summary>Reads and writes records by key. Drop one on the main data module: every TRadPropertiesStore
+  /// with an empty AppStorage uses the first one created (Default).</summary>
+  /// <remarks>An assigned event replaces the file for that operation. Without events the record of
+  /// 'emrah\TfrmCari' is Folder\emrah\TfrmCari.state.</remarks>
+  TRadAppStorage = class(TComponent)
+  strict private
+    class var FDefault: TRadAppStorage;
   private
-    FRoot: TFileName;
-    function ScopeFolder(const AScope: RawUtf8): TFileName;
+    FFolder: string;
+    FUser: string;
+    FSaveGrids: Boolean;
+    FSaveLayouts: Boolean;
+    FOnLoad: TRadAppStorageLoadEvent;
+    FOnSave: TRadAppStorageSaveEvent;
+    FOnDelete: TRadAppStorageDeleteEvent;
+    function Root: TFileName;
   public
-    /// <summary>An empty root means DefaultRoot.</summary>
-    constructor Create(const ARoot: TFileName = ''); overload;
-    /// <summary>RootOf(ABase, AFolder).</summary>
-    constructor Create(ABase: TRadStorageRoot; const AFolder: TFileName = RAD_STATE_FOLDER); overload;
-    /// <summary>%LOCALAPPDATA%\exe name\AFolder, exe folder\AFolder or %ProgramData%\exe name\AFolder;
-    /// an empty AFolder means the base itself.</summary>
-    /// <remarks>Falls back to the exe folder when the environment variable is not set.</remarks>
-    class function RootOf(ABase: TRadStorageRoot; const AFolder: TFileName = RAD_STATE_FOLDER): TFileName; static;
-    /// <summary>RootOf(srLocalAppData).</summary>
-    class function DefaultRoot: TFileName; static;
-    /// <summary>One path segment safe as a Windows file name; never empty, never '..'.</summary>
-    class function SafeSegment(const ASegment: RawUtf8): TFileName; static;
-    /// <summary>The file of AKey; raises ERadFormState if it would fall outside Root.</summary>
-    function FileNameOf(const AKey: TRadStateKey): TFileName;
-    function Load(const AKey: TRadStateKey; out AData: RawByteString): Boolean;
-    procedure Save(const AKey: TRadStateKey; const AData: RawByteString);
-    procedure Delete(const AKey: TRadStateKey);
-    function LoadScope(const AScope: RawUtf8): TRadStateEntries;
-    property Root: TFileName read FRoot;
-  end;
-
-  TRadStateLoadFunc = reference to function(const AKey: TRadStateKey; out AData: RawByteString): Boolean;
-  TRadStateSaveProc = reference to procedure(const AKey: TRadStateKey; const AData: RawByteString);
-  TRadStateDeleteProc = reference to procedure(const AKey: TRadStateKey);
-  TRadStateScopeFunc = reference to function(const AScope: RawUtf8): TRadStateEntries;
-
-  /// <summary>Routes every call to host functions assigned once to the class vars.</summary>
-  TRadCallbackStateStore = class(TInterfacedObject, IRadStateStore)
-  public
-    class var DoLoad: TRadStateLoadFunc;
-    class var DoSave: TRadStateSaveProc;
-    class var DoDelete: TRadStateDeleteProc;
-    class var DoLoadScope: TRadStateScopeFunc;
-    /// <summary>Clears the four functions.</summary>
-    class procedure Reset; static;
-    function Load(const AKey: TRadStateKey; out AData: RawByteString): Boolean;
-    /// <summary>Raises ERadFormState when DoSave is not assigned: a lost save must not look like success.</summary>
-    procedure Save(const AKey: TRadStateKey; const AData: RawByteString);
-    procedure Delete(const AKey: TRadStateKey);
-    function LoadScope(const AScope: RawUtf8): TRadStateEntries;
-  end;
-
-  /// <summary>Plain JSON, or 'RADS' + version + algorithm label + cipher output.</summary>
-  TRadStateEnvelope = class abstract
-  public
-    class function Encode(const AJson: RawUtf8; const ACipher: IRadCipher): RawByteString; static;
-    /// <summary>False for unknown bytes, a missing or different cipher, or tampered data.</summary>
-    class function Decode(const AData: RawByteString; const ACipher: IRadCipher;
-      out AJson: RawUtf8): Boolean; static;
-    class function IsEncrypted(const AData: RawByteString): Boolean; static;
-  end;
-
-  /// <summary>Store + envelope + cache. Skips a save whose content did not change.</summary>
-  TRadStateRepository = class
-  private
-    FStore: IRadStateStore;
-    FCipher: IRadCipher;
-    FEncrypt: Boolean;
-    FCache: TDictionary<RawUtf8, RawByteString>;
-    FHashes: TDictionary<RawUtf8, Cardinal>;
-    FPrefetched: TDictionary<RawUtf8, Boolean>;
-    FLastError: string;
-    function ReadPayload(const AKey: TRadStateKey; out AData: RawByteString): Boolean;
-    function ParseDoc(const AKey: TRadStateKey; const AData: RawByteString; out ADoc: IDocDict): Boolean;
-    function Fail(const AKey: TRadStateKey; const AReason: string): Boolean;
-  public
-    /// <param name="AEncrypt">False writes plain JSON; ACipher still reads records written encrypted.</param>
-    constructor Create(const AStore: IRadStateStore; const ACipher: IRadCipher = nil; AEncrypt: Boolean = True);
+    constructor Create(AOwner: TComponent); override;
     destructor Destroy; override;
-    /// <summary>False when there is no record or it cannot be read (LastError says why).</summary>
-    function Load(const AKey: TRadStateKey; out ADoc: IDocDict): Boolean;
-    /// <summary>Stamps savedAt and writes; False when the content matches the last load or save.</summary>
-    function Save(const AKey: TRadStateKey; const ADoc: IDocDict): Boolean;
-    procedure Delete(const AKey: TRadStateKey);
-    /// <summary>Reads a whole scope in one store call; later loads of that scope never hit the store.</summary>
-    procedure Prefetch(const AScope: RawUtf8);
-    property Store: IRadStateStore read FStore;
-    property LastError: string read FLastError;
+    /// <summary>True and AData^ filled when a record exists.</summary>
+    function Load(const AKey: string; AData: PRawByteString): Boolean; virtual;
+    /// <summary>False when the file cannot be written (logged); an event's own failure raises.</summary>
+    function Save(const AKey: string; AData: PRawByteString): Boolean; virtual;
+    procedure Delete(const AKey: string); virtual;
+    /// <summary>False for a provider whose switch is off (SaveGrids, SaveLayouts).</summary>
+    function Allows(const AProviderName: RawUtf8): Boolean;
+    /// <summary>The file of AKey; raises ERadFormState if it would fall outside the folder.</summary>
+    function FileNameOf(const AKey: string): TFileName;
+    /// <summary>%LOCALAPPDATA%\exe name\state (the exe folder when the variable is not set).</summary>
+    class function DefaultFolder: TFileName; static;
+    /// <summary>One path segment safe as a Windows file name; never empty, never '..'.</summary>
+    class function SafeSegment(const ASegment: string): string; static;
+    /// <summary>The first TRadAppStorage created at runtime; nil when there is none.</summary>
+    class property Default: TRadAppStorage read FDefault;
+  published
+    /// <summary>Empty: DefaultFolder. A relative folder is taken from the exe folder.</summary>
+    property Folder: string read FFolder write FFolder;
+    /// <summary>The signed-in user: TRadPropertiesStore puts it in front of its key. Set after login.</summary>
+    property User: string read FUser write FUser;
+    property SaveGrids: Boolean read FSaveGrids write FSaveGrids default True;
+    property SaveLayouts: Boolean read FSaveLayouts write FSaveLayouts default True;
+    property OnLoad: TRadAppStorageLoadEvent read FOnLoad write FOnLoad;
+    property OnSave: TRadAppStorageSaveEvent read FOnSave write FOnSave;
+    property OnDelete: TRadAppStorageDeleteEvent read FOnDelete write FOnDelete;
   end;
 
 implementation
@@ -136,8 +83,6 @@ uses
   mormot.core.os,
   mormot.core.rtti, // lets TSynLog.Add inline (H2443)
   mormot.core.unicode,
-  mormot.core.text,
-  mormot.core.datetime,
   mormot.core.log;
 
 const
@@ -147,9 +92,6 @@ const
   RESERVED_NAMES: array[0..21] of string = ('CON', 'PRN', 'AUX', 'NUL',
     'COM1', 'COM2', 'COM3', 'COM4', 'COM5', 'COM6', 'COM7', 'COM8', 'COM9',
     'LPT1', 'LPT2', 'LPT3', 'LPT4', 'LPT5', 'LPT6', 'LPT7', 'LPT8', 'LPT9');
-  ENVELOPE_MAGIC: RawByteString = 'RADS';
-  ENVELOPE_VERSION = #1;
-  ENVELOPE_HEADER = 6; // magic + version + label length
 
 { file names }
 
@@ -183,323 +125,142 @@ begin
   Result := False;
 end;
 
-{ TRadFileStateStore }
-
-constructor TRadFileStateStore.Create(const ARoot: TFileName);
+procedure LogWarning(const AText: string);
 begin
-  inherited Create;
-  if ARoot = '' then
-    FRoot := DefaultRoot
-  else
-    FRoot := ExcludeTrailingPathDelimiter(ExpandFileName(ARoot));
+  TSynLog.Add.Log(sllWarning, 'rad.formstate %', [AText]);
 end;
 
-constructor TRadFileStateStore.Create(ABase: TRadStorageRoot; const AFolder: TFileName);
+{ TRadAppStorage }
+
+constructor TRadAppStorage.Create(AOwner: TComponent);
 begin
-  Create(RootOf(ABase, AFolder));
+  inherited Create(AOwner);
+  FSaveGrids := True;
+  FSaveLayouts := True;
+  if (FDefault = nil) and not (csDesigning in ComponentState) then
+    FDefault := Self;
 end;
 
-class function TRadFileStateStore.RootOf(ABase: TRadStorageRoot; const AFolder: TFileName): TFileName;
-const
-  BASE_VARS: array[TRadStorageRoot] of string = ('LOCALAPPDATA', '', 'ProgramData');
+destructor TRadAppStorage.Destroy;
+begin
+  // Cleared last: inherited tells the stores, and a store saving on that notice finds this one
+  // through Default (its key carries User).
+  inherited;
+  if FDefault = Self then
+    FDefault := nil;
+end;
+
+class function TRadAppStorage.DefaultFolder: TFileName;
 var
   LAppData: TFileName;
 begin
-  LAppData := '';
-  if BASE_VARS[ABase] <> '' then
-    LAppData := GetEnvironmentVariable(BASE_VARS[ABase]);
+  LAppData := GetEnvironmentVariable('LOCALAPPDATA');
   if LAppData = '' then
     Result := ExtractFilePath(ParamStr(0))
   else
     Result := TPath.Combine(LAppData, ChangeFileExt(ExtractFileName(ParamStr(0)), ''));
-  if AFolder <> '' then
-    Result := TPath.Combine(Result, AFolder);
-  Result := ExcludeTrailingPathDelimiter(Result);
+  Result := ExcludeTrailingPathDelimiter(TPath.Combine(Result, RAD_STATE_FOLDER));
 end;
 
-class function TRadFileStateStore.DefaultRoot: TFileName;
+class function TRadAppStorage.SafeSegment(const ASegment: string): string;
 begin
-  Result := RootOf(srLocalAppData);
-end;
-
-class function TRadFileStateStore.SafeSegment(const ASegment: RawUtf8): TFileName;
-begin
-  Result := TrimTrailingDots(ReplaceInvalidChars(Utf8ToString(ASegment)));
+  Result := TrimTrailingDots(ReplaceInvalidChars(ASegment));
   if Result = '' then
     Result := '_'
   else if IsReservedName(Result) then
     Result := '_' + Result;
 end;
 
-function TRadFileStateStore.ScopeFolder(const AScope: RawUtf8): TFileName;
+function TRadAppStorage.Root: TFileName;
 begin
-  if AScope = '' then
-    Result := FRoot
+  if FFolder = '' then
+    Result := DefaultFolder
+  else if TPath.IsRelativePath(FFolder) then
+    Result := TPath.Combine(ExtractFilePath(ParamStr(0)), FFolder)
   else
-    Result := TPath.Combine(FRoot, SafeSegment(AScope));
+    Result := FFolder;
+  Result := ExcludeTrailingPathDelimiter(ExpandFileName(Result));
 end;
 
-function TRadFileStateStore.FileNameOf(const AKey: TRadStateKey): TFileName;
+function TRadAppStorage.FileNameOf(const AKey: string): TFileName;
+var
+  LRoot: TFileName;
+  LSegment: string;
 begin
-  Result := ExpandFileName(TPath.Combine(ScopeFolder(AKey.Scope), SafeSegment(AKey.Name) + STATE_EXT));
-  if not SameText(Copy(Result, 1, Length(FRoot) + 1), IncludeTrailingPathDelimiter(FRoot)) then
-    raise ERadFormState.CreateFmt('State file outside the store root: %s', [Result]);
+  LRoot := Root;
+  Result := LRoot;
+  for LSegment in AKey.Split([RAD_APP_STORAGE_SEPARATOR]) do
+    if LSegment <> '' then
+      Result := TPath.Combine(Result, SafeSegment(LSegment));
+  if Result = LRoot then
+    Result := TPath.Combine(LRoot, SafeSegment('')); // an empty key still names a file inside the folder
+  Result := ExpandFileName(Result + STATE_EXT);
+  if not SameText(Copy(Result, 1, Length(LRoot) + 1), IncludeTrailingPathDelimiter(LRoot)) then
+    raise ERadFormState.CreateFmt('State file outside the storage folder: %s', [Result]);
 end;
 
-function TRadFileStateStore.Load(const AKey: TRadStateKey; out AData: RawByteString): Boolean;
+function TRadAppStorage.Load(const AKey: string; AData: PRawByteString): Boolean;
 var
   LFile: TFileName;
 begin
-  AData := '';
-  LFile := FileNameOf(AKey);
-  if FileExists(LFile) then
-    AData := StringFromFile(LFile);
-  Result := AData <> '';
+  AData^ := '';
+  Result := False;
+  if Assigned(FOnLoad) then
+    FOnLoad(Self, AKey, AData, Result)
+  else
+  begin
+    LFile := FileNameOf(AKey);
+    if FileExists(LFile) then
+      AData^ := StringFromFile(LFile);
+    Result := AData^ <> '';
+  end;
+  Result := Result and (AData^ <> '');
 end;
 
-procedure TRadFileStateStore.Save(const AKey: TRadStateKey; const AData: RawByteString);
+function TRadAppStorage.Save(const AKey: string; AData: PRawByteString): Boolean;
 var
   LFile, LTemp: TFileName;
 begin
+  if Assigned(FOnSave) then
+  begin
+    FOnSave(Self, AKey, AData);
+    Exit(True);
+  end;
   LFile := FileNameOf(AKey);
   LTemp := LFile + TEMP_EXT;
-  ForceDirectories(ExtractFilePath(LFile));
-  // Readers see the old file or the new one, never a half-written one.
-  if not FileFromString(AData, LTemp) then
-    raise ERadFormState.CreateFmt('Cannot write %s', [LTemp]);
-  if not MoveFileEx(PChar(LTemp), PChar(LFile), MOVEFILE_REPLACE_EXISTING or MOVEFILE_WRITE_THROUGH) then
+  // Readers see the old file or the new one, never a half-written one. A folder that cannot be
+  // written (the exe under Program Files) is logged, not raised: closing a form must not fail.
+  Result := ForceDirectories(ExtractFilePath(LFile)) and FileFromString(AData^, LTemp) and
+    MoveFileEx(PChar(LTemp), PChar(LFile), MOVEFILE_REPLACE_EXISTING or MOVEFILE_WRITE_THROUGH);
+  if not Result then
   begin
+    LogWarning(Format('cannot write %s: %s', [LFile, SysErrorMessage(GetLastError)]));
     System.SysUtils.DeleteFile(LTemp);
-    raise ERadFormState.CreateFmt('Cannot replace %s: %s', [LFile, SysErrorMessage(GetLastError)]);
   end;
 end;
 
-procedure TRadFileStateStore.Delete(const AKey: TRadStateKey);
+procedure TRadAppStorage.Delete(const AKey: string);
 var
   LFile: TFileName;
 begin
+  if Assigned(FOnDelete) then
+  begin
+    FOnDelete(Self, AKey);
+    Exit;
+  end;
   LFile := FileNameOf(AKey);
   if FileExists(LFile) and not System.SysUtils.DeleteFile(LFile) then
     raise ERadFormState.CreateFmt('Cannot delete %s', [LFile]);
 end;
 
-function TRadFileStateStore.LoadScope(const AScope: RawUtf8): TRadStateEntries;
-var
-  LFiles: TArray<string>;
-  I: Integer;
+function TRadAppStorage.Allows(const AProviderName: RawUtf8): Boolean;
 begin
-  Result := nil;
-  if not TDirectory.Exists(ScopeFolder(AScope)) then
-    Exit;
-  LFiles := TDirectory.GetFiles(ScopeFolder(AScope), '*' + STATE_EXT);
-  SetLength(Result, Length(LFiles));
-  for I := 0 to High(LFiles) do
-  begin
-    // The name is the file name, i.e. after SafeSegment; class names pass through unchanged.
-    Result[I].Key := TRadStateKey.Make(AScope, StringToUtf8(TPath.GetFileNameWithoutExtension(LFiles[I])));
-    Result[I].Data := StringFromFile(LFiles[I]);
-  end;
-end;
-
-{ TRadCallbackStateStore }
-
-class procedure TRadCallbackStateStore.Reset;
-begin
-  DoLoad := nil;
-  DoSave := nil;
-  DoDelete := nil;
-  DoLoadScope := nil;
-end;
-
-function TRadCallbackStateStore.Load(const AKey: TRadStateKey; out AData: RawByteString): Boolean;
-begin
-  AData := '';
-  Result := Assigned(DoLoad) and DoLoad(AKey, AData) and (AData <> '');
-end;
-
-procedure TRadCallbackStateStore.Save(const AKey: TRadStateKey; const AData: RawByteString);
-begin
-  if not Assigned(DoSave) then
-    raise ERadFormState.Create('TRadCallbackStateStore.DoSave is not assigned');
-  DoSave(AKey, AData);
-end;
-
-procedure TRadCallbackStateStore.Delete(const AKey: TRadStateKey);
-begin
-  if Assigned(DoDelete) then
-    DoDelete(AKey);
-end;
-
-function TRadCallbackStateStore.LoadScope(const AScope: RawUtf8): TRadStateEntries;
-begin
-  if Assigned(DoLoadScope) then
-    Result := DoLoadScope(AScope)
+  if AProviderName = RAD_STATE_PROVIDER_GRID then
+    Result := FSaveGrids
+  else if AProviderName = RAD_STATE_PROVIDER_LAYOUT then
+    Result := FSaveLayouts
   else
-    Result := nil;
-end;
-
-{ TRadStateEnvelope }
-
-class function TRadStateEnvelope.IsEncrypted(const AData: RawByteString): Boolean;
-begin
-  Result := (Length(AData) > ENVELOPE_HEADER) and (Copy(AData, 1, 4) = ENVELOPE_MAGIC);
-end;
-
-class function TRadStateEnvelope.Encode(const AJson: RawUtf8; const ACipher: IRadCipher): RawByteString;
-var
-  LLabel: RawUtf8;
-begin
-  if ACipher = nil then
-    Exit(AJson);
-  LLabel := ACipher.AlgorithmId;
-  Result := ENVELOPE_MAGIC + ENVELOPE_VERSION + AnsiChar(Length(LLabel)) + LLabel +
-    ACipher.Encrypt(AJson);
-end;
-
-function DecodeEncrypted(const AData: RawByteString; const ACipher: IRadCipher; out AJson: RawUtf8): Boolean;
-var
-  LLabelLen: Integer;
-begin
-  Result := False;
-  if (ACipher = nil) or (AData[5] <> ENVELOPE_VERSION) then
-    Exit;
-  LLabelLen := Ord(AData[6]);
-  if Copy(AData, ENVELOPE_HEADER + 1, LLabelLen) <> ACipher.AlgorithmId then
-    Exit; // a different algorithm would decrypt into garbage or fail for the wrong reason
-  try
-    AJson := ACipher.Decrypt(Copy(AData, ENVELOPE_HEADER + LLabelLen + 1, MaxInt));
     Result := True;
-  except
-    on ERadCipherData do
-      Result := False; // wrong key or tampered: GCM cannot tell which, and must not say
-  end;
-end;
-
-class function TRadStateEnvelope.Decode(const AData: RawByteString; const ACipher: IRadCipher;
-  out AJson: RawUtf8): Boolean;
-begin
-  AJson := '';
-  if IsEncrypted(AData) then
-    Exit(DecodeEncrypted(AData, ACipher, AJson));
-  Result := (AData <> '') and (AData[1] = '{');
-  if Result then
-    AJson := AData;
-end;
-
-{ TRadStateRepository }
-
-constructor TRadStateRepository.Create(const AStore: IRadStateStore; const ACipher: IRadCipher;
-  AEncrypt: Boolean);
-begin
-  inherited Create;
-  if AStore = nil then
-    raise ERadFormState.Create('TRadStateRepository needs a store');
-  FStore := AStore;
-  FCipher := ACipher;
-  FEncrypt := AEncrypt and (ACipher <> nil);
-  FCache := TDictionary<RawUtf8, RawByteString>.Create;
-  FHashes := TDictionary<RawUtf8, Cardinal>.Create;
-  FPrefetched := TDictionary<RawUtf8, Boolean>.Create;
-end;
-
-destructor TRadStateRepository.Destroy;
-begin
-  FPrefetched.Free;
-  FHashes.Free;
-  FCache.Free;
-  inherited;
-end;
-
-function ContentHash(const ADoc: IDocDict): Cardinal;
-var
-  LJson: RawUtf8;
-begin
-  // savedAt changes on every save; leaving it out lets an unchanged form skip the write.
-  ADoc.Del(RAD_STATE_FIELD_SAVED_AT);
-  LJson := ADoc.Json;
-  Result := crc32c(0, pointer(LJson), Length(LJson));
-end;
-
-function TRadStateRepository.Fail(const AKey: TRadStateKey; const AReason: string): Boolean;
-begin
-  FLastError := Format('%s: %s', [Utf8ToString(AKey.Path), AReason]);
-  TSynLog.Add.Log(sllWarning, 'rad.formstate %', [FLastError]);
-  Result := False;
-end;
-
-function TRadStateRepository.ReadPayload(const AKey: TRadStateKey; out AData: RawByteString): Boolean;
-begin
-  Result := FCache.TryGetValue(AKey.Path, AData);
-  if Result or FPrefetched.ContainsKey(AKey.Scope) then
-    Exit; // a prefetched scope already holds every record it has
-  Result := FStore.Load(AKey, AData);
-  if Result then
-    FCache.AddOrSetValue(AKey.Path, AData);
-end;
-
-function TRadStateRepository.ParseDoc(const AKey: TRadStateKey; const AData: RawByteString;
-  out ADoc: IDocDict): Boolean;
-var
-  LJson: RawUtf8;
-  LData: TDocVariantData;
-begin
-  ADoc := nil;
-  if not TRadStateEnvelope.Decode(AData, FCipher, LJson) then
-    Exit(Fail(AKey, 'cannot decode (unknown format, wrong key or tampered)'));
-  // DocDict() accepts broken JSON silently (verified-api-traps.md); InitJson reports it.
-  if not LData.InitJson(LJson, JSON_FAST_FLOAT) or (LData.Kind <> dvObject) then
-    Exit(Fail(AKey, 'invalid JSON'));
-  ADoc := DocDictCopy(LData); // DocDict(LData) would be a weak reference to this stack record
-  if not TRadStateDoc.IsSupported(ADoc) then
-    Exit(Fail(AKey, 'unsupported schema'));
-  FHashes.AddOrSetValue(AKey.Path, ContentHash(ADoc));
-  Result := True;
-end;
-
-function TRadStateRepository.Load(const AKey: TRadStateKey; out ADoc: IDocDict): Boolean;
-var
-  LData: RawByteString;
-begin
-  ADoc := nil;
-  FLastError := '';
-  Result := ReadPayload(AKey, LData) and ParseDoc(AKey, LData, ADoc);
-  if not Result then
-    ADoc := nil;
-end;
-
-function TRadStateRepository.Save(const AKey: TRadStateKey; const ADoc: IDocDict): Boolean;
-var
-  LHash, LOld: Cardinal;
-  LData: RawByteString;
-begin
-  LHash := ContentHash(ADoc);
-  if FHashes.TryGetValue(AKey.Path, LOld) and (LOld = LHash) then
-    Exit(False);
-  ADoc.U[RAD_STATE_FIELD_SAVED_AT] := NowUtcToString(True, 'T') + 'Z';
-  if FEncrypt then
-    LData := TRadStateEnvelope.Encode(ADoc.Json, FCipher)
-  else
-    LData := TRadStateEnvelope.Encode(ADoc.Json, nil);
-  FStore.Save(AKey, LData);
-  FCache.AddOrSetValue(AKey.Path, LData);
-  FHashes.AddOrSetValue(AKey.Path, LHash);
-  Result := True;
-end;
-
-procedure TRadStateRepository.Delete(const AKey: TRadStateKey);
-begin
-  FStore.Delete(AKey);
-  FCache.Remove(AKey.Path);
-  FHashes.Remove(AKey.Path);
-end;
-
-procedure TRadStateRepository.Prefetch(const AScope: RawUtf8);
-var
-  LEntry: TRadStateEntry;
-begin
-  for LEntry in FStore.LoadScope(AScope) do
-    FCache.AddOrSetValue(LEntry.Key.Path, LEntry.Data);
-  FPrefetched.AddOrSetValue(AScope, True);
 end;
 
 end.

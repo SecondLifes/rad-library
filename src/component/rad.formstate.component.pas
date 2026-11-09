@@ -15,7 +15,6 @@ uses
   Vcl.Forms,
   mormot.core.base,
   mormot.core.variants,
-  rad.cipher,
   rad.formstate.core,
   rad.formstate.store;
 
@@ -24,9 +23,6 @@ type
   TRadStateOptions = set of TRadStateOption;
   /// <summary>svtVariant returns what was saved; the others always return that type.</summary>
   TRadStoredValueType = (svtVariant, svtString, svtInteger, svtFloat, svtDateTime, svtBoolean);
-  /// <summary>stDefault: the store given to TRadFormState.Kur. stDatabase: TRadFormState.SetDatabase.
-  /// The rest: a file under %LOCALAPPDATA%\exe, the exe folder or %ProgramData%\exe.</summary>
-  TRadStorageType = (stDefault, stLocalAppData, stExeFolder, stCommonAppData, stDatabase);
 
 const
   RAD_STATE_DEFAULT_OPTIONS = [soPlacement, soProps, soValues, soCustom];
@@ -100,33 +96,19 @@ type
     function Find(const AName: string): TRadStoredValue;
   end;
 
-  /// <summary>Saves and restores the state of its owner, a form or a data module.</summary>
+  /// <summary>Saves and restores the state of its owner, a form or a data module, through a TRadAppStorage.</summary>
   /// <remarks>Dropped on a form it loads before the owner's OnCreate and saves on close.
-  /// Created at runtime it hooks nothing: call Load and Save yourself.</remarks>
+  /// Created at runtime it hooks nothing: call Load and Save yourself. Components that keep their own
+  /// state (IRadStateful: TRadFormCustomizer, TRADDesktopView, TRadActionList) take part when Items lists
+  /// them; they never pick a store themselves.</remarks>
   TRadPropertiesStore = class(TComponent)
-  strict private
-    class var FDefaultStore: IRadStateStore;
-    class var FDatabaseStore: IRadStateStore;
-    class var FCipher: IRadCipher;
-    class var FBuiltInCipher: IRadCipher;
-    class var FScope: RawUtf8;
-    class var FClosed: Boolean;
-    class var FLive: TList<TRadPropertiesStore>;
-    class var FProviders: TList<IRadStateProvider>;
-    class var FRepositories: TObjectDictionary<string, TRadStateRepository>;
-    class constructor CreateClass;
-    class destructor DestroyClass;
-    class procedure SaveLive; static;
-    class function StoreFor(AType: TRadStorageType; const ARoot: string; out AError: string): IRadStateStore; static;
-    class function CipherOf: IRadCipher; static;
   private
     FActive: Boolean;
     FOptions: TRadStateOptions;
     FVersion: Integer;
-    FStorageType: TRadStorageType;
-    FStorageRoot: string;
+    FAppStorage: TRadAppStorage;
     FStorageName: string;
-    FEncrypted: Boolean;
+    FLastHash: Cardinal;
     FItems: TRadStateItems;
     FStoredValues: TRadStoredValues;
     FValues: IDocDict;
@@ -135,7 +117,6 @@ type
     FRestored: Boolean;
     FSaved: Boolean;
     FResetPending: Boolean;
-    FAttached: TList<TComponent>;
     FBases: IDocDict;
     FActiveControlName: RawUtf8;
     FErrors: TRawUtf8DynArray;
@@ -148,7 +129,9 @@ type
     procedure SetStoredValue(const AName: string; const AValue: Variant);
     function TryStoredValue(const AName: string; AType: TRadStoredValueType; out AValue: Variant): Boolean;
     function OwnerClassName: RawUtf8;
-    function StoreRepository(out AError: string): TRadStateRepository;
+    procedure SetAppStorage(AValue: TRadAppStorage);
+    function SaveTo(AStorage: TRadAppStorage): Boolean;
+    procedure SkipOldProperty(AReader: TReader);
     function CurrentPpi: Integer;
     procedure AddError(const AText: RawUtf8);
     procedure ApplyDoc;
@@ -162,6 +145,9 @@ type
     procedure CaptureBases;
     function BaseMatches(const AProvider: IRadStateProvider): Boolean;
     function Participants: TArray<TComponent>;
+    function CustomSection(AComponent: TComponent; out AValues: IDocDict): Boolean;
+    /// <summary>The registered providers the storage allows (SaveGrids, SaveLayouts).</summary>
+    function Providers: TArray<IRadStateProvider>;
     function BuildDoc: IDocDict;
     procedure CapturePlacement(const ADoc: IDocDict);
     procedure CaptureProps(const ADoc: IDocDict);
@@ -170,32 +156,14 @@ type
   protected
     procedure Loaded; override;
     procedure Notification(AComponent: TComponent; AOperation: TOperation); override;
+    procedure DefineProperties(AFiler: TFiler); override;
   public
     constructor Create(AOwner: TComponent); override;
     destructor Destroy; override;
-    /// <summary>Application defaults: the stDefault store (nil: a file store), the key Encrypted stores
-    /// use, and the scope. Used by TRadFormState.Kur.</summary>
-    class procedure Configure(const AStore: IRadStateStore; const ACipher: IRadCipher; const AScope: RawUtf8); static;
-    /// <summary>The store of stDatabase; nil removes it.</summary>
-    class procedure SetDatabase(const AStore: IRadStateStore); static;
-    /// <summary>Saves every live store that loaded and has not saved, then releases the stores.</summary>
-    class procedure Shutdown; static;
-    /// <summary>The plain stDefault repository; nil after Shutdown.</summary>
-    class function Repository: TRadStateRepository; static;
-    /// <summary>The repository of one storage setting, built on first use; nil and AError when it cannot
-    /// be used (no database, a root outside the base folder).</summary>
-    class function RepositoryFor(AType: TRadStorageType; const ARoot: string; AEncrypted: Boolean;
-      out AError: string): TRadStateRepository; static;
-    /// <summary>Reads every record of the scope from the default and the database store.</summary>
-    class procedure Prefetch; static;
-    class function Scope: RawUtf8; static;
-    class procedure SetScope(const AScope: RawUtf8); static;
-    /// <summary>Adds an application-wide participant; one with the same Name is replaced.</summary>
-    class procedure RegisterProvider(const AProvider: IRadStateProvider); static;
-    /// <summary>Removes every provider; Shutdown calls it after the last save.</summary>
-    class procedure ClearProviders; static;
-    /// <summary>Scope + (StorageName, else the owner class name), after OnGetKey. Outside the file
-    /// types StorageRoot is the front of the name, since there is no folder.</summary>
+    /// <summary>AppStorage, else TRadAppStorage.Default; nil when there is neither.</summary>
+    function Storage: TRadAppStorage;
+    /// <summary>Storage.User + (StorageName, else the owner class name), after OnGetKey.
+    /// Its Path ('emrah\TfrmCari') is the key sent to the storage.</summary>
     function Key: TRadStateKey;
     /// <summary>Reads and applies the saved state. False when there is no usable record.</summary>
     function Load: Boolean;
@@ -208,11 +176,13 @@ type
     procedure Reapply;
     /// <summary>Reapply on every store of AOwner.</summary>
     class procedure ReapplyOwner(AOwner: TComponent); static;
+    /// <summary>The store of AComponent's owner whose Items lists it; nil when none does.</summary>
+    class function StoreOf(AComponent: TComponent): TRadPropertiesStore; static;
+    /// <summary>Saves every store of AComponent's owner that lists it: a participant whose state changed
+    /// outside a form close (a customizing session, a desktop layout). False when none lists it.</summary>
+    class function SaveFor(AComponent: TComponent): Boolean; static;
     /// <summary>Reset, and this session saves nothing more: the owner is about to be reopened.</summary>
     procedure ResetSaved;
-    /// <summary>A named IRadStateful component that takes part without an Items entry.</summary>
-    procedure Attach(AComponent: TComponent);
-    procedure Detach(AComponent: TComponent);
     /// <summary>Runs on the owner's first show; focus cannot be given earlier.</summary>
     procedure ApplyActiveControl;
     function GetInteger(const AName: string; ADefault: Integer = 0): Integer;
@@ -233,15 +203,12 @@ type
     property Active: Boolean read FActive write FActive default True;
     property Options: TRadStateOptions read FOptions write FOptions default RAD_STATE_DEFAULT_OPTIONS;
     property Version: Integer read FVersion write FVersion default 0;
-    property StorageType: TRadStorageType read FStorageType write FStorageType default stDefault;
-    /// <summary>Relative folder under the base, e.g. 'ayarlar\rapor'; empty means 'state'.
-    /// The scope (user) folder is added below it.</summary>
-    property StorageRoot: string read FStorageRoot write FStorageRoot;
-    /// <summary>Record name ('ayar' gives ayar.state); empty means the owner class name.</summary>
+    /// <summary>Where the record goes; empty uses TRadAppStorage.Default.</summary>
+    property AppStorage: TRadAppStorage read FAppStorage write SetAppStorage;
+    /// <summary>Record name ('ayar' gives ayar.state; 'rapor\ayar' a subfolder); empty means the owner
+    /// class name. Needed when two instances of one form class keep separate states.</summary>
     property StorageName: string read FStorageName write FStorageName;
-    /// <summary>Encrypts with the key given to Kur, else with a key built into the library for this exe
-    /// name: that one only keeps the file unreadable in a text editor.</summary>
-    property Encrypted: Boolean read FEncrypted write FEncrypted default False;
+    /// <summary>Components with property paths, and IRadStateful components (no paths) that save themselves.</summary>
     property Items: TRadStateItems read FItems write SetItems;
     property StoredValues: TRadStoredValues read FStoredValues write SetStoredValues;
     property OnLoad: TRadStateEvent read FOnLoad write FOnLoad;
@@ -255,8 +222,6 @@ uses
   Winapi.Windows,
   Winapi.Messages,
   System.Variants,
-  System.Generics.Defaults,
-  mormot.crypt.core,
   mormot.core.text,
   mormot.core.unicode,
   mormot.core.datetime,
@@ -264,9 +229,7 @@ uses
   mormot.core.log;
 
 resourcestring
-  SAttachNeedsStateful = '%s: Attach needs a named component that implements IRadStateful.';
-  SNoDatabase = 'stDatabase needs TRadFormState.SetDatabase; nothing is loaded or saved';
-  SRootOutside = 'StorageRoot ''%s'' must be a relative folder without ''..''; nothing is loaded or saved';
+  SNoStorage = 'no TRadAppStorage: drop one on the main data module; nothing is loaded or saved';
 
 const
   FIELD_STATE = 'state';
@@ -275,12 +238,9 @@ const
   STATE_MAXIMIZED = 'wsMaximized';
   STATE_NORMAL = 'wsNormal';
   NAME_SEPARATOR = '.';
-  ROOT_SEPARATOR = '/';
-  BUILT_IN_KEY_SALT: RawUtf8 = 'rad.formstate built-in key/';
   SIZEABLE_BORDERS = [bsSizeable, bsSizeToolWin];
-  FILE_TYPES = [stLocalAppData, stExeFolder, stCommonAppData];
-  FILE_BASES: array[stLocalAppData..stCommonAppData] of TRadStorageRoot = (srLocalAppData, srExeFolder,
-    srCommonAppData);
+  // Published before TRadAppStorage; DFMs that still carry them must keep loading.
+  OLD_PROPERTIES: array[0..2] of string = ('StorageType', 'StorageRoot', 'Encrypted');
 
 type
   { The protected events of TCustomForm, without assuming the owner descends from TForm. }
@@ -758,194 +718,42 @@ end;
 
 { TRadPropertiesStore: class side }
 
-class constructor TRadPropertiesStore.CreateClass;
+function ListsComponent(AStore: TRadPropertiesStore; AComponent: TComponent): Boolean;
 begin
-  FLive := TList<TRadPropertiesStore>.Create;
-  FProviders := TList<IRadStateProvider>.Create;
-  FRepositories := TObjectDictionary<string, TRadStateRepository>.Create([doOwnsValues], TIStringComparer.Ordinal);
+  Result := AStore.Items.Refers(AComponent);
 end;
 
-class destructor TRadPropertiesStore.DestroyClass;
-begin
-  Shutdown;
-  FreeAndNil(FLive);
-  FreeAndNil(FProviders);
-  FreeAndNil(FRepositories);
-  FBuiltInCipher := nil;
-end;
-
-class procedure TRadPropertiesStore.Configure(const AStore: IRadStateStore; const ACipher: IRadCipher;
-  const AScope: RawUtf8);
-begin
-  FRepositories.Clear; // built again from the new defaults on first use
-  FDefaultStore := AStore;
-  FCipher := ACipher;
-  FScope := AScope;
-  FClosed := False;
-end;
-
-class procedure TRadPropertiesStore.SetDatabase(const AStore: IRadStateStore);
-begin
-  FRepositories.Clear;
-  FDatabaseStore := AStore;
-end;
-
-class procedure TRadPropertiesStore.SaveLive;
-var
-  LStore: TRadPropertiesStore;
-begin
-  if FLive = nil then
-    Exit;
-  for LStore in FLive.ToArray do
-    if LStore.Restored and not LStore.Saved then
-      SafeSave(LStore);
-end;
-
-class procedure TRadPropertiesStore.Shutdown;
-begin
-  if FClosed then
-    Exit;
-  SaveLive; // forms still open at shutdown would otherwise save after the repository is gone
-  ClearProviders;
-  FRepositories.Clear;
-  FDefaultStore := nil;
-  FDatabaseStore := nil;
-  FCipher := nil;
-  FClosed := True;
-end;
-
-class function TRadPropertiesStore.Repository: TRadStateRepository;
-var
-  LError: string;
-begin
-  Result := RepositoryFor(stDefault, '', False, LError);
-end;
-
-function IsRelativeRoot(const ARoot: string): Boolean;
-var
-  LPart: string;
-begin
-  Result := (ExtractFileDrive(ARoot) = '') and not ARoot.StartsWith('\') and not ARoot.StartsWith('/');
-  if Result then
-    for LPart in ARoot.Split(['\', '/']) do
-      if LPart = '..' then
-        Exit(False);
-end;
-
-function FolderOf(const ARoot: string): string;
-begin
-  if ARoot = '' then
-    Result := RAD_STATE_FOLDER
-  else
-    Result := ARoot;
-end;
-
-class function TRadPropertiesStore.StoreFor(AType: TRadStorageType; const ARoot: string;
-  out AError: string): IRadStateStore;
-begin
-  Result := nil;
-  case AType of
-    stDefault:
-      begin
-        if FDefaultStore = nil then
-          FDefaultStore := TRadFileStateStore.Create;
-        Result := FDefaultStore;
-      end;
-    stDatabase:
-      if FDatabaseStore = nil then
-        AError := SNoDatabase
-      else
-        Result := FDatabaseStore;
-  else
-    if IsRelativeRoot(ARoot) then
-      Result := TRadFileStateStore.Create(FILE_BASES[AType], FolderOf(ARoot))
-    else
-      AError := Format(SRootOutside, [ARoot]);
-  end;
-end;
-
-class function TRadPropertiesStore.RepositoryFor(AType: TRadStorageType; const ARoot: string;
-  AEncrypted: Boolean; out AError: string): TRadStateRepository;
-var
-  LId: string;
-  LStore: IRadStateStore;
-begin
-  Result := nil;
-  AError := '';
-  if FClosed then
-    Exit;
-  LId := Format('%d|%d', [Ord(AType), Ord(AEncrypted)]);
-  if AType in FILE_TYPES then
-    LId := LId + '|' + ARoot; // the root is a folder only for files
-  if FRepositories.TryGetValue(LId, Result) then
-    Exit;
-  LStore := StoreFor(AType, ARoot, AError);
-  if LStore = nil then
-    Exit;
-  Result := TRadStateRepository.Create(LStore, CipherOf, AEncrypted);
-  FRepositories.Add(LId, Result);
-end;
-
-class function TRadPropertiesStore.CipherOf: IRadCipher;
-var
-  LKey: TSha256Digest;
-begin
-  if FCipher <> nil then
-    Exit(FCipher);
-  if FBuiltInCipher = nil then
-  begin
-    // shortcut: anyone with this library and the exe name derives the key; Kur's key is the real protection.
-    LKey := Sha256Digest(BUILT_IN_KEY_SALT + StringToUtf8(System.SysUtils.LowerCase(ChangeFileExt(ExtractFileName(ParamStr(0)), ''))));
-    try
-      FBuiltInCipher := TRadAesGcmCipher.Create(LKey);
-    finally
-      FillZero(LKey);
-    end;
-  end;
-  Result := FBuiltInCipher;
-end;
-
-class procedure TRadPropertiesStore.Prefetch;
-var
-  LType: TRadStorageType;
-  LEncrypted: Boolean;
-  LRepo: TRadStateRepository;
-  LError: string;
-begin
-  // Plain and encrypted repositories keep separate caches; prefetch each one a store may use.
-  for LType in [stDefault, stDatabase] do
-    for LEncrypted := False to True do
-    begin
-      LRepo := RepositoryFor(LType, '', LEncrypted, LError);
-      if LRepo <> nil then
-        LRepo.Prefetch(FScope);
-    end;
-end;
-
-class procedure TRadPropertiesStore.RegisterProvider(const AProvider: IRadStateProvider);
+class function TRadPropertiesStore.StoreOf(AComponent: TComponent): TRadPropertiesStore;
 var
   I: Integer;
 begin
-  for I := FProviders.Count - 1 downto 0 do
-    if FProviders[I].Name = AProvider.Name then
-      FProviders.Delete(I);
-  FProviders.Add(AProvider);
+  Result := nil;
+  if (AComponent = nil) or (AComponent.Owner = nil) then
+    Exit;
+  for I := 0 to AComponent.Owner.ComponentCount - 1 do
+    if (AComponent.Owner.Components[I] is TRadPropertiesStore) and
+      ListsComponent(TRadPropertiesStore(AComponent.Owner.Components[I]), AComponent) then
+      Exit(TRadPropertiesStore(AComponent.Owner.Components[I]));
 end;
 
-class procedure TRadPropertiesStore.ClearProviders;
+class function TRadPropertiesStore.SaveFor(AComponent: TComponent): Boolean;
+var
+  I: Integer;
+  LStore: TRadPropertiesStore;
 begin
-  if FProviders <> nil then
-    FProviders.Clear;
-end;
-
-class function TRadPropertiesStore.Scope: RawUtf8;
-begin
-  Result := FScope;
-end;
-
-class procedure TRadPropertiesStore.SetScope(const AScope: RawUtf8);
-begin
-  FScope := AScope;
+  Result := False;
+  if (AComponent = nil) or (AComponent.Owner = nil) then
+    Exit;
+  for I := 0 to AComponent.Owner.ComponentCount - 1 do
+    if AComponent.Owner.Components[I] is TRadPropertiesStore then
+    begin
+      LStore := TRadPropertiesStore(AComponent.Owner.Components[I]);
+      if ListsComponent(LStore, AComponent) then
+      begin
+        Result := True;
+        LStore.Save;
+      end;
+    end;
 end;
 
 { TRadPropertiesStore }
@@ -958,19 +766,14 @@ begin
   FItems := TRadStateItems.Create(Self, TRadStateItem);
   FStoredValues := TRadStoredValues.Create(Self, TRadStoredValue);
   FValues := DocDict(mFastFloat);
-  if not (csDesigning in ComponentState) then
-    FLive.Add(Self);
 end;
 
 destructor TRadPropertiesStore.Destroy;
 begin
-  if FLive <> nil then
-    FLive.Remove(Self);
   if FHook <> nil then
     TRadStateHook(FHook).Detach(Self);
   FItems.Free;
   FStoredValues.Free;
-  FAttached.Free;
   inherited;
 end;
 
@@ -988,14 +791,58 @@ begin
   inherited;
   if AOperation <> opRemove then
     Exit;
+  if AComponent is TRadAppStorage then
+  begin
+    // The storage may go first at shutdown (a data module freed before a form): save into it while
+    // it still exists, as closing the form would have done.
+    if FRestored and not FSaved and not (csDestroying in ComponentState) then
+      try
+        SaveTo(TRadAppStorage(AComponent));
+      except
+        on E: Exception do // boundary: the storage is being destroyed and must finish
+          LogWarning(StringToUtf8(Format('%s.Save: %s: %s', [Name, E.ClassName, E.Message])));
+      end;
+    if AComponent = FAppStorage then
+      FAppStorage := nil;
+  end
   // While the owner is destroyed every child already carries csDestroying, so items are
   // only cleared then: deleting them would touch components that are already gone.
-  if FAttached <> nil then
-    FAttached.Remove(AComponent);
-  if AComponent = FHook then
+  else if AComponent = FHook then
     FHook := nil
   else if FItems <> nil then
     FItems.ComponentRemoved(AComponent, not (csDestroying in ComponentState));
+end;
+
+procedure TRadPropertiesStore.DefineProperties(AFiler: TFiler);
+var
+  LName: string;
+begin
+  inherited;
+  for LName in OLD_PROPERTIES do
+    AFiler.DefineProperty(LName, SkipOldProperty, nil, False);
+end;
+
+procedure TRadPropertiesStore.SkipOldProperty(AReader: TReader);
+begin
+  AReader.SkipValue;
+end;
+
+procedure TRadPropertiesStore.SetAppStorage(AValue: TRadAppStorage);
+begin
+  if AValue = FAppStorage then
+    Exit;
+  if FAppStorage <> nil then
+    FAppStorage.RemoveFreeNotification(Self);
+  FAppStorage := AValue;
+  if FAppStorage <> nil then
+    FAppStorage.FreeNotification(Self);
+end;
+
+function TRadPropertiesStore.Storage: TRadAppStorage;
+begin
+  Result := FAppStorage;
+  if Result = nil then
+    Result := TRadAppStorage.Default;
 end;
 
 procedure TRadPropertiesStore.SetItems(const AValue: TRadStateItems);
@@ -1016,23 +863,18 @@ begin
     Result := StringToUtf8(ClassName);
 end;
 
-function TRadPropertiesStore.StoreRepository(out AError: string): TRadStateRepository;
-begin
-  Result := RepositoryFor(FStorageType, FStorageRoot, FEncrypted, AError);
-end;
-
 function TRadPropertiesStore.Key: TRadStateKey;
 var
-  LName: RawUtf8;
+  LName, LUser: RawUtf8;
 begin
   if FStorageName <> '' then
     LName := StringToUtf8(FStorageName)
   else
     LName := OwnerClassName;
-  if (FStorageRoot <> '') and not (FStorageType in FILE_TYPES) then
-    LName := StringToUtf8(StringReplace(ExcludeTrailingPathDelimiter(FStorageRoot), '\', ROOT_SEPARATOR,
-      [rfReplaceAll])) + ROOT_SEPARATOR + LName;
-  Result := TRadStateKey.Make(FScope, LName);
+  LUser := '';
+  if Storage <> nil then
+    LUser := StringToUtf8(Storage.User);
+  Result := TRadStateKey.Make(LUser, LName);
   if Assigned(FOnGetKey) then
     FOnGetKey(Self, Result);
 end;
@@ -1059,7 +901,8 @@ end;
 
 function TRadPropertiesStore.Load: Boolean;
 var
-  LRepo: TRadStateRepository;
+  LStorage: TRadAppStorage;
+  LData: RawByteString;
   LError: string;
 begin
   FErrors := nil;
@@ -1067,18 +910,31 @@ begin
   FRestored := True; // a load was attempted, so closing may save even without a record
   FSaved := False;
   FResetPending := False;
-  LRepo := StoreRepository(LError);
-  Result := (LRepo <> nil) and LRepo.Load(Key, FDoc);
-  if LError <> '' then
-    AddError(StringToUtf8(LError))
-  else if (LRepo <> nil) and not Result and (LRepo.LastError <> '') then
-    AddError(StringToUtf8(LRepo.LastError));
+  FLastHash := 0;
+  LStorage := Storage;
+  Result := False;
+  if LStorage = nil then
+    AddError(StringToUtf8(SNoStorage))
+  else
+  begin
+    LStorage.FreeNotification(Self); // also the Default one: its going must reach this store
+    if LStorage.Load(Utf8ToString(Key.Path), @LData) then
+    begin
+      Result := TRadStateDoc.Parse(LData, FDoc, LError);
+      if Result then
+        FLastHash := TRadStateDoc.ContentHash(FDoc.Copy)
+      else
+        AddError(StringToUtf8(Utf8ToString(Key.Path) + ': ' + LError));
+    end;
+  end;
   if Assigned(FOnLoad) then
     FOnLoad(Self, True);
   if FBases = nil then
     CaptureBases; // once, before anything is applied: the designed state
   if FDoc <> nil then
-    ApplyDoc;
+    ApplyDoc
+  else if soCustom in FOptions then
+    ApplyCustom; // no record: IRadStateAlways participants still show their defaults
   if Assigned(FOnLoad) then
     FOnLoad(Self, False);
 end;
@@ -1240,37 +1096,41 @@ begin
     for I := 0 to FItems.Count - 1 do
       if Supports(FItems[I].Component, IRadStateful) and (LList.IndexOf(FItems[I].Component) < 0) then
         LList.Add(FItems[I].Component);
-    if FAttached <> nil then
-      for I := 0 to FAttached.Count - 1 do
-        if LList.IndexOf(FAttached[I]) < 0 then
-          LList.Add(FAttached[I]);
     Result := LList.ToArray;
   finally
     LList.Free;
   end;
 end;
 
-procedure TRadPropertiesStore.ApplyCustom;
+function TRadPropertiesStore.CustomSection(AComponent: TComponent; out AValues: IDocDict): Boolean;
 var
-  LCustom, LValues: IDocDict;
-  LStateful: IRadStateful;
-  LComponent: TComponent;
+  LCustom: IDocDict;
   LName: RawUtf8;
 begin
-  if not TRadStateDoc.Section(FDoc, RAD_STATE_SECTION_CUSTOM, LCustom) then
-    Exit;
-  for LComponent in Participants do
+  LName := StringToUtf8(AComponent.Name);
+  Result := TRadStateDoc.Section(FDoc, RAD_STATE_SECTION_CUSTOM, LCustom) and LCustom.Get(LName, AValues) and
+    (TRadStateDoc.SectionVersion(FDoc, SectionKey(RAD_STATE_SECTION_CUSTOM, LName)) = StateVersionOf(AComponent));
+  if not Result and Supports(AComponent, IRadStateAlways) then
   begin
-    LName := StringToUtf8(LComponent.Name);
-    if LCustom.Get(LName, LValues) and Supports(LComponent, IRadStateful, LStateful) and
-      (TRadStateDoc.SectionVersion(FDoc, SectionKey(RAD_STATE_SECTION_CUSTOM, LName)) = StateVersionOf(LComponent)) then
+    AValues := DocDict(mFastFloat); // no usable section: it still gets to show its defaults
+    Result := True;
+  end;
+end;
+
+procedure TRadPropertiesStore.ApplyCustom;
+var
+  LValues: IDocDict;
+  LStateful: IRadStateful;
+  LComponent: TComponent;
+begin
+  for LComponent in Participants do
+    if Supports(LComponent, IRadStateful, LStateful) and CustomSection(LComponent, LValues) then
       try
         LStateful.LoadState(LValues);
       except
         on E: Exception do // boundary: one participant must not stop the others
-          AddError(LName + ': ' + StringToUtf8(E.Message));
+          AddError(StringToUtf8(LComponent.Name + ': ' + E.Message));
       end;
-  end;
 end;
 
 function Fingerprint(const ADoc: IDocDict): Int64;
@@ -1289,7 +1149,7 @@ begin
   FBases := DocDict(mFastFloat);
   if not (soCustom in FOptions) then
     Exit;
-  for LProvider in FProviders.ToArray do
+  for LProvider in Providers do
     if Supports(LProvider, IRadStateDesignBound) then
       try
         if LProvider.Wants(Owner) then
@@ -1322,7 +1182,7 @@ var
 begin
   if not TRadStateDoc.Section(FDoc, RAD_STATE_SECTION_EXT, LExt) then
     Exit;
-  for LProvider in FProviders.ToArray do
+  for LProvider in Providers do
     if LExt.Get(LProvider.Name, LValues) and BaseMatches(LProvider) and
       (TRadStateDoc.SectionVersion(FDoc, SectionKey(RAD_STATE_SECTION_EXT, LProvider.Name)) = LProvider.Version) then
       try
@@ -1348,20 +1208,44 @@ end;
 { save }
 
 function TRadPropertiesStore.Save: Boolean;
+begin
+  Result := SaveTo(Storage);
+end;
+
+function TRadPropertiesStore.SaveTo(AStorage: TRadAppStorage): Boolean;
 var
-  LRepo: TRadStateRepository;
-  LError: string;
+  LDoc: IDocDict;
+  LHash: Cardinal;
+  LData: RawByteString;
 begin
   Result := False;
-  LRepo := StoreRepository(LError); // Load already reported LError
-  if not FActive or not FRestored or FResetPending or (LRepo = nil) then
+  if not FActive or not FRestored or FResetPending or (AStorage = nil) then
     Exit; // never overwrite a record that this owner did not get to read, or one just reset
   if Assigned(FOnSave) then
     FOnSave(Self, True);
-  Result := LRepo.Save(Key, BuildDoc);
+  LDoc := BuildDoc;
+  LHash := TRadStateDoc.ContentHash(LDoc);
+  if LHash <> FLastHash then
+  begin
+    TRadStateDoc.Stamp(LDoc);
+    LData := LDoc.Json;
+    Result := AStorage.Save(Utf8ToString(Key.Path), @LData);
+    if Result then
+      FLastHash := LHash;
+  end;
   FSaved := True;
   if Assigned(FOnSave) then
     FOnSave(Self, False);
+end;
+
+function TRadPropertiesStore.Providers: TArray<IRadStateProvider>;
+var
+  LProvider: IRadStateProvider;
+begin
+  Result := nil;
+  for LProvider in TRadStateProviders.All do
+    if (Storage = nil) or Storage.Allows(LProvider.Name) then
+      Result := Result + [LProvider];
 end;
 
 function TRadPropertiesStore.BuildDoc: IDocDict;
@@ -1465,7 +1349,7 @@ var
   LProvider: IRadStateProvider;
 begin
   LExt := DocDict(mFastFloat);
-  for LProvider in FProviders.ToArray do
+  for LProvider in Providers do
     if LProvider.Wants(Owner) then
     begin
       LValues := DocDict(mFastFloat);
@@ -1483,13 +1367,10 @@ begin
 end;
 
 procedure TRadPropertiesStore.Reset;
-var
-  LRepo: TRadStateRepository;
-  LError: string;
 begin
-  LRepo := StoreRepository(LError);
-  if LRepo <> nil then
-    LRepo.Delete(Key);
+  if Storage <> nil then
+    Storage.Delete(Utf8ToString(Key.Path));
+  FLastHash := 0;
   FValues := DocDict(mFastFloat);
   FDoc := nil;
 end;
@@ -1523,25 +1404,6 @@ begin
   Reset;
   FResetPending := True;
   FSaved := True;
-end;
-
-procedure TRadPropertiesStore.Attach(AComponent: TComponent);
-begin
-  if (AComponent = nil) or (AComponent.Name = '') or not Supports(AComponent, IRadStateful) then
-    raise ERadFormState.CreateFmt(SAttachNeedsStateful, [Name]);
-  if FAttached = nil then
-    FAttached := TList<TComponent>.Create;
-  if FAttached.IndexOf(AComponent) < 0 then
-  begin
-    FAttached.Add(AComponent);
-    AComponent.FreeNotification(Self);
-  end;
-end;
-
-procedure TRadPropertiesStore.Detach(AComponent: TComponent);
-begin
-  if (FAttached <> nil) and (FAttached.Remove(AComponent) >= 0) then
-    AComponent.RemoveFreeNotification(Self);
 end;
 
 { values }

@@ -1,47 +1,31 @@
 ﻿unit rad.formstate.store.Tests;
 
-{ DUnitX tests of rad.formstate.store: file and callback stores, envelope, repository.
-  File tests run in a fresh temporary folder that TearDown removes. }
+{ DUnitX tests of rad.formstate.store (TRadAppStorage) and of the document and provider helpers of
+  rad.formstate.core it relies on. File tests run in a fresh temporary folder that TearDown removes. }
 
 interface
 
 uses
   System.SysUtils,
   System.Classes,
-  System.Generics.Collections,
   DUnitX.TestFramework,
   mormot.core.base,
   mormot.core.variants,
-  rad.cipher,
   rad.formstate.core,
   rad.formstate.store;
 
 type
-  /// <summary>In-memory store that counts calls.</summary>
-  TFakeStore = class(TInterfacedObject, IRadStateStore)
-  private
-    FData: TDictionary<RawUtf8, RawByteString>;
-  public
-    LoadCalls: Integer;
-    SaveCalls: Integer;
-    constructor Create;
-    destructor Destroy; override;
-    procedure Put(const AKey: TRadStateKey; const AData: RawByteString);
-    function Get(const AKey: TRadStateKey): RawByteString;
-    function Load(const AKey: TRadStateKey; out AData: RawByteString): Boolean;
-    procedure Save(const AKey: TRadStateKey; const AData: RawByteString);
-    procedure Delete(const AKey: TRadStateKey);
-    function LoadScope(const AScope: RawUtf8): TRadStateEntries;
-  end;
-
   [TestFixture]
-  TRadFormStateStoreTests = class
+  TRadAppStorageTests = class
   private
     FRoot: string;
-    FCipher: IRadCipher;
-    FKey: TRadStateKey;
+    FStorage: TRadAppStorage;
+    FEvents: TStringList;
+    FEventData: RawByteString;
+    procedure EventLoad(Sender: TRadAppStorage; const AKey: string; AData: PRawByteString; var AFound: Boolean);
+    procedure EventSave(Sender: TRadAppStorage; const AKey: string; AData: PRawByteString);
+    procedure EventDelete(Sender: TRadAppStorage; const AKey: string);
     function NewDoc(AWidth: Integer): IDocDict;
-    function FlipByte(const AData: RawByteString; AIndex: Integer): RawByteString;
   public
     [Setup]
     procedure Setup;
@@ -54,585 +38,339 @@ type
     [Test]
     procedure File_SaveTwice_OverwritesAndLeavesNoTempFile;
     [Test]
-    procedure File_HostileKey_StaysUnderRoot;
+    procedure File_KeySegments_AreFolders;
+    [Test]
+    procedure File_HostileKey_StaysUnderFolder;
     [Test]
     procedure File_SafeSegment_HandlesWindowsNames;
     [Test]
-    procedure File_RootOf_BaseAndFolder;
-    [Test]
-    procedure File_LoadScope_ReturnsOnlyThatScope;
+    procedure File_EmptyFolder_IsLocalAppData;
     [Test]
     procedure File_Delete_RemovesFile;
     [Test]
-    procedure Callback_Calls_RouteToClassFunctions;
+    procedure Events_ReplaceTheFile;
     [Test]
-    procedure Callback_SaveWithoutFunction_Raises;
+    procedure Events_NotFound_LoadIsFalse;
     [Test]
-    procedure Envelope_Plain_RoundTrips;
+    procedure Default_FirstCreated_ClearedOnFree;
     [Test]
-    procedure Envelope_Encrypted_RoundTripsAndHidesText;
+    procedure Allows_FollowsGridAndLayoutSwitches;
     [Test]
-    procedure Envelope_AnyTamperedByte_FailsDecode;
+    procedure Doc_Parse_AcceptsOnlySupportedObjects;
     [Test]
-    procedure Envelope_EncryptedWithoutCipher_FailsDecode;
+    procedure Doc_ContentHash_IgnoresSavedAt;
     [Test]
-    procedure Envelope_OtherAlgorithm_FailsDecode;
-    [Test]
-    procedure Envelope_PlainStillReadsWithCipher;
-    [Test]
-    procedure Envelope_Garbage_FailsDecode;
-    [Test]
-    procedure Repo_SaveUnchanged_SkipsWrite;
-    [Test]
-    procedure Repo_LoadThenSaveUnchanged_SkipsWrite;
-    [Test]
-    procedure Repo_Save_StampsSavedAt;
-    [Test]
-    procedure Repo_TamperedRecord_LoadFailsWithReason;
-    [Test]
-    procedure Repo_NewerSchema_LoadFails;
-    [Test]
-    procedure Repo_InvalidJson_LoadFails;
-    [Test]
-    procedure Repo_Prefetch_AvoidsStoreLoads;
-    [Test]
-    procedure Repo_LoadedDoc_OutlivesTheCall;
-    [Test]
-    procedure Repo_FileStoreEncrypted_EndToEnd;
+    procedure Providers_SameNameReplaces_RemoveDrops;
   end;
 
 implementation
 
 uses
   System.IOUtils,
-  mormot.core.os,
   mormot.core.text,
   mormot.core.unicode;
 
 const
-  SCOPE = 'emrah';
-  FORM_CLASS = 'TLoginForm';
-  KEY_BYTE = $5A;
+  KEY = 'emrah\TLoginForm';
 
-function TestCipher(ABits: Integer = 256): IRadCipher;
-var
-  LKey: THash256;
-begin
-  FillChar(LKey, SizeOf(LKey), KEY_BYTE);
-  Result := TRadAesGcmCipher.Create(LKey, ABits);
-end;
+type
+  TFakeProvider = class(TInterfacedObject, IRadStateProvider)
+  private
+    FName: RawUtf8;
+    FVersion: Integer;
+  public
+    constructor Create(const AName: RawUtf8; AVersion: Integer);
+    function Name: RawUtf8;
+    function Version: Integer;
+    function Wants(AOwner: TComponent): Boolean;
+    procedure Save(AOwner: TComponent; const ADoc: IDocDict);
+    procedure Load(AOwner: TComponent; const ADoc: IDocDict);
+  end;
 
-{ TFakeStore }
-
-constructor TFakeStore.Create;
+constructor TFakeProvider.Create(const AName: RawUtf8; AVersion: Integer);
 begin
   inherited Create;
-  FData := TDictionary<RawUtf8, RawByteString>.Create;
+  FName := AName;
+  FVersion := AVersion;
 end;
 
-destructor TFakeStore.Destroy;
+function TFakeProvider.Name: RawUtf8;
 begin
-  FData.Free;
-  inherited;
+  Result := FName;
 end;
 
-procedure TFakeStore.Put(const AKey: TRadStateKey; const AData: RawByteString);
+function TFakeProvider.Version: Integer;
 begin
-  FData.AddOrSetValue(AKey.Path, AData);
+  Result := FVersion;
 end;
 
-function TFakeStore.Get(const AKey: TRadStateKey): RawByteString;
+function TFakeProvider.Wants(AOwner: TComponent): Boolean;
 begin
-  if not FData.TryGetValue(AKey.Path, Result) then
-    Result := '';
+  Result := False;
 end;
 
-function TFakeStore.Load(const AKey: TRadStateKey; out AData: RawByteString): Boolean;
+procedure TFakeProvider.Save(AOwner: TComponent; const ADoc: IDocDict);
 begin
-  Inc(LoadCalls);
-  Result := FData.TryGetValue(AKey.Path, AData);
 end;
 
-procedure TFakeStore.Save(const AKey: TRadStateKey; const AData: RawByteString);
+procedure TFakeProvider.Load(AOwner: TComponent; const ADoc: IDocDict);
 begin
-  Inc(SaveCalls);
-  Put(AKey, AData);
 end;
 
-procedure TFakeStore.Delete(const AKey: TRadStateKey);
-begin
-  FData.Remove(AKey.Path);
-end;
+{ TRadAppStorageTests }
 
-function TFakeStore.LoadScope(const AScope: RawUtf8): TRadStateEntries;
-var
-  LPair: TPair<RawUtf8, RawByteString>;
-  LCount: Integer;
-begin
-  Result := nil;
-  for LPair in FData do
-    if Copy(LPair.Key, 1, Length(AScope) + 1) = AScope + RAD_STATE_KEY_SEPARATOR then
-    begin
-      LCount := Length(Result);
-      SetLength(Result, LCount + 1);
-      Result[LCount].Key := TRadStateKey.Make(AScope, Copy(LPair.Key, Length(AScope) + 2, MaxInt));
-      Result[LCount].Data := LPair.Value;
-    end;
-end;
-
-{ TRadFormStateStoreTests }
-
-procedure TRadFormStateStoreTests.Setup;
+procedure TRadAppStorageTests.Setup;
 begin
   FRoot := TPath.Combine(TPath.GetTempPath, 'radfs_' + TGuid.NewGuid.ToString);
-  FCipher := TestCipher;
-  FKey := TRadStateKey.Make(SCOPE, FORM_CLASS);
+  FStorage := TRadAppStorage.Create(nil);
+  FStorage.Folder := FRoot;
+  FEvents := TStringList.Create;
 end;
 
-procedure TRadFormStateStoreTests.TearDown;
+procedure TRadAppStorageTests.TearDown;
 begin
-  TRadCallbackStateStore.Reset;
-  FCipher := nil;
+  FreeAndNil(FStorage);
+  FreeAndNil(FEvents);
   if TDirectory.Exists(FRoot) then
     TDirectory.Delete(FRoot, True);
 end;
 
-function TRadFormStateStoreTests.NewDoc(AWidth: Integer): IDocDict;
+procedure TRadAppStorageTests.EventLoad(Sender: TRadAppStorage; const AKey: string; AData: PRawByteString;
+  var AFound: Boolean);
 begin
-  Result := TRadStateDoc.New(FKey, FORM_CLASS, 1, RAD_STATE_DEFAULT_PPI);
+  FEvents.Add('load ' + AKey);
+  AData^ := FEventData;
+  AFound := FEventData <> '';
+end;
+
+procedure TRadAppStorageTests.EventSave(Sender: TRadAppStorage; const AKey: string; AData: PRawByteString);
+begin
+  FEvents.Add('save ' + AKey);
+  FEventData := AData^;
+end;
+
+procedure TRadAppStorageTests.EventDelete(Sender: TRadAppStorage; const AKey: string);
+begin
+  FEvents.Add('delete ' + AKey);
+  FEventData := '';
+end;
+
+function TRadAppStorageTests.NewDoc(AWidth: Integer): IDocDict;
+begin
+  Result := TRadStateDoc.New(TRadStateKey.Make('emrah', 'TLoginForm'), 'TLoginForm', 1, RAD_STATE_DEFAULT_PPI);
   Result.D[RAD_STATE_SECTION_PROPS] := DocDict(FormatUtf8('{"Edit1":{"Width":%}}', [AWidth]), mFastFloat);
   Result.U['note'] := 'Çığ';
 end;
 
-function TRadFormStateStoreTests.FlipByte(const AData: RawByteString; AIndex: Integer): RawByteString;
-begin
-  SetString(Result, PAnsiChar(AData), Length(AData)); // own copy before writing into it
-  Result[AIndex] := AnsiChar(Ord(Result[AIndex]) xor $01);
-end;
-
-procedure TRadFormStateStoreTests.File_SaveThenLoad_ReturnsSameBytes;
+procedure TRadAppStorageTests.File_SaveThenLoad_ReturnsSameBytes;
 var
-  LStore: IRadStateStore;
   LData, LBack: RawByteString;
 begin
-  LStore := TRadFileStateStore.Create(FRoot);
   LData := RawByteString('a') + AnsiChar(0) + AnsiChar(255) + RawByteString('{x}');
-  LStore.Save(FKey, LData);
-  Assert.IsTrue(LStore.Load(FKey, LBack));
+  Assert.IsTrue(FStorage.Save(KEY, @LData));
+  Assert.IsTrue(FStorage.Load(KEY, @LBack));
   Assert.IsTrue(LBack = LData);
 end;
 
-procedure TRadFormStateStoreTests.File_RootOf_BaseAndFolder;
+procedure TRadAppStorageTests.File_LoadMissing_ReturnsFalse;
 var
-  LExe: string;
-  LStore: IRadStateStore;
-begin
-  LExe := ExtractFilePath(ParamStr(0));
-  Assert.AreEqual(LExe + 'state', string(TRadFileStateStore.RootOf(srExeFolder)));
-  Assert.AreEqual(LExe + 'ayar', string(TRadFileStateStore.RootOf(srExeFolder, 'ayar')));
-  Assert.AreEqual(ExcludeTrailingPathDelimiter(LExe), string(TRadFileStateStore.RootOf(srExeFolder, '')),
-    'empty folder: the exe folder itself');
-  Assert.AreEqual(TPath.Combine(TPath.Combine(GetEnvironmentVariable('LOCALAPPDATA'),
-    ChangeFileExt(ExtractFileName(ParamStr(0)), '')), 'x'),
-    string(TRadFileStateStore.RootOf(srLocalAppData, 'x')));
-  Assert.AreEqual(string(TRadFileStateStore.RootOf(srLocalAppData)), string(TRadFileStateStore.DefaultRoot));
-  Assert.AreEqual(TPath.Combine(TPath.Combine(GetEnvironmentVariable('ProgramData'),
-    ChangeFileExt(ExtractFileName(ParamStr(0)), '')), 'x'),
-    string(TRadFileStateStore.RootOf(srCommonAppData, 'x')));
-  LStore := TRadFileStateStore.Create(srExeFolder, 'ayar');
-  Assert.AreEqual(LExe + 'ayar', string((LStore as TRadFileStateStore).Root));
-end;
-
-procedure TRadFormStateStoreTests.File_LoadMissing_ReturnsFalse;
-var
-  LStore: IRadStateStore;
   LBack: RawByteString;
 begin
-  LStore := TRadFileStateStore.Create(FRoot);
-  Assert.IsFalse(LStore.Load(FKey, LBack));
-  Assert.IsTrue(LBack = '');
+  LBack := 'old';
+  Assert.IsFalse(FStorage.Load(KEY, @LBack));
+  Assert.IsTrue(LBack = '', 'the buffer is cleared');
 end;
 
-procedure TRadFormStateStoreTests.File_SaveTwice_OverwritesAndLeavesNoTempFile;
+procedure TRadAppStorageTests.File_SaveTwice_OverwritesAndLeavesNoTempFile;
 var
-  LStore: TRadFileStateStore;
-  LIntf: IRadStateStore;
-  LBack: RawByteString;
+  LData, LBack: RawByteString;
 begin
-  LStore := TRadFileStateStore.Create(FRoot);
-  LIntf := LStore;
-  LIntf.Save(FKey, 'first');
-  LIntf.Save(FKey, 'second');
-  Assert.IsTrue(LIntf.Load(FKey, LBack));
+  LData := 'first';
+  FStorage.Save(KEY, @LData);
+  LData := 'second';
+  FStorage.Save(KEY, @LData);
+  Assert.IsTrue(FStorage.Load(KEY, @LBack));
   Assert.IsTrue(LBack = 'second');
   Assert.AreEqual(0, Integer(Length(TDirectory.GetFiles(FRoot, '*.tmp', TSearchOption.soAllDirectories))));
 end;
 
-procedure TRadFormStateStoreTests.File_HostileKey_StaysUnderRoot;
-const
-  HOSTILE: array[0..3, 0..1] of RawUtf8 = (('..\..\x', '..'), ('a/b:c', 'CON'),
-    ('', 'x\..\..\y'), ('..', '..\..\Windows\win'));
+procedure TRadAppStorageTests.File_KeySegments_AreFolders;
 var
-  LStore: TRadFileStateStore;
-  LIntf: IRadStateStore;
-  LKey: TRadStateKey;
+  LData: RawByteString;
+begin
+  LData := 'x';
+  FStorage.Save('desktop\base', @LData);
+  Assert.IsTrue(FileExists(TPath.Combine(FRoot, 'desktop\base.state')));
+  Assert.AreEqual(TPath.Combine(FRoot, 'emrah\TLoginForm.state'), string(FStorage.FileNameOf(KEY)));
+end;
+
+procedure TRadAppStorageTests.File_HostileKey_StaysUnderFolder;
+const
+  HOSTILE: array[0..4] of string = ('..\..\x', 'a/b:c\CON', 'x\..\..\y', '..\..\Windows\win', '');
+var
   I: Integer;
   LFile: string;
+  LData: RawByteString;
 begin
-  LStore := TRadFileStateStore.Create(FRoot);
-  LIntf := LStore;
+  LData := 'x';
   for I := Low(HOSTILE) to High(HOSTILE) do
   begin
-    LKey := TRadStateKey.Make(HOSTILE[I, 0], HOSTILE[I, 1]);
-    LIntf.Save(LKey, 'x');
-    LFile := LStore.FileNameOf(LKey);
-    Assert.IsTrue(LFile.StartsWith(IncludeTrailingPathDelimiter(LStore.Root), True), LFile);
+    Assert.IsTrue(FStorage.Save(HOSTILE[I], @LData), HOSTILE[I]);
+    LFile := FStorage.FileNameOf(HOSTILE[I]);
+    Assert.IsTrue(LFile.StartsWith(IncludeTrailingPathDelimiter(FRoot), True), LFile);
     Assert.IsTrue(FileExists(LFile), LFile);
   end;
 end;
 
-procedure TRadFormStateStoreTests.File_SafeSegment_HandlesWindowsNames;
+procedure TRadAppStorageTests.File_SafeSegment_HandlesWindowsNames;
 begin
-  Assert.AreEqual('_', TRadFileStateStore.SafeSegment('..'));
-  Assert.AreEqual('_', TRadFileStateStore.SafeSegment(''));
-  Assert.AreEqual('_CON', TRadFileStateStore.SafeSegment('CON'));
-  Assert.AreEqual('_con.txt', TRadFileStateStore.SafeSegment('con.txt'));
-  Assert.AreEqual('_LPT9', TRadFileStateStore.SafeSegment('LPT9'));
-  Assert.AreEqual('a_b_c', TRadFileStateStore.SafeSegment('a:b/c'));
-  Assert.AreEqual('x', TRadFileStateStore.SafeSegment('x. .'));
-  Assert.AreEqual(FORM_CLASS, TRadFileStateStore.SafeSegment(FORM_CLASS));
-  Assert.AreEqual('Çığ', TRadFileStateStore.SafeSegment('Çığ'));
-  Assert.AreEqual('CONSOLE', TRadFileStateStore.SafeSegment('CONSOLE'));
+  Assert.AreEqual('_', TRadAppStorage.SafeSegment('..'));
+  Assert.AreEqual('_', TRadAppStorage.SafeSegment(''));
+  Assert.AreEqual('_CON', TRadAppStorage.SafeSegment('CON'));
+  Assert.AreEqual('_con.txt', TRadAppStorage.SafeSegment('con.txt'));
+  Assert.AreEqual('_LPT9', TRadAppStorage.SafeSegment('LPT9'));
+  Assert.AreEqual('a_b_c', TRadAppStorage.SafeSegment('a:b/c'));
+  Assert.AreEqual('x', TRadAppStorage.SafeSegment('x. .'));
+  Assert.AreEqual('Çığ', TRadAppStorage.SafeSegment('Çığ'));
+  Assert.AreEqual('CONSOLE', TRadAppStorage.SafeSegment('CONSOLE'));
 end;
 
-procedure TRadFormStateStoreTests.File_LoadScope_ReturnsOnlyThatScope;
-var
-  LStore: IRadStateStore;
-  LEntries: TRadStateEntries;
+procedure TRadAppStorageTests.File_EmptyFolder_IsLocalAppData;
 begin
-  LStore := TRadFileStateStore.Create(FRoot);
-  LStore.Save(TRadStateKey.Make(SCOPE, 'TA'), 'a');
-  LStore.Save(TRadStateKey.Make(SCOPE, 'TB'), 'b');
-  LStore.Save(TRadStateKey.Make('other', 'TC'), 'c');
-  LEntries := LStore.LoadScope(SCOPE);
-  Assert.AreEqual(2, Integer(Length(LEntries)));
-  Assert.AreEqual(0, Integer(Length(LStore.LoadScope('nobody'))));
+  FStorage.Folder := '';
+  Assert.AreEqual(TPath.Combine(TPath.Combine(GetEnvironmentVariable('LOCALAPPDATA'),
+    ChangeFileExt(ExtractFileName(ParamStr(0)), '')), 'state'), string(TRadAppStorage.DefaultFolder));
+  Assert.AreEqual(TPath.Combine(TRadAppStorage.DefaultFolder, 'emrah\TLoginForm.state'),
+    string(FStorage.FileNameOf(KEY)));
+  FStorage.Folder := 'ayar';
+  Assert.AreEqual(ExtractFilePath(ParamStr(0)) + 'ayar\emrah\TLoginForm.state', string(FStorage.FileNameOf(KEY)),
+    'a relative folder starts at the exe folder');
 end;
 
-procedure TRadFormStateStoreTests.File_Delete_RemovesFile;
+procedure TRadAppStorageTests.File_Delete_RemovesFile;
 var
-  LStore: TRadFileStateStore;
-  LIntf: IRadStateStore;
+  LData: RawByteString;
 begin
-  LStore := TRadFileStateStore.Create(FRoot);
-  LIntf := LStore;
-  LIntf.Save(FKey, 'x');
-  LIntf.Delete(FKey);
-  Assert.IsFalse(FileExists(LStore.FileNameOf(FKey)));
-  LIntf.Delete(FKey); // deleting a missing record is not an error
+  LData := 'x';
+  FStorage.Save(KEY, @LData);
+  FStorage.Delete(KEY);
+  Assert.IsFalse(FileExists(FStorage.FileNameOf(KEY)));
+  FStorage.Delete(KEY); // deleting a missing record is not an error
 end;
 
-procedure TRadFormStateStoreTests.Callback_Calls_RouteToClassFunctions;
+procedure TRadAppStorageTests.Events_ReplaceTheFile;
 var
-  LStore: IRadStateStore;
-  LSaved: RawByteString;
+  LData, LBack: RawByteString;
+begin
+  FStorage.OnLoad := EventLoad;
+  FStorage.OnSave := EventSave;
+  FStorage.OnDelete := EventDelete;
+  LData := 'v';
+  Assert.IsTrue(FStorage.Save(KEY, @LData));
+  Assert.IsTrue(FStorage.Load(KEY, @LBack));
+  Assert.IsTrue(LBack = 'v');
+  FStorage.Delete(KEY);
+  Assert.AreEqual('save ' + KEY + sLineBreak + 'load ' + KEY + sLineBreak + 'delete ' + KEY + sLineBreak,
+    FEvents.Text);
+  Assert.IsFalse(TDirectory.Exists(FRoot), 'no file was written');
+end;
+
+procedure TRadAppStorageTests.Events_NotFound_LoadIsFalse;
+var
   LBack: RawByteString;
 begin
-  TRadCallbackStateStore.DoSave :=
-    procedure(const AKey: TRadStateKey; const AData: RawByteString)
-    begin
-      LSaved := AKey.Path + '=' + AData;
-    end;
-  TRadCallbackStateStore.DoLoad :=
-    function(const AKey: TRadStateKey; out AData: RawByteString): Boolean
-    begin
-      AData := 'loaded';
-      Result := True;
-    end;
-  LStore := TRadCallbackStateStore.Create;
-  LStore.Save(FKey, 'v');
-  Assert.IsTrue(LSaved = 'emrah\TLoginForm=v');
-  Assert.IsTrue(LStore.Load(FKey, LBack));
-  Assert.IsTrue(LBack = 'loaded');
-  Assert.AreEqual(0, Integer(Length(LStore.LoadScope(SCOPE))));
+  FStorage.OnLoad := EventLoad;
+  FEventData := '';
+  Assert.IsFalse(FStorage.Load(KEY, @LBack));
 end;
 
-procedure TRadFormStateStoreTests.Callback_SaveWithoutFunction_Raises;
+procedure TRadAppStorageTests.Default_FirstCreated_ClearedOnFree;
 var
-  LStore: IRadStateStore;
-  LBack: RawByteString;
+  LSecond: TRadAppStorage;
 begin
-  LStore := TRadCallbackStateStore.Create;
-  Assert.IsFalse(LStore.Load(FKey, LBack));
-  Assert.WillRaise(
-    procedure
-    begin
-      LStore.Save(FKey, 'v');
-    end, ERadFormState);
-end;
-
-procedure TRadFormStateStoreTests.Envelope_Plain_RoundTrips;
-var
-  LJson: RawUtf8;
-begin
-  Assert.IsTrue(TRadStateEnvelope.Decode(TRadStateEnvelope.Encode('{"a":1}', nil), nil, LJson));
-  Assert.IsTrue(LJson = '{"a":1}');
-end;
-
-procedure TRadFormStateStoreTests.Envelope_Encrypted_RoundTripsAndHidesText;
-var
-  LData: RawByteString;
-  LJson: RawUtf8;
-begin
-  LData := TRadStateEnvelope.Encode('{"secret":"Çığ"}', FCipher);
-  Assert.IsTrue(TRadStateEnvelope.IsEncrypted(LData));
-  Assert.AreEqual(0, System.Pos(RawByteString('secret'), LData));
-  Assert.IsTrue(TRadStateEnvelope.Decode(LData, FCipher, LJson));
-  Assert.IsTrue(LJson = StringToUtf8('{"secret":"Çığ"}'));
-end;
-
-procedure TRadFormStateStoreTests.Envelope_AnyTamperedByte_FailsDecode;
-const
-  // GCM rebuilds the last 4 bytes of the 16-byte IV itself (verified-api-traps.md),
-  // so flipping them still decrypts correctly; every other byte must be rejected.
-  IV_DEAD_TAIL = 4;
-var
-  LData: RawByteString;
-  LJson: RawUtf8;
-  LHeader, I, LRejected, LSurvivedWrong: Integer;
-begin
-  LData := TRadStateEnvelope.Encode('{"a":1,"b":"payload"}', FCipher);
-  LHeader := 6 + Length(FCipher.AlgorithmId);
-  LRejected := 0;
-  LSurvivedWrong := 0;
-  for I := 1 to Length(LData) do
-    if not TRadStateEnvelope.Decode(FlipByte(LData, I), FCipher, LJson) then
-      Inc(LRejected)
-    else if LJson <> '{"a":1,"b":"payload"}' then
-      Inc(LSurvivedWrong);
-  Assert.AreEqual(0, LSurvivedWrong, 'a flipped byte produced different plaintext');
-  Assert.AreEqual(Length(LData) - IV_DEAD_TAIL, LRejected, Format('header %d', [LHeader]));
-end;
-
-procedure TRadFormStateStoreTests.Envelope_EncryptedWithoutCipher_FailsDecode;
-var
-  LJson: RawUtf8;
-begin
-  Assert.IsFalse(TRadStateEnvelope.Decode(TRadStateEnvelope.Encode('{"a":1}', FCipher), nil, LJson));
-end;
-
-procedure TRadFormStateStoreTests.Envelope_OtherAlgorithm_FailsDecode;
-var
-  LJson: RawUtf8;
-begin
-  Assert.IsFalse(TRadStateEnvelope.Decode(TRadStateEnvelope.Encode('{"a":1}', FCipher), TestCipher(128), LJson));
-end;
-
-procedure TRadFormStateStoreTests.Envelope_PlainStillReadsWithCipher;
-var
-  LJson: RawUtf8;
-begin
-  Assert.IsTrue(TRadStateEnvelope.Decode('{"a":1}', FCipher, LJson));
-end;
-
-procedure TRadFormStateStoreTests.Envelope_Garbage_FailsDecode;
-var
-  LJson: RawUtf8;
-begin
-  Assert.IsFalse(TRadStateEnvelope.Decode('', FCipher, LJson));
-  Assert.IsFalse(TRadStateEnvelope.Decode('hello', FCipher, LJson));
-  Assert.IsFalse(TRadStateEnvelope.Decode('RADS', FCipher, LJson));
-  Assert.IsFalse(TRadStateEnvelope.Decode('RADS'#2#3'abcXXXXXXXX', FCipher, LJson));
-end;
-
-procedure TRadFormStateStoreTests.Repo_SaveUnchanged_SkipsWrite;
-var
-  LFake: TFakeStore;
-  LRepo: TRadStateRepository;
-begin
-  LFake := TFakeStore.Create;
-  LRepo := TRadStateRepository.Create(LFake);
+  Assert.AreSame(FStorage, TRadAppStorage.Default, 'Setup created the first one');
+  LSecond := TRadAppStorage.Create(nil);
   try
-    Assert.IsTrue(LRepo.Save(FKey, NewDoc(5)));
-    Assert.IsFalse(LRepo.Save(FKey, NewDoc(5)), 'same content');
-    Assert.AreEqual(1, LFake.SaveCalls);
-    Assert.IsTrue(LRepo.Save(FKey, NewDoc(6)));
-    Assert.AreEqual(2, LFake.SaveCalls);
+    Assert.AreSame(FStorage, TRadAppStorage.Default, 'a second one does not take over');
   finally
-    LRepo.Free;
+    LSecond.Free;
   end;
+  FreeAndNil(FStorage);
+  Assert.IsNull(TRadAppStorage.Default);
 end;
 
-procedure TRadFormStateStoreTests.Repo_LoadThenSaveUnchanged_SkipsWrite;
+procedure TRadAppStorageTests.Allows_FollowsGridAndLayoutSwitches;
+begin
+  Assert.IsTrue(FStorage.Allows(RAD_STATE_PROVIDER_GRID));
+  Assert.IsTrue(FStorage.Allows(RAD_STATE_PROVIDER_LAYOUT));
+  FStorage.SaveGrids := False;
+  Assert.IsFalse(FStorage.Allows(RAD_STATE_PROVIDER_GRID));
+  Assert.IsTrue(FStorage.Allows(RAD_STATE_PROVIDER_LAYOUT));
+  FStorage.SaveLayouts := False;
+  Assert.IsFalse(FStorage.Allows(RAD_STATE_PROVIDER_LAYOUT));
+  Assert.IsTrue(FStorage.Allows('other'), 'a provider without a switch always runs');
+end;
+
+procedure TRadAppStorageTests.Doc_Parse_AcceptsOnlySupportedObjects;
 var
-  LFake: TFakeStore;
-  LRepo: TRadStateRepository;
   LDoc: IDocDict;
+  LError: string;
 begin
-  LFake := TFakeStore.Create;
-  LFake.Put(FKey, NewDoc(7).Json);
-  LRepo := TRadStateRepository.Create(LFake);
-  try
-    Assert.IsTrue(LRepo.Load(FKey, LDoc), LRepo.LastError);
-    Assert.IsFalse(LRepo.Save(FKey, NewDoc(7)));
-    Assert.AreEqual(0, LFake.SaveCalls);
-  finally
-    LRepo.Free;
-  end;
+  Assert.IsTrue(TRadStateDoc.Parse(NewDoc(120).Json, LDoc, LError), LError);
+  Assert.AreEqual(Int64(120), LDoc.O[RAD_STATE_SECTION_PROPS].O['Edit1'].I['Width']);
+  Assert.IsFalse(TRadStateDoc.Parse('{"schema":1,', LDoc, LError), 'broken JSON');
+  Assert.IsNull(LDoc);
+  Assert.IsFalse(TRadStateDoc.Parse('RADS'#1#7'AES-GCM...', LDoc, LError), 'an encrypted record of an older version');
+  Assert.IsTrue(LError <> '');
+  Assert.IsFalse(TRadStateDoc.Parse('{"schema":99}', LDoc, LError), 'a newer schema');
+  Assert.IsFalse(TRadStateDoc.Parse('[1,2]', LDoc, LError), 'not an object');
 end;
 
-procedure TRadFormStateStoreTests.Repo_Save_StampsSavedAt;
+procedure TRadAppStorageTests.Doc_ContentHash_IgnoresSavedAt;
 var
-  LFake: TFakeStore;
-  LRepo: TRadStateRepository;
-  LSaved: IDocDict;
+  LA, LB: IDocDict;
 begin
-  LFake := TFakeStore.Create;
-  LRepo := TRadStateRepository.Create(LFake);
-  try
-    LRepo.Save(FKey, NewDoc(1));
-    LSaved := DocDict(RawUtf8(LFake.Get(FKey)), mFastFloat);
-    Assert.IsTrue(Length(LSaved.U[RAD_STATE_FIELD_SAVED_AT]) = Length('2026-11-03T10:00:00Z'),
-      Utf8ToString(LSaved.U[RAD_STATE_FIELD_SAVED_AT]));
-  finally
-    LRepo.Free;
-  end;
+  LA := NewDoc(100);
+  LB := NewDoc(100);
+  LB.U[RAD_STATE_FIELD_SAVED_AT] := '2000-01-01T00:00:00Z';
+  Assert.AreEqual(TRadStateDoc.ContentHash(LA), TRadStateDoc.ContentHash(LB));
+  Assert.IsFalse(LA.Exists(RAD_STATE_FIELD_SAVED_AT), 'removed from the document');
+  Assert.AreNotEqual(TRadStateDoc.ContentHash(NewDoc(100)), TRadStateDoc.ContentHash(NewDoc(101)));
+  TRadStateDoc.Stamp(LA);
+  Assert.IsTrue(LA.U[RAD_STATE_FIELD_SAVED_AT] <> '');
 end;
 
-procedure TRadFormStateStoreTests.Repo_TamperedRecord_LoadFailsWithReason;
-var
-  LFake: TFakeStore;
-  LKeepAlive: IRadStateStore;
-  LRepo: TRadStateRepository;
-  LDoc: IDocDict;
-  LData: RawByteString;
-begin
-  LFake := TFakeStore.Create;
-  LKeepAlive := LFake; // the store outlives the first repository
-  LRepo := TRadStateRepository.Create(LFake, FCipher);
-  try
-    LRepo.Save(FKey, NewDoc(1));
-  finally
-    LRepo.Free;
-  end;
-  LData := LFake.Get(FKey);
-  LFake.Put(FKey, FlipByte(LData, Length(LData) - 20));
-  LRepo := TRadStateRepository.Create(LFake, FCipher);
-  try
-    Assert.IsFalse(LRepo.Load(FKey, LDoc));
-    Assert.IsTrue(LDoc = nil, 'no document on failure');
-    Assert.IsTrue(LRepo.LastError <> '');
-  finally
-    LRepo.Free;
-  end;
-end;
+procedure TRadAppStorageTests.Providers_SameNameReplaces_RemoveDrops;
 
-procedure TRadFormStateStoreTests.Repo_NewerSchema_LoadFails;
-var
-  LFake: TFakeStore;
-  LRepo: TRadStateRepository;
-  LDoc: IDocDict;
-begin
-  LFake := TFakeStore.Create;
-  LFake.Put(FKey, '{"schema":99}');
-  LRepo := TRadStateRepository.Create(LFake);
-  try
-    Assert.IsFalse(LRepo.Load(FKey, LDoc));
-  finally
-    LRepo.Free;
+  function CountOf(const AName: RawUtf8; out AVersion: Integer): Integer;
+  var
+    LProvider: IRadStateProvider;
+  begin
+    Result := 0;
+    AVersion := 0;
+    for LProvider in TRadStateProviders.All do
+      if LProvider.Name = AName then
+      begin
+        Inc(Result);
+        AVersion := LProvider.Version;
+      end;
   end;
-end;
 
-procedure TRadFormStateStoreTests.Repo_InvalidJson_LoadFails;
 var
-  LFake: TFakeStore;
-  LRepo: TRadStateRepository;
-  LDoc: IDocDict;
+  LVersion: Integer;
 begin
-  LFake := TFakeStore.Create;
-  LFake.Put(FKey, '{"schema":1,broken');
-  LRepo := TRadStateRepository.Create(LFake);
+  TRadStateProviders.Add(TFakeProvider.Create('test.fake', 1));
+  TRadStateProviders.Add(TFakeProvider.Create('test.fake', 2));
   try
-    Assert.IsFalse(LRepo.Load(FKey, LDoc));
+    Assert.AreEqual(1, CountOf('test.fake', LVersion));
+    Assert.AreEqual(2, LVersion, 'the later one replaced the first');
   finally
-    LRepo.Free;
+    TRadStateProviders.Remove('test.fake');
   end;
-end;
-
-procedure TRadFormStateStoreTests.Repo_Prefetch_AvoidsStoreLoads;
-var
-  LFake: TFakeStore;
-  LRepo: TRadStateRepository;
-  LDoc: IDocDict;
-begin
-  LFake := TFakeStore.Create;
-  LFake.Put(TRadStateKey.Make(SCOPE, 'TA'), NewDoc(1).Json);
-  LFake.Put(TRadStateKey.Make(SCOPE, 'TB'), NewDoc(2).Json);
-  LRepo := TRadStateRepository.Create(LFake);
-  try
-    LRepo.Prefetch(SCOPE);
-    Assert.IsTrue(LRepo.Load(TRadStateKey.Make(SCOPE, 'TA'), LDoc), LRepo.LastError);
-    Assert.IsTrue(LRepo.Load(TRadStateKey.Make(SCOPE, 'TB'), LDoc), LRepo.LastError);
-    Assert.IsFalse(LRepo.Load(TRadStateKey.Make(SCOPE, 'TMissing'), LDoc));
-    Assert.AreEqual(0, LFake.LoadCalls);
-    Assert.IsFalse(LRepo.Load(TRadStateKey.Make('other', 'TA'), LDoc));
-    Assert.AreEqual(1, LFake.LoadCalls, 'a scope that was not prefetched still asks the store');
-  finally
-    LRepo.Free;
-  end;
-end;
-
-procedure TRadFormStateStoreTests.Repo_LoadedDoc_OutlivesTheCall;
-var
-  LFake: TFakeStore;
-  LRepo: TRadStateRepository;
-  LDoc, LProps: IDocDict;
-  LNoise: TArray<string>;
-  I: Integer;
-begin
-  LFake := TFakeStore.Create;
-  LFake.Put(FKey, NewDoc(42).Json);
-  LRepo := TRadStateRepository.Create(LFake);
-  try
-    Assert.IsTrue(LRepo.Load(FKey, LDoc), LRepo.LastError);
-  finally
-    LRepo.Free;
-  end;
-  SetLength(LNoise, 1000); // reuse freed memory before reading the document
-  for I := 0 to High(LNoise) do
-    LNoise[I] := StringOfChar('#', 64);
-  Assert.IsTrue(TRadStateDoc.Section(LDoc, RAD_STATE_SECTION_PROPS, LProps));
-  Assert.AreEqual(42, Integer(LProps.D['Edit1'].I['Width']));
-  Assert.AreEqual('Çığ', LDoc.S['note']);
-end;
-
-procedure TRadFormStateStoreTests.Repo_FileStoreEncrypted_EndToEnd;
-var
-  LStore: TRadFileStateStore;
-  LIntf: IRadStateStore;
-  LRepo: TRadStateRepository;
-  LDoc, LProps: IDocDict;
-begin
-  LStore := TRadFileStateStore.Create(FRoot);
-  LIntf := LStore;
-  LRepo := TRadStateRepository.Create(LIntf, FCipher);
-  try
-    Assert.IsTrue(LRepo.Save(FKey, NewDoc(9)));
-  finally
-    LRepo.Free;
-  end;
-  Assert.AreEqual(0, System.Pos(RawByteString('Edit1'), StringFromFile(LStore.FileNameOf(FKey))));
-  LRepo := TRadStateRepository.Create(LIntf, FCipher);
-  try
-    Assert.IsTrue(LRepo.Load(FKey, LDoc), LRepo.LastError);
-    Assert.IsTrue(TRadStateDoc.Section(LDoc, RAD_STATE_SECTION_PROPS, LProps));
-    Assert.AreEqual(9, Integer(LProps.D['Edit1'].I['Width']));
-  finally
-    LRepo.Free;
-  end;
+  Assert.AreEqual(0, CountOf('test.fake', LVersion));
 end;
 
 initialization
-  TDUnitX.RegisterTestFixture(TRadFormStateStoreTests);
+  TDUnitX.RegisterTestFixture(TRadAppStorageTests);
 
 end.

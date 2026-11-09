@@ -13,7 +13,7 @@ procedure Register;
 
 implementation
  uses SqlClassesUni
- ,rad.rtl, rad.vcl, rad.formstate.component, rad.formstate.customizer
+ ,rad.rtl, rad.vcl, rad.formstate.store, rad.formstate.component, rad.formstate.customizer
  ,rad.db, Permission.Edit
  ,Rad.Dev
  ,rad.tms.formtabs
@@ -39,7 +39,7 @@ implementation
   //RegisterCustomModule(TBase_DataModul, TDataModuleCustomModule);
 
   RegisterComponents('RadKon',[
-  TRadPropertiesStore,TRadFormCustomizer,TRadActionList
+  TRadAppStorage,TRadPropertiesStore,TRadFormCustomizer,TRadActionList
   ,TRadPermission//TAksaPropertiesStore,TAksaActionList,TAksaCmdList
   ,TRadConnection,TRadQuery,TRadEventHandler,TRadUnitOfWork
   ,TRadLookupComboBox,TRadDBLookupComboBox,TRadComboBox,TRadDBComboBox

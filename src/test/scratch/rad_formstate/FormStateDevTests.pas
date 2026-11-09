@@ -27,6 +27,7 @@ type
   TRadFormStateDevTests = class
   private
     FRoot: string;
+    FStorage: TRadAppStorage;
     function SavedDoc: IDocDict;
   public
     [Setup]
@@ -47,6 +48,7 @@ implementation
 
 uses
   System.IOUtils,
+  FormStateTestHelper,
   FormStateTestPlain;
 
 const
@@ -128,23 +130,18 @@ end;
 
 procedure TRadFormStateDevTests.Setup;
 begin
-  FRoot := TPath.Combine(TPath.GetTempPath, 'radfsdev_' + TGuid.NewGuid.ToString);
-  TRadFormState.Kur(TRadFormState.FileStore(FRoot), SCOPE);
-  TRadFormState.RegisterProvider(TRadGridStateProvider.Create);
-  TRadFormState.RegisterProvider(TRadLayoutStateProvider.Create);
+  // No registration here: linking rad.formstate.dev registered both providers.
+  FStorage := TStateTestStorage.Open('radfsdev_', FRoot);
 end;
 
 procedure TRadFormStateDevTests.TearDown;
 begin
-  TRadFormState.Kapat;
-  if TDirectory.Exists(FRoot) then
-    TDirectory.Delete(FRoot, True);
+  TStateTestStorage.Close(FStorage, FRoot);
 end;
 
 function TRadFormStateDevTests.SavedDoc: IDocDict;
 begin
-  if not TRadFormState.Repository.Load(TRadStateKey.Make(SCOPE, RECORD_NAME), Result) then
-    Result := nil;
+  Result := TStateTestStorage.LoadDoc(FStorage, RECORD_NAME);
 end;
 
 procedure SaveUserGridLayout(ALastWidth: Integer);

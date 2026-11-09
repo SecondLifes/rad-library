@@ -18,6 +18,7 @@ uses
   rad.rtl in '..\..\..\component\rad.rtl.pas',
   Rad.Editor.FormState.Model in '..\..\..\packages\Rad.Editor.FormState.Model.pas',
   Rad.Editor.FormState in '..\..\..\packages\Rad.Editor.FormState.pas' {RadFormStateEditorForm},
+  FormStateTestHelper in 'FormStateTestHelper.pas',
   FormStateTestA in 'FormStateTestA.pas' {FormA},
   FormStateTestCustom in 'FormStateTestCustom.pas' {FormCustom},
   FormStateEditorTests in 'FormStateEditorTests.pas';

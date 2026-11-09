@@ -35,6 +35,10 @@ object FormCustom: TFormCustom
     TabOrder = 1
   end
   object Store1: TRadPropertiesStore
+    Items = <
+      item
+        Component = Customizer1
+      end>
     Left = 300
     Top = 10
   end

@@ -14,7 +14,11 @@ uses
   System.Generics.Collections,
   Vcl.Forms,
   Vcl.Controls,
+  mormot.core.base,
+  mormot.core.variants,
+  rad.formstate.core,
   rad.formstate.store,
+  rad.formstate.component,
   rad.desktop.core,
   rad.desktop.commands,
   rad.commands,
@@ -120,18 +124,23 @@ type
   TDesktopStoreTests = class
   private
     FRoot: string;
-    FStore: IRadStateStore;
-    FRepo: TRadStateRepository;
+    FStorage: TRadAppStorage;
+    FDesk: TRadDeskStore;
+    function NewDesktopForm(AListed: Boolean; out AView: TRADDesktopView;
+      out AStore: TRadPropertiesStore): TForm;
+    function UserSection: IDocDict;
   public
     [Setup] procedure Setup;
     [TearDown] procedure TearDown;
-    [Test] procedure Load_Nothing_FalseAndEmpty;
-    [Test] procedure SaveUser_ThenLoad_RoundTrip;
-    [Test] procedure SaveBase_UserWithoutRecordGetsBase_VersionGrows;
-    [Test] procedure Load_MergesNewBaseIntoUser;
-    [Test] procedure ResetUser_FallsBackToBase;
-    [Test] procedure Facade_KurKaydetKapat;
-    [Test] procedure Facade_WithoutKur_Raises;
+    [Test] procedure Combine_NothingSaved_FalseAndEmpty;
+    [Test] procedure SaveBase_VersionGrows_UserWithoutLayoutGetsBase;
+    [Test] procedure Combine_MergesNewBaseIntoUser;
+    [Test] procedure View_ListedInStore_UserLayoutInFormRecord;
+    [Test] procedure View_Reset_ShowsBaseAndDropsSection;
+    [Test] procedure View_SaveAsBase_IsSharedByAnotherUser;
+    [Test] procedure View_OldUserRecord_MovesIntoTheFormRecord;
+    [Test] procedure View_NotListed_SavesNothing;
+    [Test] procedure View_OwnWidgets_HaveTheClock;
   end;
 
 implementation
@@ -1186,105 +1195,101 @@ end;
 procedure TDesktopStoreTests.Setup;
 begin
   FRoot := TPath.Combine(TPath.GetTempPath, 'raddesk_store_' + TRadDeskCodes.NewId);
-  FStore := TRadFileStateStore.Create(FRoot);
-  FRepo := TRadStateRepository.Create(FStore, nil, False);
+  FStorage := TRadAppStorage.Create(nil);
+  FStorage.Folder := FRoot;
+  FStorage.User := 'ali';
+  FDesk := TRadDeskStore.Create(FStorage);
 end;
 
 procedure TDesktopStoreTests.TearDown;
 begin
-  FRepo.Free;
-  FStore := nil;
+  FreeAndNil(FDesk);
+  FreeAndNil(FStorage);
   if TDirectory.Exists(FRoot) then
     TDirectory.Delete(FRoot, True);
 end;
 
-procedure TDesktopStoreTests.Load_Nothing_FalseAndEmpty;
+function TDesktopStoreTests.NewDesktopForm(AListed: Boolean; out AView: TRADDesktopView;
+  out AStore: TRadPropertiesStore): TForm;
+begin
+  Result := TForm.CreateNew(nil);
+  AView := TRADDesktopView.Create(Result);
+  AView.Name := 'Desktop1';
+  AView.Parent := Result;
+  AStore := TRadPropertiesStore.Create(Result);
+  if AListed then
+    AStore.Items.Add.Component := AView; // the store chooses the view, not the other way round
+  AStore.Load;
+end;
+
+function TDesktopStoreTests.UserSection: IDocDict;
 var
-  LStore: TRadDeskStore;
+  LData: RawByteString;
+  LDoc, LCustom: IDocDict;
+  LError: string;
+begin
+  Result := nil;
+  if FStorage.Load('ali\TForm', @LData) and TRadStateDoc.Parse(LData, LDoc, LError) and
+    LDoc.Get('custom', LCustom) and LCustom.Get('Desktop1', Result) then
+    Result := Result.Copy;
+end;
+
+procedure TDesktopStoreTests.Combine_NothingSaved_FalseAndEmpty;
+var
   LLayout: TRadDeskLayout;
 begin
-  LStore := TRadDeskStore.Create(FRepo, 'ali');
   LLayout := TRadDeskLayout.Create;
   try
     LLayout.AddGroup('x');
-    Assert.IsFalse(LStore.Load(LLayout));
+    Assert.IsFalse(FDesk.Combine(nil, LLayout));
     Assert.AreEqual(0, LLayout.Groups.Count);
+    Assert.IsFalse(FDesk.LoadBase(LLayout));
   finally
     LLayout.Free;
-    LStore.Free;
   end;
 end;
 
-procedure TDesktopStoreTests.SaveUser_ThenLoad_RoundTrip;
+procedure TDesktopStoreTests.SaveBase_VersionGrows_UserWithoutLayoutGetsBase;
 var
-  LStore: TRadDeskStore;
-  LA, LB: TRadDeskLayout;
-begin
-  LStore := TRadDeskStore.Create(FRepo, 'Ali');
-  LA := TRadDeskLayout.Create;
-  LB := TRadDeskLayout.Create;
-  try
-    LA.AddGroup('Satış').Items.Add(TRadDeskItem.Create(dkShortcut, 'act:x'));
-    Assert.IsTrue(LStore.SaveUser(LA));
-    Assert.IsFalse(LStore.SaveUser(LA), 'unchanged content is not written again');
-    Assert.IsTrue(LStore.HasUserLayout);
-    Assert.IsTrue(LStore.Load(LB));
-    Assert.AreEqual(LA.ToJson, LB.ToJson);
-  finally
-    LB.Free;
-    LA.Free;
-    LStore.Free;
-  end;
-end;
-
-procedure TDesktopStoreTests.SaveBase_UserWithoutRecordGetsBase_VersionGrows;
-var
-  LAdmin, LUser: TRadDeskStore;
   LBase, LLoaded: TRadDeskLayout;
 begin
-  LAdmin := TRadDeskStore.Create(FRepo, 'admin');
-  LUser := TRadDeskStore.Create(FRepo, 'veli');
   LBase := TRadDeskLayout.Create;
   LLoaded := TRadDeskLayout.Create;
   try
     LBase.AddGroup('Ortak');
     LBase.Removed.Add('kalmamali');
-    LAdmin.SaveBase(LBase);
+    FDesk.SaveBase(LBase);
     Assert.AreEqual(1, LBase.BaseVersion);
-    LAdmin.SaveBase(LBase);
+    FDesk.SaveBase(LBase);
     Assert.AreEqual(2, LBase.BaseVersion);
-    Assert.IsTrue(LUser.Load(LLoaded));
+    Assert.IsTrue(FileExists(TPath.Combine(FRoot, 'desktop\base.state')), 'one company record, no user in its key');
+    Assert.IsTrue(FDesk.Combine(nil, LLoaded));
     Assert.AreEqual('Ortak', LLoaded.Groups[0].Title);
     Assert.AreEqual(0, LLoaded.Removed.Count, 'the company layer carries no removed list');
     Assert.AreEqual(2, LLoaded.BaseVersion);
   finally
     LLoaded.Free;
     LBase.Free;
-    LUser.Free;
-    LAdmin.Free;
   end;
 end;
 
-procedure TDesktopStoreTests.Load_MergesNewBaseIntoUser;
+procedure TDesktopStoreTests.Combine_MergesNewBaseIntoUser;
 var
-  LStore: TRadDeskStore;
   LBase, LUser, LLoaded: TRadDeskLayout;
 begin
-  LStore := TRadDeskStore.Create(FRepo, 'ayse');
   LBase := TRadDeskLayout.Create;
   LUser := TRadDeskLayout.Create;
   LLoaded := TRadDeskLayout.Create;
   try
     LBase.AddGroup('Ortak').Items.Add(TRadDeskItem.Create(dkShortcut, 'act:a', 'o1'));
-    LStore.SaveBase(LBase);
-    LStore.Load(LUser);
+    FDesk.SaveBase(LBase);
+    FDesk.Combine(nil, LUser);
     LUser.Groups[0].Title := 'Benim';
     LUser.AddGroup('Kişisel');
-    LStore.SaveUser(LUser);
     LBase.Groups[0].Items.Add(TRadDeskItem.Create(dkShortcut, 'act:b', 'o2'));
     LBase.AddGroup('Yeni ortak');
-    LStore.SaveBase(LBase);
-    Assert.IsTrue(LStore.Load(LLoaded));
+    FDesk.SaveBase(LBase);
+    Assert.IsTrue(FDesk.Combine(LUser, LLoaded));
     Assert.AreEqual(3, LLoaded.Groups.Count);
     Assert.AreEqual('Benim', LLoaded.Groups[0].Title, 'the user rename survives');
     Assert.AreEqual(2, LLoaded.Groups[0].Items.Count, 'the new company item arrives');
@@ -1292,70 +1297,147 @@ begin
     LLoaded.Free;
     LUser.Free;
     LBase.Free;
-    LStore.Free;
   end;
 end;
 
-procedure TDesktopStoreTests.ResetUser_FallsBackToBase;
-var
-  LStore: TRadDeskStore;
-  LLayout: TRadDeskLayout;
-begin
-  LStore := TRadDeskStore.Create(FRepo, 'can');
-  LLayout := TRadDeskLayout.Create;
-  try
-    LLayout.AddGroup('Ortak');
-    LStore.SaveBase(LLayout);
-    LLayout.AddGroup('Benim');
-    LStore.SaveUser(LLayout);
-    LStore.ResetUser;
-    Assert.IsFalse(LStore.HasUserLayout);
-    Assert.IsTrue(LStore.Load(LLayout));
-    Assert.AreEqual(1, LLayout.Groups.Count);
-  finally
-    LLayout.Free;
-    LStore.Free;
-  end;
-end;
-
-procedure TDesktopStoreTests.Facade_KurKaydetKapat;
+procedure TDesktopStoreTests.View_ListedInStore_UserLayoutInFormRecord;
 var
   LForm: TForm;
   LView: TRADDesktopView;
-  LCheck: TRadDeskStore;
-  LLayout: TRadDeskLayout;
+  LStore: TRadPropertiesStore;
+  LBase: TRadDeskLayout;
 begin
-  LForm := TForm.CreateNew(nil);
-  LLayout := TRadDeskLayout.Create;
-  LCheck := TRadDeskStore.Create(FRepo, 'facade');
+  LBase := TRadDeskLayout.Create;
   try
-    LView := TRADDesktopView.Create(LForm);
-    LView.Parent := LForm;
-    TRadDesktop.Kur(LView, FRepo, 'facade');
-    Assert.IsTrue(TRadDesktop.Hazir);
-    LView.NewGroup('Test', gsBox, Point(0, 0));
-    Assert.IsFalse(LCheck.HasUserLayout, 'debounced: nothing written yet');
-    TRadDesktop.Kapat;
-    Assert.IsFalse(TRadDesktop.Hazir);
-    Assert.IsTrue(LCheck.Load(LLayout), 'Kapat flushed the pending save');
-    Assert.AreEqual('Test', LLayout.Groups[0].Title);
+    LBase.AddGroup('Ortak');
+    FDesk.SaveBase(LBase);
   finally
-    TRadDesktop.Kapat;
-    LCheck.Free;
-    LLayout.Free;
+    LBase.Free;
+  end;
+  LForm := NewDesktopForm(True, LView, LStore);
+  try
+    Assert.AreEqual('Ortak', LView.Layout.Groups[0].Title, 'no user layout yet: the company layer');
+    LView.NewGroup('Benim', gsBox, Point(0, 4));
+    Assert.IsNull(UserSection, 'debounced: nothing written yet');
+    LView.SaveNow;
+    Assert.IsNotNull(UserSection, 'the user layout is the view''s section of the form record');
+  finally
+    LForm.Free;
+  end;
+  LForm := NewDesktopForm(True, LView, LStore);
+  try
+    Assert.AreEqual(2, LView.Layout.Groups.Count, 'restored: company group and the user''s own');
+  finally
     LForm.Free;
   end;
 end;
 
-procedure TDesktopStoreTests.Facade_WithoutKur_Raises;
+procedure TDesktopStoreTests.View_Reset_ShowsBaseAndDropsSection;
+var
+  LForm: TForm;
+  LView: TRADDesktopView;
+  LStore: TRadPropertiesStore;
+  LBase: TRadDeskLayout;
 begin
-  TRadDesktop.Kapat;
+  LBase := TRadDeskLayout.Create;
   try
-    TRadDesktop.Sifirla;
-    Assert.Fail('Sifirla without Kur must raise');
-  except
-    on E: ERadDesktop do
-      Assert.Pass;
+    LBase.AddGroup('Ortak');
+    FDesk.SaveBase(LBase);
+  finally
+    LBase.Free;
+  end;
+  LForm := NewDesktopForm(True, LView, LStore);
+  try
+    LView.NewGroup('Benim', gsBox, Point(0, 4));
+    LView.SaveNow;
+    Assert.IsNotNull(UserSection);
+    LView.DoResetLayout;
+    Assert.AreEqual(1, LView.Layout.Groups.Count, 'the company layer');
+    Assert.IsNull(UserSection, 'the user section is gone');
+  finally
+    LForm.Free;
+  end;
+end;
+
+procedure TDesktopStoreTests.View_SaveAsBase_IsSharedByAnotherUser;
+var
+  LForm: TForm;
+  LView: TRADDesktopView;
+  LStore: TRadPropertiesStore;
+begin
+  LForm := NewDesktopForm(True, LView, LStore);
+  try
+    LView.NewGroup('Şirket', gsBox, Point(0, 0));
+    LView.DoSaveAsBase;
+  finally
+    LForm.Free;
+  end;
+  FStorage.User := 'veli';
+  LForm := NewDesktopForm(True, LView, LStore);
+  try
+    Assert.AreEqual(1, LView.Layout.Groups.Count);
+    Assert.AreEqual('Şirket', LView.Layout.Groups[0].Title, 'another user sees the company layer');
+  finally
+    LForm.Free;
+  end;
+end;
+
+procedure TDesktopStoreTests.View_OldUserRecord_MovesIntoTheFormRecord;
+var
+  LForm: TForm;
+  LView: TRADDesktopView;
+  LStore: TRadPropertiesStore;
+  LOld: TRadDeskLayout;
+  LData: RawByteString;
+begin
+  LOld := TRadDeskLayout.Create;
+  try
+    LOld.AddGroup('Eski');
+    LData := LOld.ToJson;
+    FStorage.Save('desktop\user.ali', @LData); // what an older version wrote
+  finally
+    LOld.Free;
+  end;
+  LForm := NewDesktopForm(True, LView, LStore);
+  try
+    Assert.AreEqual('Eski', LView.Layout.Groups[0].Title, 'the old record is read');
+    LView.SaveNow;
+    Assert.IsNotNull(UserSection, 'written into the form record');
+    Assert.IsFalse(FStorage.Load('desktop\user.ali', @LData), 'and the old record is gone');
+  finally
+    LForm.Free;
+  end;
+end;
+
+procedure TDesktopStoreTests.View_NotListed_SavesNothing;
+var
+  LForm: TForm;
+  LView: TRADDesktopView;
+  LStore: TRadPropertiesStore;
+begin
+  LForm := NewDesktopForm(False, LView, LStore);
+  try
+    LView.NewGroup('Benim', gsBox, Point(0, 0));
+    LView.SaveNow;
+    Assert.IsNull(TRadPropertiesStore.StoreOf(LView));
+    Assert.IsNull(UserSection);
+  finally
+    LForm.Free;
+  end;
+end;
+
+procedure TDesktopStoreTests.View_OwnWidgets_HaveTheClock;
+var
+  LView: TRADDesktopView;
+begin
+  LView := TRADDesktopView.Create(nil);
+  try
+    Assert.IsNotNull(LView.Widgets);
+    Assert.IsTrue(LView.Widgets.Find('clock') <> nil, 'the clock is there from the start');
+    LView.RegisterWidget(TRadDeskFuncWidget.Create('ciro', 'Ciro', dsWide, 60000, nil));
+    Assert.IsTrue(LView.Widgets.Find('ciro') <> nil);
+  finally
+    LView.Free;
   end;
 end;
 

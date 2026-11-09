@@ -22,7 +22,7 @@ uses
   Vcl.ExtCtrls,
   System.ImageList,
   cxTextEdit,
-  rad.formstate.store,
+  rad.formstate,
   rad.desktop,
   rad.search;
 
@@ -65,8 +65,8 @@ type
     procedure miCikisClick(Sender: TObject);
     procedure CommandsAllow(Sender: TObject; const AId: string; var AAllowed: Boolean);
   private
-    FStateStore: IRadStateStore;
-    FRepository: TRadStateRepository;
+    FStorage: TRadAppStorage;
+    FStore: TRadPropertiesStore;
     procedure BuildIcons;
     procedure AddWidgets;
     procedure SeedLayout;
@@ -182,7 +182,7 @@ end;
 
 procedure TDemoForm.AddWidgets;
 begin
-  TRadDesktop.EkleWidget(TRadDeskFuncWidget.Create('ciro', 'Günlük ciro', dsWide, 60000,
+  Desktop.RegisterWidget(TRadDeskFuncWidget.Create('ciro', 'Günlük ciro', dsWide, 60000,
     procedure(ASettings: string; AData: TRadDeskWidgetData)
     const
       CSeries: array[0..13] of Double = (42, 47, 44, 52, 58, 55, 61, 66, 63, 70, 74, 71, 79, 86);
@@ -196,7 +196,7 @@ begin
       for V in CSeries do
         AData.AddPoint(V);
     end));
-  TRadDesktop.EkleWidget(TRadDeskFuncWidget.Create('tahsilat', 'Tahsilat oranı', dsSmall, 60000,
+  Desktop.RegisterWidget(TRadDeskFuncWidget.Create('tahsilat', 'Tahsilat oranı', dsSmall, 60000,
     procedure(ASettings: string; AData: TRadDeskWidgetData)
     begin
       AData.Title := 'Tahsilat';
@@ -204,7 +204,7 @@ begin
       AData.SubText := 'Hedef %90';
       AData.Trend := dtDown;
     end));
-  TRadDesktop.EkleWidget(TRadDeskFuncWidget.Create('siparis', 'Bekleyen siparişler', dsLarge, 60000,
+  Desktop.RegisterWidget(TRadDeskFuncWidget.Create('siparis', 'Bekleyen siparişler', dsLarge, 60000,
     procedure(ASettings: string; AData: TRadDeskWidgetData)
     begin
       AData.Title := 'Bekleyen siparişler';
@@ -216,7 +216,7 @@ begin
       AData.AddLine('SP-1050  Karadeniz Lojistik'#9'₺ 22.480');
       AData.AddLine('SP-1051  Anadolu Medikal'#9'₺ 9.600');
     end));
-  TRadDesktop.EkleWidget(TRadDeskFuncWidget.Create('kasa', 'Kasa bakiyesi', dsSmall, 60000,
+  Desktop.RegisterWidget(TRadDeskFuncWidget.Create('kasa', 'Kasa bakiyesi', dsSmall, 60000,
     procedure(ASettings: string; AData: TRadDeskWidgetData)
     begin
       AData.Title := 'Kasa';
@@ -300,9 +300,13 @@ begin
   LRoot := TPath.Combine(ExtractFilePath(ParamStr(0)), 'desktop-state');
   if FindCmdLineSwitch('shot') and TDirectory.Exists(LRoot) then
     TDirectory.Delete(LRoot, True);
-  FStateStore := TRadFileStateStore.Create(LRoot);
-  FRepository := TRadStateRepository.Create(FStateStore, nil, False);
-  TRadDesktop.Kur(Desktop, FRepository, 'demo');
+  // A host drops these two in the DFM; the demo builds them in code.
+  FStorage := TRadAppStorage.Create(Self);
+  FStorage.Folder := LRoot;
+  FStorage.User := 'demo';
+  FStore := TRadPropertiesStore.Create(Self);
+  FStore.Items.Add.Component := Desktop;
+  FStore.Load;
   AddWidgets;
   Desktop.OnOpenDashboard := DashboardOpen;
   SeedLayout;
@@ -310,8 +314,7 @@ end;
 
 procedure TDemoForm.FormDestroy(Sender: TObject);
 begin
-  TRadDesktop.Kapat;
-  FRepository.Free;
+  FStore.Save; // created in code, so no form hook saves it
 end;
 
 procedure TDemoForm.CommandsAllow(Sender: TObject; const AId: string; var AAllowed: Boolean);

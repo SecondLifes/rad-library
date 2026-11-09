@@ -33,6 +33,7 @@ type
   TRadFormStateEditorTests = class
   private
     FRoot: string;
+    FStorage: TRadAppStorage;
     FForm: TFormA;
     function HasLeaf(AModel: TRadStateEditorModel; const AComponent, APath: string;
       out ALeaf: TRadStateLeaf): Boolean;
@@ -92,21 +93,19 @@ implementation
 
 uses
   System.IOUtils,
+  FormStateTestHelper,
   FormStateTestCustom;
 
 procedure TRadFormStateEditorTests.Setup;
 begin
-  FRoot := TPath.Combine(TPath.GetTempPath, 'radfsed_' + TGuid.NewGuid.ToString);
-  TRadPropertiesStore.Configure(TRadFileStateStore.Create(FRoot), nil, 'test');
+  FStorage := TStateTestStorage.Open('radfsed_', FRoot);
   FForm := TFormA.Create(nil);
 end;
 
 procedure TRadFormStateEditorTests.TearDown;
 begin
   FForm.Free;
-  TRadPropertiesStore.Shutdown;
-  if TDirectory.Exists(FRoot) then
-    TDirectory.Delete(FRoot, True);
+  TStateTestStorage.Close(FStorage, FRoot);
 end;
 
 function TRadFormStateEditorTests.HasLeaf(AModel: TRadStateEditorModel; const AComponent, APath: string;
@@ -492,7 +491,7 @@ begin
       LEditor.Free;
     end;
     Assert.IsTrue(LForm.Customizer1.IsAllowed(LForm.Button1, 'Caption'), 'written into Allowed');
-    Assert.AreEqual(0, LForm.Store1.Items.Count, 'the store is untouched');
+    Assert.AreEqual(1, LForm.Store1.Items.Count, 'the store is untouched (it lists only Customizer1)');
   finally
     LForm.Free;
   end;

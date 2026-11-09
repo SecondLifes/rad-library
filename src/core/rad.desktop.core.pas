@@ -2,7 +2,7 @@
 
 (* Model of the ERP desktop (docs/specs/rad.desktop.md): layout (groups, items, look settings, JSON,
    company/user merge), grid packing and keyboard navigation, widget data and providers, and the
-   per-user store over TRadStateRepository. RTL and mORMot only. *)
+   company layer over TRadAppStorage. RTL and mORMot only. *)
 
 interface
 
@@ -342,40 +342,34 @@ type
   end;
 
 // ===== rad.desktop.store =====
-(* Persistence of the ERP desktop over TRadStateRepository (rad.formstate.store): one company
-   layer 'desktop\base' and one record per user 'desktop\user.<name>'. The user record is a full
-   layout plus the ids it removed; loading merges new company groups and items into it. *)
+(* The company layer of the ERP desktop, 'desktop\base' in a TRadAppStorage, shared by every user.
+   The user's own layout is not here: it is the view's section of its form's record (the view is an
+   IRadStateful listed by a TRadPropertiesStore). Loading merges new company groups and items into it. *)
 
 const
   RAD_DESK_STATE_SCOPE = 'desktop';
   RAD_DESK_STATE_BASE = 'base';
+  /// <summary>Records written before the user layout moved into the form record: 'desktop\user.<name>'.</summary>
   RAD_DESK_STATE_USER_PREFIX = 'user.';
 
 type
   TRadDeskStore = class
   private
-    FRepository: TRadStateRepository;
-    FUser: string;
-    function UserKey: TRadStateKey;
-    function BaseKey: TRadStateKey;
-    function Read(const AKey: TRadStateKey; ALayout: TRadDeskLayout): Boolean;
-    function Write(const AKey: TRadStateKey; ALayout: TRadDeskLayout): Boolean;
+    FStorage: TRadAppStorage;
+    function Read(const AKey: string; ALayout: TRadDeskLayout): Boolean;
   public
-    /// <summary>The repository is not owned and must outlive the store.</summary>
-    constructor Create(ARepository: TRadStateRepository; const AUser: string);
+    /// <summary>The storage is not owned and must outlive the store.</summary>
+    constructor Create(AStorage: TRadAppStorage);
     /// <summary>The company layer alone; False (layout cleared) when there is none.</summary>
     function LoadBase(ALayout: TRadDeskLayout): Boolean;
-    /// <summary>The user's layout with new company content merged in, or the company layer when the
-    /// user never saved one. False when neither exists (layout cleared).</summary>
-    function Load(ALayout: TRadDeskLayout): Boolean;
-    /// <summary>False when nothing changed since the last load or save.</summary>
-    function SaveUser(ALayout: TRadDeskLayout): Boolean;
+    /// <summary>AUser (nil: the user never saved) with new company content merged in into ALayout, or the
+    /// company layer alone. False when neither exists (ALayout cleared).</summary>
+    function Combine(AUser, ALayout: TRadDeskLayout): Boolean;
     /// <summary>Writes ALayout as the company layer with the next version; the removed list is dropped.</summary>
     procedure SaveBase(ALayout: TRadDeskLayout);
-    procedure ResetUser;
-    function HasUserLayout: Boolean;
-    property User: string read FUser;
-    property Repository: TRadStateRepository read FRepository;
+    /// <summary>A user layout saved by an older version under 'desktop\user.<name>'.</summary>
+    function LoadOldUser(const AUser: string; ALayout: TRadDeskLayout): Boolean;
+    property Storage: TRadAppStorage read FStorage;
   end;
 
 implementation
@@ -1353,42 +1347,24 @@ end;
 
 // ===== rad.desktop.store =====
 
-constructor TRadDeskStore.Create(ARepository: TRadStateRepository; const AUser: string);
+constructor TRadDeskStore.Create(AStorage: TRadAppStorage);
 begin
   inherited Create;
-  if not Assigned(ARepository) then
-    raise EArgumentNilException.Create('ARepository');
-  if AUser.Trim = '' then
-    raise EArgumentException.Create('AUser is empty');
-  FRepository := ARepository;
-  FUser := AUser.Trim;
+  if not Assigned(AStorage) then
+    raise EArgumentNilException.Create('AStorage');
+  FStorage := AStorage;
 end;
 
-function TRadDeskStore.UserKey: TRadStateKey;
+function BaseKey: string;
 begin
-  Result := TRadStateKey.Make(RAD_DESK_STATE_SCOPE, StringToUtf8(RAD_DESK_STATE_USER_PREFIX +
-    System.SysUtils.LowerCase(FUser)));
+  Result := RAD_DESK_STATE_SCOPE + RAD_APP_STORAGE_SEPARATOR + RAD_DESK_STATE_BASE;
 end;
 
-function TRadDeskStore.BaseKey: TRadStateKey;
-begin
-  Result := TRadStateKey.Make(RAD_DESK_STATE_SCOPE, RAD_DESK_STATE_BASE);
-end;
-
-function TRadDeskStore.Read(const AKey: TRadStateKey; ALayout: TRadDeskLayout): Boolean;
+function TRadDeskStore.Read(const AKey: string; ALayout: TRadDeskLayout): Boolean;
 var
-  LDoc: IDocDict;
+  LData: RawByteString;
 begin
-  Result := FRepository.Load(AKey, LDoc) and ALayout.FromJson(LDoc.Json);
-end;
-
-function TRadDeskStore.Write(const AKey: TRadStateKey; ALayout: TRadDeskLayout): Boolean;
-var
-  LData: TDocVariantData;
-begin
-  if not LData.InitJson(ALayout.ToJson, JSON_FAST_FLOAT) then
-    raise ERadDesktop.Create('Desktop layout produced invalid JSON');
-  Result := FRepository.Save(AKey, DocDictCopy(LData));
+  Result := FStorage.Load(AKey, @LData) and ALayout.FromJson(LData);
 end;
 
 function TRadDeskStore.LoadBase(ALayout: TRadDeskLayout): Boolean;
@@ -1398,7 +1374,7 @@ begin
     ALayout.Clear;
 end;
 
-function TRadDeskStore.Load(ALayout: TRadDeskLayout): Boolean;
+function TRadDeskStore.Combine(AUser, ALayout: TRadDeskLayout): Boolean;
 var
   LBase: TRadDeskLayout;
   LHasBase: Boolean;
@@ -1406,13 +1382,14 @@ begin
   LBase := TRadDeskLayout.Create;
   try
     LHasBase := Read(BaseKey, LBase);
-    if Read(UserKey, ALayout) then
+    ALayout.Clear;
+    if AUser <> nil then
     begin
+      ALayout.Assign(AUser);
       if LHasBase then
         ALayout.MergeBase(LBase);
       Exit(True);
     end;
-    ALayout.Clear;
     if LHasBase then
       ALayout.Assign(LBase);
     Result := LHasBase;
@@ -1421,14 +1398,10 @@ begin
   end;
 end;
 
-function TRadDeskStore.SaveUser(ALayout: TRadDeskLayout): Boolean;
-begin
-  Result := Write(UserKey, ALayout);
-end;
-
 procedure TRadDeskStore.SaveBase(ALayout: TRadDeskLayout);
 var
   LOld, LNew: TRadDeskLayout;
+  LData: RawByteString;
 begin
   LOld := TRadDeskLayout.Create;
   LNew := TRadDeskLayout.Create;
@@ -1437,7 +1410,8 @@ begin
     LNew.Assign(ALayout);
     LNew.Removed.Clear;
     LNew.BaseVersion := LOld.BaseVersion + 1;
-    Write(BaseKey, LNew);
+    LData := LNew.ToJson;
+    FStorage.Save(BaseKey, @LData);
     ALayout.BaseVersion := LNew.BaseVersion;
   finally
     LNew.Free;
@@ -1445,16 +1419,10 @@ begin
   end;
 end;
 
-procedure TRadDeskStore.ResetUser;
+function TRadDeskStore.LoadOldUser(const AUser: string; ALayout: TRadDeskLayout): Boolean;
 begin
-  FRepository.Delete(UserKey);
-end;
-
-function TRadDeskStore.HasUserLayout: Boolean;
-var
-  LDoc: IDocDict;
-begin
-  Result := FRepository.Load(UserKey, LDoc);
+  Result := (AUser.Trim <> '') and Read(RAD_DESK_STATE_SCOPE + RAD_APP_STORAGE_SEPARATOR +
+    RAD_DESK_STATE_USER_PREFIX + System.SysUtils.LowerCase(AUser.Trim), ALayout);
 end;
 
 end.

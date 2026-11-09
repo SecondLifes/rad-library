@@ -2,7 +2,7 @@
 
 { TRadFormCustomizer: per-user visual changes on the components and properties that rules and the
   Allowed list open (docs/specs/rad.formcustomizer.md). Saves only what the user changed, through
-  its TRadPropertiesStore. The editing session lives in the TMS package and registers itself here,
+  the TRadPropertiesStore that lists it in Items. The editing session lives in the TMS package and registers itself here,
   so this unit stays free of TMS. }
 
 interface
@@ -31,8 +31,8 @@ type
   TRadCustomizeSession = reference to procedure(ACustomizer: TRadFormCustomizer);
 
   /// <summary>Lets the user change the allowed properties of the allowed components at runtime.</summary>
-  /// <remarks>Saves through Store, else the owner's first TRadPropertiesStore; keeps the user's changes
-  /// only, so a property the user never touched still follows the DFM.</remarks>
+  /// <remarks>Saved by the TRadPropertiesStore whose Items lists it; keeps the user's changes only, so a
+  /// property the user never touched still follows the DFM.</remarks>
   TRadFormCustomizer = class(TComponent, IRadStateful, IRadStateVersion)
   strict private
     class var FSession: TRadCustomizeSession;
@@ -50,7 +50,6 @@ type
     FCaptions: TStrings;
     FGridStep: Integer;
     FOnChanged: TNotifyEvent;
-    FStore: TRadPropertiesStore;
     FDiff: IDocDict;
     FDefaults: IDocDict;
     FPpi: Integer;
@@ -58,7 +57,7 @@ type
     procedure SetAllowed(const AValue: TRadStateItems);
     procedure SetRules(const AValue: TStrings);
     procedure SetPermissionMode(AValue: TRadPermissionMode);
-    procedure SetStore(AValue: TRadPropertiesStore);
+    procedure SkipOldProperty(AReader: TReader);
     procedure SetCaptions(const AValue: TStrings);
     procedure RulesChanged(Sender: TObject);
     procedure Invalidate;
@@ -77,6 +76,7 @@ type
   protected
     procedure Loaded; override;
     procedure Notification(AComponent: TComponent; AOperation: TOperation); override;
+    procedure DefineProperties(AFiler: TFiler); override;
   public
     constructor Create(AOwner: TComponent); override;
     destructor Destroy; override;
@@ -119,8 +119,6 @@ type
     /// <summary>Component name -> {path: value} of the user's changes.</summary>
     property Diff: IDocDict read FDiff;
   published
-    /// <summary>Where the changes are saved (its Encrypted, StorageType...); empty: the owner's first store.</summary>
-    property Store: TRadPropertiesStore read FStore write SetStore;
     /// <summary>rpAllowedOnly: the user sees only what Allowed lists, whatever the rules open.</summary>
     property PermissionMode: TRadPermissionMode read FPermissionMode write SetPermissionMode
       default rpRulesAndAllowed;
@@ -146,7 +144,7 @@ uses
 resourcestring
   SNoSession = 'Form düzenleme oturumu yüklü değil: uygulama rad.scripting birimini uses etmeli ' +
     '(RadScriptTmsDesign paketi; runtime paketle çalışılıyorsa bu paket de yüklenmeli).';
-  SNoStore = 'rad.formstate %s: no TRadPropertiesStore on the owner, changes are not saved';
+  SNoStore = 'rad.formstate %s: no TRadPropertiesStore lists it in Items, changes are not saved';
 
 const
   STATE_VERSION = 1;
@@ -200,8 +198,6 @@ end;
 
 destructor TRadFormCustomizer.Destroy;
 begin
-  if (FStore <> nil) and not (csDestroying in FStore.ComponentState) then
-    FStore.Detach(Self);
   Invalidate;
   FAllowed.Free;
   FRules.Free;
@@ -210,19 +206,12 @@ begin
 end;
 
 procedure TRadFormCustomizer.Loaded;
-var
-  I: Integer;
 begin
   inherited;
   if (csDesigning in ComponentState) or (Owner = nil) then
     Exit;
-  for I := 0 to Owner.ComponentCount - 1 do
-    if (FStore = nil) and (Owner.Components[I] is TRadPropertiesStore) then
-      SetStore(TRadPropertiesStore(Owner.Components[I]));
-  if FStore = nil then
-    TSynLog.Add.Log(sllWarning, StringToUtf8(SNoStore), [Name])
-  else
-    FStore.Attach(Self);
+  if TRadPropertiesStore.StoreOf(Self) = nil then
+    TSynLog.Add.Log(sllWarning, StringToUtf8(SNoStore), [Name]);
 end;
 
 procedure TRadFormCustomizer.Notification(AComponent: TComponent; AOperation: TOperation);
@@ -230,9 +219,7 @@ begin
   inherited;
   if AOperation <> opRemove then
     Exit;
-  if AComponent = FStore then
-    FStore := nil
-  else if FAllowed <> nil then
+  if FAllowed <> nil then
   begin
     FAllowed.ComponentRemoved(AComponent, not (csDestroying in ComponentState));
     if FResolved <> nil then
@@ -265,22 +252,16 @@ begin
   Invalidate;
 end;
 
-procedure TRadFormCustomizer.SetStore(AValue: TRadPropertiesStore);
+procedure TRadFormCustomizer.DefineProperties(AFiler: TFiler);
 begin
-  if AValue = FStore then
-    Exit;
-  if FStore <> nil then
-  begin
-    FStore.RemoveFreeNotification(Self);
-    if ComponentState * [csLoading, csDesigning] = [] then
-      FStore.Detach(Self);
-  end;
-  FStore := AValue;
-  if FStore = nil then
-    Exit;
-  FStore.FreeNotification(Self);
-  if ComponentState * [csLoading, csDesigning] = [] then
-    FStore.Attach(Self); // after loading; Loaded attaches the DFM link
+  inherited;
+  // Store was published before the store chose its participants; old DFMs still carry it.
+  AFiler.DefineProperty('Store', SkipOldProperty, nil, False);
+end;
+
+procedure TRadFormCustomizer.SkipOldProperty(AReader: TReader);
+begin
+  AReader.SkipValue;
 end;
 
 class function TRadFormCustomizer.GetDefaultRules: string;
@@ -586,8 +567,7 @@ end;
 procedure TRadFormCustomizer.Changed;
 begin
   FPpi := CurrentPpi;
-  if FStore <> nil then
-    FStore.Save;
+  TRadPropertiesStore.SaveFor(Self);
   if Assigned(FOnChanged) then
     FOnChanged(Self);
 end;

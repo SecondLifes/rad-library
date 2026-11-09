@@ -18,6 +18,7 @@ uses
   rad.formstate.customizer in '..\..\..\component\rad.formstate.customizer.pas',
   rad.formstate in '..\..\..\component\rad.formstate.pas',
   rad.rtl in '..\..\..\component\rad.rtl.pas',
+  FormStateTestHelper in 'FormStateTestHelper.pas',
   FormStateTestA in 'FormStateTestA.pas' {FormA},
   FormStateTestTwo in 'FormStateTestTwo.pas' {FormTwo},
   FormStateTestDm in 'FormStateTestDm.pas' {DmA: TDataModule},

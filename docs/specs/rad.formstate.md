@@ -1,6 +1,6 @@
 # Specification: `rad.formstate` — form ve DataModule durumunu JSON olarak saklama
 
-Durum: **uygulandı** (2026-11-03, A0–A6). Açık kalan tek madde: tasarım editörünün IDE içinde
+Durum: **uygulandı** (2026-11-03, A0–A6; A9 2026-11-09: depo TRadAppStorage'a taşındı, kurulum çağrıları kalktı). Açık kalan tek madde: tasarım editörünün IDE içinde
 kullanıcı tarafından denenmesi (A5). Kullanıcı kararları: thread sistemi yok; mORMot
 `E:\system\dev\Delphi\src\git\synopse\mORMot2` (en güncel kopya, `RadKon.dproj`'un da kullandığı).
 `src/component/rad.vcl.pas` içindeki çalışma kopyası (DevExpress `cxPropertiesStore` türevi, commit
@@ -66,11 +66,10 @@ published properties of VCL objects". Özet: `ObjectToJson`, `GetInstanceByPath`
 
 | Birim | Bağımlılık | İçerik |
 |---|---|---|
-| `src/core/rad.formstate.core.pas` | RTL, mORMot | `TRadStateKey`, yol çözücü + capture/apply (`TRadStatePaths`), doküman kuralları (`TRadStateDoc`), `TRadStateScale`, `IRadStateful` |
-| `src/core/rad.formstate.store.pas` | `rad.formstate.core`, `rad.cipher` | `IRadStateStore`, `TRadFileStateStore`, `TRadCallbackStateStore`, şifreleme zarfı, önbellek + `Prefetch`, hash ile yazma atlama |
-| `src/vendor/unidac/rad.formstate.uni.pas` | UniDAC | `TRadUniStateStore` (PostgreSQL, SQL Server, Firebird) |
+| `src/core/rad.formstate.core.pas` | RTL, mORMot | `TRadStateKey`, yol çözücü + capture/apply (`TRadStatePaths`), doküman kuralları ve ayrıştırma (`TRadStateDoc`), `TRadStateScale`, `IRadStateful`, `IRadStateAlways`, sağlayıcı listesi (`TRadStateProviders`) |
+| `src/core/rad.formstate.store.pas` | `rad.formstate.core` | `TRadAppStorage` (A9): dosya ya da `OnLoad/OnSave/OnDelete` |
 | `src/component/rad.formstate.component.pas` | VCL, yukarıdakiler | `TRadPropertiesStore`, öğe ve değer koleksiyonları, olay zinciri, pencere yerleşimi |
-| `src/component/rad.formstate.pas` | hepsi | **Giriş birimi:** alias'lar + `TRadFormState.Kur/Kapat/Prefetch` |
+| `src/component/rad.formstate.pas` | hepsi | **Giriş birimi:** alias'lar + `TRadFormState.ResetForm/Reapply/CustomizeRules` |
 | `src/packages/rad.formstate.editor.pas` + `.dfm` | DesignIntf, DevExpress | Tasarım editörü, bileşen ve özellik editörü |
 
 `rad.vcl.pas` HEAD'deki boş haline döner; `Rad.Register` yeni birimi kaydeder.
@@ -158,54 +157,30 @@ TRadStateKeyEvent = procedure(Sender: TRadPropertiesStore; var AKey: TRadStateKe
 - `OnSave(Sender, True)`: capture öncesi (son `StoredValue` yazımları burada).
   `OnSave(Sender, False)`: depoya yazıldı.
 
-## Depolar
+## Depo: `TRadAppStorage` (A9, 2026-11-09)
+
+Kullanıcı kararıyla JVCL `TJvFormStorage.AppStorage → TJvCustomAppStorage` modeline geçildi. Önceki dört
+depo sınıfı (`IRadStateStore`, `TRadFileStateStore`, `TRadCallbackStateStore`, `TRadUniStateStore`),
+önbellekli `TRadStateRepository`, `Prefetch` ve şifreleme kaldırıldı; gerekçe: kullanılamayacak kadar
+çok kurulum yolu.
 
 ```pascal
-IRadStateStore = interface
-  function Load(const AKey: TRadStateKey; out AData: RawByteString): Boolean;
-  procedure Save(const AKey: TRadStateKey; const AData: RawByteString);
-  procedure Delete(const AKey: TRadStateKey);
-  function LoadScope(const AScope: RawUtf8): TRadStateEntries;   // Prefetch için
+TRadAppStorage = class(TComponent)
+  function Load(const AKey: string; AData: PRawByteString): Boolean; virtual;
+  function Save(const AKey: string; AData: PRawByteString): Boolean; virtual;
+  procedure Delete(const AKey: string); virtual;
+  class property Default: TRadAppStorage;          // ilk oluşturulan
+published
+  Folder, User, SaveGrids, SaveLayouts, OnLoad, OnSave, OnDelete
 end;
 ```
 
-Depolar bayt taşır; şifreleme bu yüzden üçüne de aynı şekilde uygulanır.
-
-| Depo | Yer | Notlar |
-|---|---|---|
-| `TRadFileStateStore` | varsayılan `%LOCALAPPDATA%\<exe>\state\<scope>\<Class>.state`; `FileStore(srExeFolder, 'ayar')` exe yanı, klasör boşsa kökün kendisi | Geçici dosya + `MoveFileEx(REPLACE)`; okunamayan kayıt yok sayılır, loglanır, sonraki kayıt üstüne yazar |
-| `TRadCallbackStateStore` | `TRadFormState.DoSave/DoLoad` class var fonksiyonları | Host'un kendi saklama yolu |
-| `TRadUniStateStore` | tablo (ad ayarlanabilir) | `UPDATE`, etkilenen satır 0 ise `INSERT` (üç DB'de aynı); host'un bağlantısı |
-
-Tablo (PostgreSQL; SQL Server `varbinary(max)`/`datetime2`, Firebird `blob sub_type 0`/`timestamp`):
-
-```sql
-create table rad_form_state (
-  scope      varchar(100) not null,
-  form_key   varchar(200) not null,
-  payload    bytea        not null,
-  updated_at timestamp    not null,
-  primary key (scope, form_key)
-);
-```
-
-Tabloyu bileşen oluşturmaz; DDL host'un migration'ına girer.
-
-### Önbellek, `Prefetch`, yazma atlama
-
-- `TRadFormState.Prefetch(Scope)`: `LoadScope` ile tek sorguda okur, belleğe alır (senkron). Form önce
-  önbelleğe bakar, yoksa depodan tek kaydı okur. Kayıt önbelleği günceller.
-- Payload bir önceki yazılanla aynıysa (hash) depoya yazılmaz.
-
-## Şifreleme
-
-- Zarf: düz JSON `{` ile başlar; şifreli payload `RADS` + sürüm baytı + `IRadCipher` çıktısı.
-  Okuyucu ikisini de tanır, böylece şifreleme sonradan açılabilir.
-- Varsayılan: `rad.cipher` `TRadAesGcmCipher` (kurcalama yakalanır). Sınır: anahtar uygulamada
-  gömülü, yani at-rest gizleme; EXE'ye sahip olan açar.
-- Kurcalama/çözme hatası: kayıt yok sayılır, loglanır; form varsayılanla açılır.
-- Şifreli payload veritabanında `jsonb` olamaz; bu yüzden tablo bayt tipinde.
-
+- Store anahtarı `User\StorageName` (ya da sınıf adı) olarak gönderir; `\` parçaları klasör olur.
+- Olay atanmışsa o işlemi host yapar (veritabanı dahil); kütüphanede DB kodu yoktur.
+- Dosya: `Folder\parçalar.state`, geçici dosya + `MoveFileEx(REPLACE)`. Yazılamazsa loglanır, `Save` False.
+- Yazma atlama: store son okunan/yazılan içeriğin hash'ini tutar (`savedAt` hariç); aynıysa yazmaz.
+- Kapanış: depo formlardan önce yok edilirse (`Notification(opRemove)`) store o anda kaydeder; `Kapat`'ın yerini alır.
+- Şifreleme yok. Eski `RADS` zarflı kayıt okunamaz; form tasarım görünümüyle açılır, `Errors`'a satır.
 ## Tasarım editörü
 
 DFM ile, DevExpress kontrolleriyle. Bileşen editörü fiili + `Items` için `paDialog` özellik editörü.
@@ -223,42 +198,20 @@ DFM ile, DevExpress kontrolleriyle. Bileşen editörü fiili + `Items` için `pa
 
 ## Entry Unit and Setup Call
 
-- **Giriş birimi:** `rad.formstate` (tüketicinin eklediği tek birim; bileşen forma bırakılınca IDE
-  `rad.formstate.component`'i kendisi ekler).
-- **Re-export:** `TRadPropertiesStore`, `IRadStateStore`, `TRadStateKey`, `TRadFileStateStore`,
-  `TRadCallbackStateStore`, `TRadUniStateStore`, `IRadStateful`, `TRadStateEvent`,
-  `TRadStateKeyEvent`.
-- **Alias olamayan:** `TRadStateOption` değerleri → gerçek sabitler (`soPlacement = ...`);
-  `TRadStateEntries` açık generic değil, alias'lanır.
-- **Kurulum:**
-
-```pascal
-uses rad.formstate;
-TRadFormState.Kur(TRadFormState.FileStore, 'emrah', TRadAesGcmCipher.Create(AppKey));
-TRadFormState.Prefetch;   // isteğe bağlı, veritabanında önerilir
-...
-TRadFormState.Kapat;      // açık formları kaydeder; iki kez çağrılabilir
-```
-
-  **A8 (2026-11-03) — kayıt yeri store'un özelliği:** `StorageType` (`stDefault`, `stLocalAppData`,
-  `stExeFolder`, `stCommonAppData`, `stDatabase`), `StorageRoot` (göreli klasör, boşsa `state`),
-  `StorageName` (kayıt adı, boşsa sınıf adı), `Encrypted`. Dosya yolu: taban\StorageRoot\scope\ad.state;
-  veritabanında StorageRoot adın önüne `/` ile eklenir. Açılış yalnız varsayılan verir: `Kur` (stDefault
-  deposu, scope, anahtar) ve `SetDatabase(Conn)`. Depolar ayar başına bir kez kurulur ve önbelleklenir.
-  Kullanılamayan ayar (veritabanı yok, `..`/mutlak kök): okuma ve yazma yok, `Errors`'a satır;
-  varsayılana düşmek veriyi yanlış yere yazacağı için reddedildi.
-  Scope kullanıcının kimliğidir, DFM'ye yazılmaz: global kalır ve StorageRoot'un altına eklenir.
-  Anahtar DFM'de olamaz (düz metin), bu yüzden `Encrypted` yalnız aç/kapa; anahtar `Kur`'dan gelir.
-  `Kur` anahtar vermezse kullanıcı kararıyla (2026-11-03) gömülü anahtar: SHA-256(sabit tuz + küçük
-  harf exe adı). Yalnız metin editöründen gizler; `rad.cipher`'ın varsayılan anahtar yasağına bilinçli
-  istisna, exe adı farklı uygulamaları ayırır.
-
-  `Kur` önceki kurulumu önce kapatır; şifreleme anahtarı uygulamanındır (`rad.cipher`), bu yüzden
-  parametre boolean değil `IRadCipher`. `FileStore(AFolder)`, `FileStore(srLocalAppData|srExeFolder,
-  AFolder = 'state')`, `CallbackStore` (A4: `DbStore`)
-  yardımcıları yalnız oluşturup döndürür.
-- **Kabul:** host yalnız `rad.formstate` ekleyip `Kur` çağırarak sistemi çalıştırır; test ile kanıtlanır.
-
+- **Giriş birimi:** `rad.formstate` (bileşen forma bırakılınca IDE `rad.formstate.component` ve
+  `rad.formstate.store`'u kendisi ekler).
+- **Re-export:** `TRadAppStorage` ve olay tipleri, `TRadPropertiesStore`, `TRadStateKey`, `IRadStateful`,
+  `IRadStateAlways`, `IRadStateVersion`, `IRadStateProvider`, `TRadFormCustomizer`, `ERadFormState`.
+- **Kurulum çağrısı yok (A9, kullanıcı kararı).** Kurulum iki bileşendir: ana DataModule'de bir
+  `TRadAppStorage` (girişten sonra `User`), her formda bir `TRadPropertiesStore`. `share/rules/single-entry-facade.md`
+  "tek kurulum çağrısı" ister; amacı (host N yere dokunmasın) DFM bileşeniyle karşılanır.
+- **Katılımcılar store'da seçilir:** `IRadStateful` bileşenler (`TRadFormCustomizer`, `TRADDesktopView`,
+  `TRadActionList`) `Items`'a yolsuz eklenir; kendileri store seçmez. Kendi değişikliğini hemen yazdırmak
+  isteyen katılımcı `TRadPropertiesStore.SaveFor(Self)` çağırır.
+- **Sağlayıcılar:** `rad.formstate.dev` bağlanınca grid/layout sağlayıcılarını kendisi kaydeder
+  (`TRadStateProviders`); `TRadAppStorage.SaveGrids/SaveLayouts` kapatır.
+- **Eski DFM:** `StorageType`, `StorageRoot`, `Encrypted` (store) ve `Store` (özelleştirici) okunup yok sayılır.
+- **Kabul:** `src/test/scratch/rad_formstate` (Tests, VclTests, EditorTests) Win32 + Win64.
 ## Kabul ölçütleri (EARS)
 
 1. **WHEN** form kapanıp aynı sınıfla yeniden açıldığında **THE SYSTEM SHALL** `Items` içindeki her yolu,

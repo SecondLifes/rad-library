@@ -27,6 +27,7 @@ var
   GBasari: Integer = 0;
   GHata: Integer = 0;
   GRoot: string;
+  GStorage: TRadAppStorage;
 
 procedure Kontrol(const AAd: string; ABasarili: Boolean; const ADetay: string = '');
 begin
@@ -52,9 +53,11 @@ end;
 function SavedEdit1: IDocDict;
 var
   LDoc, LCustom, LSection, LDiff, LEdit: IDocDict;
+  LData: RawByteString;
+  LError: string;
 begin
   Result := nil;
-  if TRadFormState.Repository.Load(TRadStateKey.Make(SCOPE, RECORD_NAME), LDoc) and
+  if GStorage.Load(SCOPE + '\' + RECORD_NAME, @LData) and TRadStateDoc.Parse(LData, LDoc, LError) and
     LDoc.Get('custom', LCustom) and LCustom.Get('Customizer1', LSection) and
     LSection.Get('diff', LDiff) and LDiff.Get('Edit1', LEdit) then
     Result := LEdit.Copy; // Get hands out a reference into LDoc, which dies with this function
@@ -263,7 +266,9 @@ begin
   ReportMemoryLeaksOnShutdown := True;
   Application.Initialize;
   GRoot := TPath.Combine(TPath.GetTempPath, 'radfssess_' + TGuid.NewGuid.ToString);
-  TRadFormState.Kur(TRadFormState.FileStore(GRoot), SCOPE);
+  GStorage := TRadAppStorage.Create(nil);
+  GStorage.Folder := GRoot;
+  GStorage.User := SCOPE;
   try
     BehavioursAndFilter;
     UndoSaveResetCancel;
@@ -273,7 +278,7 @@ begin
     on E: Exception do
       Kontrol('beklenmeyen istisna', False, E.ClassName + ': ' + E.Message);
   end;
-  TRadFormState.Kapat;
+  GStorage.Free;
   if TDirectory.Exists(GRoot) then
     TDirectory.Delete(GRoot, True);
   Writeln(Format('=== SONUC: %d basarili, %d hata ===', [GBasari, GHata]));

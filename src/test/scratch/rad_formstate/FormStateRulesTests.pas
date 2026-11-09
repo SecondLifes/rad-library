@@ -1,6 +1,6 @@
 ﻿unit FormStateRulesTests;
 
-{ TRadFormCustomizer permissions by rule ('TControl: Left', '-Edit1') and its link to a chosen store. }
+{ TRadFormCustomizer permissions by rule ('TControl: Left', '-Edit1'); an old DFM link to a store is ignored. }
 
 interface
 
@@ -15,6 +15,7 @@ type
   TRadFormRulesTests = class
   private
     FRoot: string;
+    FStorage: TRadAppStorage;
   public
     [Setup]
     procedure Setup;
@@ -31,7 +32,7 @@ type
     [Test]
     procedure Customizer_FormAndDefaultRules;
     [Test]
-    procedure Customizer_StoreLink_SavesIntoTheChosenStore;
+    procedure Customizer_NotListed_SavesNothing;
     [Test]
     procedure Customizer_AllowedOnly_IgnoresOpeningRules;
   end;
@@ -45,6 +46,7 @@ uses
   rad.formstate.core,
   rad.formstate.store,
   rad.formstate.rules,
+  FormStateTestHelper,
   FormStateTestCustom,
   FormStateTestLink;
 
@@ -53,16 +55,13 @@ const
 
 procedure TRadFormRulesTests.Setup;
 begin
-  FRoot := TPath.Combine(TPath.GetTempPath, 'radfsrule_' + TGuid.NewGuid.ToString);
-  TRadFormState.Kur(TRadFormState.FileStore(FRoot), SCOPE);
+  FStorage := TStateTestStorage.Open('radfsrule_', FRoot);
 end;
 
 procedure TRadFormRulesTests.TearDown;
 begin
   TRadFormState.CustomizeRules := '';
-  TRadFormState.Kapat;
-  if TDirectory.Exists(FRoot) then
-    TDirectory.Delete(FRoot, True);
+  TStateTestStorage.Close(FStorage, FRoot);
 end;
 
 function RulesOf(const AText: string): TRadCustomizeRules;
@@ -207,15 +206,16 @@ begin
   end;
 end;
 
-procedure TRadFormRulesTests.Customizer_StoreLink_SavesIntoTheChosenStore;
+procedure TRadFormRulesTests.Customizer_NotListed_SavesNothing;
 var
   LForm: TFormLink;
-  LBefore: IDocDict;
-  LSecret, LPlain: RawByteString;
+  LBefore, LDoc: IDocDict;
 begin
+  // FormStateTestLink.dfm is an old DFM: the customizer points at Store2 itself (Store = Store2) and
+  // no store lists it in Items. The old link is skipped; the customizer is not saved.
   LForm := TFormLink.Create(nil);
   try
-    Assert.IsTrue(LForm.Customizer1.Store = LForm.Store2, 'the DFM link, not the first store');
+    Assert.IsNull(TRadPropertiesStore.StoreOf(LForm.Customizer1));
     Assert.IsTrue(LForm.Customizer1.IsAllowed(LForm.Edit1, 'Font.Size'), 'rules from the DFM');
     Assert.IsTrue(LForm.Customizer1.AllowedPaths(LForm.Button1) = nil);
     LBefore := LForm.Customizer1.SnapshotAll;
@@ -224,13 +224,13 @@ begin
   finally
     LForm.Free;
   end;
-  LSecret := StringFromFile(TPath.Combine(TPath.Combine(FRoot, SCOPE), 'gizli.state'));
-  LPlain := StringFromFile(TPath.Combine(TPath.Combine(FRoot, SCOPE), 'TFormLink.state'));
-  Assert.IsTrue(TRadStateEnvelope.IsEncrypted(LSecret), 'the customizer saved through the encrypted store');
-  Assert.IsFalse(Pos(RawByteString('Customizer1'), LPlain) > 0, 'nothing of it in the first store');
+  LDoc := TStateTestStorage.LoadDoc(FStorage, 'gizli');
+  Assert.IsTrue((LDoc = nil) or not LDoc.Exists('custom'), 'Store2 saved nothing of it');
+  LDoc := TStateTestStorage.LoadDoc(FStorage, 'TFormLink');
+  Assert.IsTrue((LDoc = nil) or not LDoc.Exists('custom'), 'nor did Store1');
   LForm := TFormLink.Create(nil);
   try
-    Assert.AreEqual(222, LForm.Edit1.Width);
+    Assert.AreEqual(121, LForm.Edit1.Width, 'not restored');
   finally
     LForm.Free;
   end;

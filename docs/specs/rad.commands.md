@@ -84,6 +84,9 @@ end;
 
 ## TRadDesktop.Kur kalır (kullanıcı kararı, 2026-11-05)
 
+> **Geçersiz (2026-11-09):** `TRadDesktop.Kur` kaldırıldı. Görünüm kendi durumunu formun
+> `TRadPropertiesStore`'u üzerinden saklar; ayrıntı `docs/specs/rad.desktop.md` → "Entry Unit and Setup Call".
+
 `TRadDesktop.Kur(View, Repository, User)` komutsuz olarak kalır. Repository nesnesi ve oturum açan
 kullanıcı tasarım zamanında yok, bir bileşen özelliği bunları taşıyamaz. Kur'da kalanlar: şirket ve
 kullanıcı düzeninin yüklenmesi, 1,5 sn gecikmeli kayıt, widget'lar (`EkleWidget`), `Sifirla`,

@@ -32,12 +32,15 @@ end;
 
 var
   LRoot: string;
+  LStorage: TRadAppStorage;
   LForm: TFormCustom;
 begin
   ReportMemoryLeaksOnShutdown := True;
   Application.Initialize;
   LRoot := TPath.Combine(TPath.GetTempPath, 'radfslink_' + TGuid.NewGuid.ToString);
-  TRadFormState.Kur(TRadFormState.FileStore(LRoot), 'test');
+  LStorage := TRadAppStorage.Create(nil);
+  LStorage.Folder := LRoot;
+  LStorage.User := 'test';
   LForm := TFormCustom.Create(nil);
   try
     LForm.Show;
@@ -55,7 +58,7 @@ begin
   finally
     LForm.Free;
   end;
-  TRadFormState.Kapat;
+  LStorage.Free;
   if TDirectory.Exists(LRoot) then
     TDirectory.Delete(LRoot, True);
   Writeln(Format('=== SONUC: %d basarili, %d hata ===', [GBasari, GHata]));

@@ -24,6 +24,46 @@ that break something else in the kit.
 
 ## [Unreleased]
 
+### Breaking — form durumu `TRadAppStorage` ile sadeleşti; masaüstünün `Kur`'u kalktı
+
+Kullanıcı kararı (JVCL `TJvFormStorage.AppStorage` modeli): kurulum çağrısı yok, iki bileşen var.
+
+- Yeni `TRadAppStorage` (`rad.formstate.store`, RadKon'da kayıtlı): bütün okuma, yazma ve silme burada.
+  `Folder` (boşsa `%LOCALAPPDATA%\<exe>\state`), `User`, `SaveGrids`, `SaveLayouts`, `OnLoad/OnSave/OnDelete`
+  (anahtar + `PRawByteString`; atanırsa işi host yapar, veritabanı dahil). İlk oluşturulan `Default` olur.
+- `TRadPropertiesStore`: yeni `AppStorage` (boşsa `Default`), `Storage`, `StoreOf`, `SaveFor`. Kaldırılan:
+  `StorageType`, `StorageRoot`, `Encrypted`, `Attach/Detach` ve bütün sınıf düzeyi kurulum
+  (`Configure`, `SetDatabase`, `Shutdown`, `Repository`, `Prefetch`, `Scope`, `RegisterProvider`).
+  Depo formlardan önce yok edilirse açık formlar o anda kaydedilir (`Kapat`'ın yerini alır).
+- Katılımcıları store seçer: `TRadFormCustomizer.Store` kalktı, özelleştirici ve masaüstü store'un
+  `Items`'ında yolsuz listelenir. Yeni işaret arabirimi `IRadStateAlways` (kayıt yokken de `LoadState`).
+- `TRadFormState`'te yalnız `ResetForm`, `Reapply`, `Reopen`, `CustomizeRules` kaldı.
+- Grid/layout sağlayıcıları `rad.formstate.dev` bağlanınca kendini kaydeder (`TRadStateProviders`).
+- Kaldırılan sınıflar: `IRadStateStore`, `TRadFileStateStore`, `TRadCallbackStateStore`, `TRadStateRepository`,
+  `TRadStateEnvelope`, `TRadStorageRoot`, `TRadStorageType`. Silinen dosyalar:
+  `src/vendor/unidac/rad.formstate.uni.pas` (`TRadUniStateStore`, RadKon'dan çıktı),
+  `src/test/scratch/rad_formstate/FormStateDbTests.pas`, `RunFormStateDbTests.dpr`.
+  Yeni test yardımcısı: `src/test/scratch/rad_formstate/FormStateTestHelper.pas`.
+- Şifreleme kalktı. Eski şifreli kayıt okunamaz; form tasarım görünümüyle açılır, `Errors`'a satır düşer.
+- Masaüstü: `TRADDesktopView` bir `IRadStateful`; kullanıcı düzeni formun kaydında, şirket düzeni
+  `desktop\base`'de (`TRadDeskStore(AStorage)`: `LoadBase`, `Combine`, `SaveBase`, `LoadOldUser`).
+  Görünümde yeni: `RegisterWidget`, `SaveNow`, `SaveDelayMs`; `DoResetLayout/DoSaveAsBase` işi kendisi yapar.
+  `TRadDesktop`'tan `Kur`, `EkleWidget`, `Kaydet`, `Sifirla`, `VarsayilanYap`, `Kapat`, `Hazir`, `View`,
+  `Widgets`, `Store` kaldırıldı; `MenuAgaci` kaldı. `OnResetLayout/OnSaveAsBase` kalktı.
+- Eski DFM'ler açılır: `StorageType`, `StorageRoot`, `Encrypted`, özelleştiricinin `Store`'u ve
+  görünümün `OnResetLayout/OnSaveAsBase` satırları okunup yok sayılır.
+- Bulunan hata (yeni testle): boş anahtar `Folder` dışında bir dosya adı üretip istisna veriyordu; artık `_.state`.
+- **Geçiş (ERPPlus):** ana DataModule'e `TRadAppStorage` bırakın, girişten sonra `User` atayın, DB için
+  üç olayı yazın; `TRadFormState.Kur/SetDatabase/Kapat` ve `TRadDesktop.Kur/EkleWidget/Kapat` çağrılarını
+  silin; özelleştiriciyi ve masaüstünü formun store'unun `Items`'ına ekleyin. Eski masaüstü kullanıcı
+  kaydı (`desktop\user.<ad>`) bir kez okunup forma taşınır.
+- `share/rules/single-entry-facade.md` "tek kurulum çağrısı" ister; burada kurulum DFM bileşenidir.
+  Kuralın amacı (host N yere dokunmasın) karşılanıyor, kural dosyası değişmedi.
+- Testler (Win32 + Win64): form durumu 35 + 50 + 22, özelleştirici oturumu 28, masaüstü 67 + 38; Win32:
+  script hooks 34, design 36, facade 7, scripting 7, menü ağacı 9, arama 22, masaüstü script 5, demo derlenir.
+  RadKon, RadKonD, RadScriptTms, RadScriptTmsDesign Win32 derlenir. "Depo formlardan önce gider"
+  testi kayıt kapatılınca kırmızı yandı.
+
 ### Fixed — Kısayollar editörü numerik `/` tuşunu `.` gösteriyordu
 
 - `Kisayol.Edit`: Ctrl+Num / ile Ctrl+. listede ikisi de "Ctrl+." görünüyordu (`ShortCutToText` tuş adını

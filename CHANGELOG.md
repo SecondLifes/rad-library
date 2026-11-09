@@ -64,6 +64,14 @@ Kullanıcı kararı (JVCL `TJvFormStorage.AppStorage` modeli): kurulum çağrıs
   RadKon, RadKonD, RadScriptTms, RadScriptTmsDesign Win32 derlenir. "Depo formlardan önce gider"
   testi kayıt kapatılınca kırmızı yandı.
 
+### Fixed — `_ReOpen` hata verince bağlı kontrolleri kapalı bırakıyordu
+
+- `Help.uni` `TCustomDADataSet._ReOpen(...)`: `Open` (ya da fazla değer verilince `Params.Items[i]`) hata
+  verirse `EnableControls` çağrılmıyordu; bağlı grid sorgu kapanana kadar güncellenmiyordu. Artık
+  `try..finally` ile her durumda geri açılır.
+- Yeni test: `src/test/scratch/rad_uniquery/` (`ReOpenTest.dpr`, `build_and_run.bat [Win32|Win64]`),
+  veritabanı gerekmez. Düzeltmeden önce 2/4 kaldı; Win32 ve Win64'te 4/4, `-$Q+ -$R+`.
+
 ### Fixed — Kısayollar editörü numerik `/` tuşunu `.` gösteriyordu
 
 - `Kisayol.Edit`: Ctrl+Num / ile Ctrl+. listede ikisi de "Ctrl+." görünüyordu (`ShortCutToText` tuş adını

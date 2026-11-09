@@ -1231,13 +1231,15 @@ var
  i:Integer;
 begin
  DisableControls;
-if _IsEditOrInsert then Cancel;
-
+ try
+  if _IsEditOrInsert then Cancel;
   Close;
-   for i := Low(arg) to High(arg) do
-      Params.Items[i].Value:=arg[i];
+  for i := Low(arg) to High(arg) do
+    Params.Items[i].Value:=arg[i];
   Open;
- EnableControls;
+ finally
+  EnableControls;
+ end;
 Result:=Self;
 end;
  {

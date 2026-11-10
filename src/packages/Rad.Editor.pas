@@ -90,6 +90,14 @@ type
 
   end;
 
+  /// <summary>Every TRadFieldPairs property (rad.db): [...] opens the target/source grid editor; the text
+  /// stays editable in the Object Inspector.</summary>
+  TRadFieldPairsProperty = class(TStringProperty)
+  public
+    function GetAttributes: TPropertyAttributes; override;
+    procedure Edit; override;
+  end;
+
    TListBase = class(TStringProperty)
   public
     function GetAttributes: TPropertyAttributes; override;
@@ -134,6 +142,7 @@ cxGridServerModeTableView,
 Help.Dev,
 rad.db,
 Rad.Dev,          { RadChainAudit + TRadLookupComboBox / TRadDBLookupComboBox }
+Rad.Editor.FieldPairs,
 Permission.Edit,
 Vcl.Menus,
 DesignMenus,
@@ -172,6 +181,7 @@ procedure Register;
 begin
   //RegisterComponentEditor(TAksaPropertiesStore,TAksaPropertiesStoreEditor);
   RegisterComponentEditor(TRadPermission,TRadPermissionEditor);
+  RegisterPropertyEditor(TypeInfo(TRadFieldPairs), nil, '', TRadFieldPairsProperty);
   RegisterComponentEditor(TRadPropertiesStore,TRadFormStateEditor);
   RegisterPropertyEditor(TypeInfo(TRadStateItems), TRadPropertiesStore, 'Items', TRadStateItemsProperty);
   RegisterComponentEditor(TRadFormCustomizer, TRadFormCustomizerEditor);
@@ -412,6 +422,24 @@ begin
   finally
   Values.Free;
   end;
+end;
+
+{ TRadFieldPairsProperty }
+
+function TRadFieldPairsProperty.GetAttributes: TPropertyAttributes;
+begin
+  Result := [paDialog, paRevertable];
+end;
+
+procedure TRadFieldPairsProperty.Edit;
+var
+  LTarget, LSource: TDataSet;
+  LText: TRadFieldPairs;
+begin
+  TRadFieldPairsEditorForm.DataSetsOf(GetComponent(0), GetName, LTarget, LSource);
+  LText := TRadFieldPairs(GetStrValue);
+  if TRadFieldPairsEditorForm.Execute(LTarget, LSource, LText) then
+    SetStrValue(string(LText));
 end;
 
 { TListDBFields }

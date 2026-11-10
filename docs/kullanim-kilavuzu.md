@@ -503,6 +503,37 @@ if not Uow.Commit then ...   // bağlantı yoksa ya da iş yoksa False; hata olu
 - **Kurulum:** `ADataSource := dsSirket`; `AChains` listesine her satıra bir zincir yazın (`'ulke;sehir;ilce'`).
 - Gezinme, Cancel, Post sonrası tazeleme ya da aynı değerin yeniden yazılması hiçbir şey silmez. `Cancel` silinenleri geri getirir.
 
+**AFills — seçilen kaydın ek alanlarını yazma.** Bir anahtar alan düzenlenince lookup tablosundaki eşleşen kayıttan başka
+alanlar da kayda yazılır (para birimi seçilince simge, küçük birim...). DevExpress lookup'ı yalnız `DataField`'a yazar; bu
+kural veri kümesinde durduğu için hangi editörle (Rad, Lite, satıcının lookup'u), gridde ya da kodla atanırsa atansın çalışır.
+
+```
+FieldCascade1.ADataSource = dsFatura
+FieldCascade1.AFills[0]:
+  KeyField     = 'para_birimi'                  // dsFatura'daki izlenen alan
+  LookupSource = dsDoviz                        // combo'nun ListSource'u olabilir
+  LookupKey    = 'kod'                          // boşsa KeyField ile aynı ad
+  Fields       = 'simge;kusurat=kucuk_birim'    // hedef=kaynak; tek ad = aynı ad. [...] grid editörünü açar
+```
+
+| Üye (`TRadFieldFillItem`) | Tip | Ne yapar |
+|---|---|---|
+| `KeyField` | `string` | İzlenen alan |
+| `LookupSource` | `TDataSource` | Lookup listesi; silinirse nil olur |
+| `LookupKey` | `string` | Lookup'taki anahtar; boşsa `KeyField` |
+| `Fields` | `TRadFieldPairs` | `'hedef=kaynak;...'` |
+
+- **Dikkat:**
+  - Değerler `DataSet.Lookup` ile okunur; lookup'un imleci oynamaz. Lookup veri kümesi kapalıysa o satır hiçbir şey yazmaz.
+  - Anahtar boşaltılırsa ya da lookup'ta yoksa hedef alanlar **silinir**.
+  - Aynı anahtarı yeniden yazmak doldurmaz: kullanıcının elle değiştirdiği simge korunur.
+  - Önce `AChains` siler, sonra `AFills` yazar; ikisi aynı alana dokunursa doldurma kazanır.
+
+**Alan eşleme editörü başka bileşenlerde.** `TRadFieldPairs` ayrı bir tiptir ve tasarım editörü (RadKonD) bu tipe kayıtlıdır.
+Bir bileşen bu tipte bir özellik yayımlar ve `IRadFieldPairsContext.FieldPairsDataSets(AInstance; const APropName;
+out ATarget, ASource: TDataSet): Boolean` metodunu yazarsa aynı editör onda da açılır. `AInstance`, özelliği taşıyan
+nesnedir (bileşen ya da koleksiyon öğesi). Metni çözmek için `TRadFieldPairList.Parse` / `ToText`.
+
 ### rad.sqlfilter — parametreli WHERE / ORDER BY
 
 Akıcı filtre: değerler her zaman `:p1, :p2...` parametresi olur, boş değer koşul üretmez.

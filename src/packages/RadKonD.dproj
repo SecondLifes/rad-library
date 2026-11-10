@@ -197,6 +197,9 @@
         <DCCReference Include="Rad.Editor.FluentOptions.pas">
             <Form>RadFluentOptionsForm</Form>
         </DCCReference>
+        <DCCReference Include="Rad.Editor.FieldPairs.pas">
+            <Form>RadFieldPairsEditorForm</Form>
+        </DCCReference>
         <DCCReference Include="Rad.Register.pas"/>
         <DCCReference Include="Rad.Editor.pas"/>
         <BuildConfiguration Include="Base">

@@ -24,6 +24,19 @@ that break something else in the kit.
 
 ## [Unreleased]
 
+### Added — `TRadFieldCascade.AFills` ve ortak alan eşleme editörü
+
+- `rad.db`: `TRadFieldCascade.AFills` (`TRadFieldFillItem`: `KeyField`, `LookupSource`, `LookupKey`, `Fields`). Anahtar alan
+  düzenlenince lookup kaydındaki alanlar kayda yazılır (para_birimi -> simge, kusurat); bulunamazsa ya da boşaltılırsa
+  silinir. `DataSet.Lookup` kullanır, lookup imleci oynamaz. Editörden bağımsız: Rad, Lite, satıcı lookup'u, grid, kod.
+- `rad.db`: `TRadFieldPairs` (`type string`, `'hedef=kaynak;...'`), `TRadFieldPairList.Parse/ToText`,
+  `IRadFieldPairsContext`. Tasarım editörü tipe kayıtlı; bu tipi yayımlayan her bileşende açılır.
+- Yeni dosya: `src/packages/Rad.Editor.FieldPairs.pas` + `.dfm` (RadKonD): hedef/kaynak alan combobox'lı cxGrid editörü.
+  `Rad.Editor.pas`: `TRadFieldPairsProperty`.
+- `TRadFieldCascade.FieldEdited` küçük metotlara bölündü (`ClearChains`, `ApplyFills`, `Fill`, `WriteFill`); zincir
+  davranışı aynı (`FieldCascadeTest` 18/18).
+- Yeni test: `src/test/scratch/rad_dev_repolisteners/FieldFillTest.dpr` (30 kontrol, editör formu dahil), Win32 + Win64.
+
 ### Added — Lite combo editörleri (`Rad.Dev`)
 
 - `TRadComboBoxLite`, `TRadDBComboBoxLite`, `TRadLookupComboBoxLite`, `TRadDBLookupComboBoxLite`: satıcının combo /

@@ -13,7 +13,9 @@
     TRadConnection      — TUniConnection + fluent API + helpers
     TRadQuery           — TUniQuery + auto-transaction + fluent API + async
     TRadFieldCascade    — bir alan DUZENLENINCE ona bagli alanlari siler
-                          (AChains: 'ulke;sehir;ilce'); gezinmede dokunmaz
+                          (AChains: 'ulke;sehir;ilce'); gezinmede dokunmaz;
+                          AFills ile lookup'tan ek alanlari doldurur
+    TRadFieldPairs      — 'hedef=kaynak' alan esleme metni; tasarim editoru buna bagli
 
   TDataSetHelper (Help.DB.pas) metodları TRadQuery üzerinde otomatik çalışır.
 
@@ -114,7 +116,72 @@ type
 
   { ── TRadEventHandler ─────────────────────────────────────────────────────── }
 
+  { ── TRadFieldPairs ───────────────────────────────────────────────────────── }
+
+  /// <summary>Field mapping text: 'simge;kusurat=kucuk_birim' (target=source; a single name maps to
+  /// itself). A distinct type so one design-time editor serves every component that publishes it.</summary>
+  TRadFieldPairs = type string;
+
+  TRadFieldPair = record
+    Target: string;
+    Source: string;
+  end;
+
+  TRadFieldPairList = class abstract
+  private
+    class function ParseOne(const APart: string; out APair: TRadFieldPair): Boolean; static;
+  public
+    class function Parse(const AText: TRadFieldPairs): TArray<TRadFieldPair>; static;
+    class function ToText(const APairs: TArray<TRadFieldPair>): TRadFieldPairs; static;
+  end;
+
+  /// <summary>Implemented by a component that publishes a TRadFieldPairs property: tells the design-time
+  /// editor which datasets list the target and source fields. AInstance is the object holding the property
+  /// (the component itself or one of its collection items).</summary>
+  IRadFieldPairsContext = interface
+    ['{E0915D1E-BB7E-4063-B426-030E33588FFA}']
+    function FieldPairsDataSets(AInstance: TPersistent; const APropName: string;
+      out ATarget, ASource: TDataSet): Boolean;
+  end;
+
   { ── TRadFieldCascade ─────────────────────────────────────────────────────── }
+
+  /// <summary>One fill rule: when KeyField is edited, Fields are copied from the LookupSource record
+  /// whose LookupKey matches.</summary>
+  TRadFieldFillItem = class(TCollectionItem)
+  private
+    FKeyField: string;
+    FLookupSource: TDataSource;
+    FLookupKey: string;
+    FFields: TRadFieldPairs;
+    procedure SetKeyField(const AValue: string);
+    procedure SetLookupSource(const AValue: TDataSource);
+  protected
+    function GetDisplayName: string; override;
+  public
+    procedure Assign(Source: TPersistent); override;
+    /// <summary>LookupKey, or KeyField when it is empty.</summary>
+    function EffectiveLookupKey: string;
+  published
+    /// <summary>Watched field of ADataSource (e.g. para_birimi).</summary>
+    property KeyField: string read FKeyField write SetKeyField;
+    /// <summary>The lookup list (may be the combo's ListSource).</summary>
+    property LookupSource: TDataSource read FLookupSource write SetLookupSource;
+    /// <summary>Key field of the lookup dataset; empty = same name as KeyField.</summary>
+    property LookupKey: string read FLookupKey write FLookupKey;
+    /// <summary>Fields to copy, target=source ('simge;kusurat=kucuk_birim').</summary>
+    property Fields: TRadFieldPairs read FFields write FFields;
+  end;
+
+  TRadFieldFills = class(TOwnedCollection)
+  private
+    function GetItem(AIndex: Integer): TRadFieldFillItem;
+  protected
+    procedure Update(Item: TCollectionItem); override;
+  public
+    function Add: TRadFieldFillItem;
+    property Items[AIndex: Integer]: TRadFieldFillItem read GetItem; default;
+  end;
 
   /// <summary>
   ///   Bir alan DUZENLENINCE ona bagli alanlari siler. Veri modulune birakilir;
@@ -128,12 +195,15 @@ type
   ///   degisikligi bildirimini dinler. Kayitta gezinme, Cancel/Post sonrasi
   ///   tazeleme ve ayni degeri yeniden yazmak HICBIR SEY silmez.
   ///   Silme kayda yazilir (Field.Clear); Cancel her seyi geri getirir.
+  ///   AFills: anahtar alan duzenlenince lookup kaydindan ek alanlar yazilir
+  ///   (para_birimi -> simge, kusurat); bulunamazsa ya da bosaltilirsa silinir.
   /// </remarks>
   [ComponentPlatformsAttribute(pidAllPlatforms)]
-  TRadFieldCascade = class(TComponent)
+  TRadFieldCascade = class(TComponent, IRadFieldPairsContext)
   private
     FLink: TDataLink;
     FChains: TStrings;
+    FFills: TRadFieldFills;
     { Ust alanlarin SON bilinen degerleri: "gercekten degisti mi" sorusu icin.
       Kayit degisince yeniden alinir. }
     FSnapshot: TDictionary<string, Variant>;
@@ -141,20 +211,31 @@ type
     function  GetDataSource: TDataSource;
     procedure SetDataSource(const AValue: TDataSource);
     procedure SetChains(const AValue: TStrings);
+    procedure SetFills(const AValue: TRadFieldFills);
     procedure ChainsChanged(Sender: TObject);
     procedure TakeSnapshot;
+    procedure Watch(const AFieldName: string);
     procedure FieldEdited(AField: TField);
+    procedure ClearChains(AField: TField);
+    procedure ApplyFills(AField: TField);
+    procedure Fill(AItem: TRadFieldFillItem; const AKey: Variant);
+    procedure WriteFill(const ATarget: string; const AValue: Variant);
   protected
     procedure Notification(AComponent: TComponent; Operation: TOperation); override;
   public
     constructor Create(AOwner: TComponent); override;
     destructor Destroy; override;
+    { IRadFieldPairsContext }
+    function FieldPairsDataSets(AInstance: TPersistent; const APropName: string;
+      out ATarget, ASource: TDataSet): Boolean;
   published
     /// <summary>Izlenen kaydin veri kaynagi (ornegin dsSirket).</summary>
     property ADataSource: TDataSource read GetDataSource write SetDataSource;
     /// <summary>Her satir bir zincir: 'ulke;sehir;ilce'. Bir alan
     /// duzenlenince, AYNI satirda ondan SONRA gelen alanlar silinir.</summary>
     property AChains: TStrings read FChains write SetChains;
+    /// <summary>Fill rules: editing KeyField copies Fields from the LookupSource record.</summary>
+    property AFills: TRadFieldFills read FFills write SetFills;
   end;
 
   [ComponentPlatformsAttribute(pidAllPlatforms)]
@@ -2203,6 +2284,7 @@ begin
   FChains := TStringList.Create;
   TStringList(FChains).OnChange := ChainsChanged;
   FSnapshot := TDictionary<string, Variant>.Create;
+  FFills := TRadFieldFills.Create(Self, TRadFieldFillItem);
   FLink := TRadFieldCascadeLink.Create;
   TRadFieldCascadeLink(FLink).FOwner := Self;
 end;
@@ -2211,16 +2293,44 @@ destructor TRadFieldCascade.Destroy;
 begin
   { Once bag: DataSource'tan cikar, sonra onun kullandigi yapilar. }
   FreeAndNil(FLink);
+  FreeAndNil(FFills);
   FreeAndNil(FSnapshot);
   FreeAndNil(FChains);
   inherited Destroy;
 end;
 
 procedure TRadFieldCascade.Notification(AComponent: TComponent; Operation: TOperation);
+var
+  i: Integer;
 begin
   inherited Notification(AComponent, Operation);
-  if (Operation = opRemove) and (FLink <> nil) and (AComponent = FLink.DataSource) then
+  if Operation <> opRemove then
+    Exit;
+  if (FLink <> nil) and (AComponent = FLink.DataSource) then
     FLink.DataSource := nil;
+  { A collection item cannot receive notifications; the cascade does it for them. }
+  if FFills <> nil then
+    for i := 0 to FFills.Count - 1 do
+      if FFills[i].FLookupSource = AComponent then
+        FFills[i].FLookupSource := nil;
+end;
+
+procedure TRadFieldCascade.SetFills(const AValue: TRadFieldFills);
+begin
+  FFills.Assign(AValue);
+end;
+
+function TRadFieldCascade.FieldPairsDataSets(AInstance: TPersistent; const APropName: string;
+  out ATarget, ASource: TDataSet): Boolean;
+begin
+  ATarget := nil;
+  ASource := nil;
+  Result := AInstance is TRadFieldFillItem;
+  if not Result then
+    Exit;
+  ATarget := FLink.DataSet;
+  if TRadFieldFillItem(AInstance).LookupSource <> nil then
+    ASource := TRadFieldFillItem(AInstance).LookupSource.DataSet;
 end;
 
 function TRadFieldCascade.GetDataSource: TDataSource;
@@ -2250,12 +2360,22 @@ begin
   TakeSnapshot;
 end;
 
+{ System.SysUtils ile NITELENDIRILDI: bu birim mormot.core.base/unicode kullaniyor ve onlarin RawUtf8
+  Trim/LowerCase/SameText asiri yuklemeleri RTL'inkileri golgeliyor (W1057). }
+procedure TRadFieldCascade.Watch(const AFieldName: string);
+var
+  LField: TField;
+begin
+  LField := FLink.DataSet.FindField(System.SysUtils.Trim(AFieldName));
+  if LField <> nil then
+    FSnapshot.AddOrSetValue(System.SysUtils.LowerCase(LField.FieldName), LField.Value);
+end;
+
 procedure TRadFieldCascade.TakeSnapshot;
 var
   LLine: string;
   LNames: TArray<string>;
   i: Integer;
-  LField: TField;
 begin
   if FSnapshot = nil then
     Exit;
@@ -2267,62 +2387,224 @@ begin
     LNames := LLine.Split([';'], TStringSplitOptions.ExcludeEmpty);
     { Son alanin altinda silinecek bir sey yok; yalnizca ustler izlenir. }
     for i := 0 to High(LNames) - 1 do
-    begin
-      { System.SysUtils ile NITELENDIRILDI: bu birim mormot.core.base/unicode
-        kullaniyor ve onlarin RawUtf8 Trim/LowerCase/SameText asiri yuklemeleri
-        RTL'inkileri golgeliyor - nitelenmezse her cagri UTF8'e gidip doner
-        (W1057). Ayni tuzak k.setting.pas'ta belgeli. }
-      LField := FLink.DataSet.FindField(System.SysUtils.Trim(LNames[i]));
-      if LField <> nil then
-        FSnapshot.AddOrSetValue(System.SysUtils.LowerCase(LField.FieldName), LField.Value);
-    end;
+      Watch(LNames[i]);
   end;
+  if FFills <> nil then
+    for i := 0 to FFills.Count - 1 do
+      Watch(FFills[i].KeyField);
 end;
 
 procedure TRadFieldCascade.FieldEdited(AField: TField);
 var
   LKey: string;
-  LOld, LNew: Variant;
-  LLine: string;
-  LNames: TArray<string>;
-  i, j: Integer;
-  LAlt: TField;
+  LNew: Variant;
 begin
-  { Kendi silmemizin dogurdugu bildirimler yeniden islenmez: zincirin kalanini
-    zaten bu cagri siliyor. }
+  { Kendi silme/doldurmamizin dogurdugu bildirimler yeniden islenmez. }
   if FClearing or (csDesigning in ComponentState) or (FLink.DataSet = nil) then
     Exit;
   LKey := System.SysUtils.LowerCase(AField.FieldName);
   if not FSnapshot.ContainsKey(LKey) then
-    Exit;                                   { bir ust alan degil }
-  LOld := FSnapshot[LKey];
+    Exit;                                   { izlenen bir alan degil }
   LNew := AField.Value;
-  if CascadeSameValue(LOld, LNew) then
+  if CascadeSameValue(FSnapshot[LKey], LNew) then
     Exit;                                   { ayni deger yeniden yazildi }
   FSnapshot[LKey] := LNew;
-
   FClearing := True;
   try
-    for LLine in FChains do
-    begin
-      LNames := LLine.Split([';'], TStringSplitOptions.ExcludeEmpty);
-      for i := 0 to High(LNames) - 1 do
-        if System.SysUtils.SameText(System.SysUtils.Trim(LNames[i]), AField.FieldName) then
-          for j := i + 1 to High(LNames) do
-          begin
-            LAlt := FLink.DataSet.FindField(System.SysUtils.Trim(LNames[j]));
-            if LAlt = nil then
-              Continue;
-            if not LAlt.IsNull then
-              LAlt.Clear;
-            { Silinen alan kendisi de bir ustse, bilinen degeri artik bos. }
-            if FSnapshot.ContainsKey(System.SysUtils.LowerCase(LAlt.FieldName)) then
-              FSnapshot[System.SysUtils.LowerCase(LAlt.FieldName)] := Null;
-          end;
-    end;
+    ClearChains(AField);
+    ApplyFills(AField);
   finally
     FClearing := False;
   end;
+end;
+
+procedure TRadFieldCascade.ClearChains(AField: TField);
+var
+  LLine: string;
+  LNames: TArray<string>;
+  i, j: Integer;
+begin
+  for LLine in FChains do
+  begin
+    LNames := LLine.Split([';'], TStringSplitOptions.ExcludeEmpty);
+    for i := 0 to High(LNames) - 1 do
+      if System.SysUtils.SameText(System.SysUtils.Trim(LNames[i]), AField.FieldName) then
+        for j := i + 1 to High(LNames) do
+          WriteFill(LNames[j], Null);
+  end;
+end;
+
+procedure TRadFieldCascade.ApplyFills(AField: TField);
+var
+  i: Integer;
+begin
+  for i := 0 to FFills.Count - 1 do
+    if System.SysUtils.SameText(System.SysUtils.Trim(FFills[i].KeyField), AField.FieldName) then
+      Fill(FFills[i], AField.Value);
+end;
+
+procedure TRadFieldCascade.Fill(AItem: TRadFieldFillItem; const AKey: Variant);
+var
+  LPairs: TArray<TRadFieldPair>;
+  LSources: string;
+  LValues: Variant;
+  i: Integer;
+begin
+  LPairs := TRadFieldPairList.Parse(AItem.Fields);
+  if (Length(LPairs) = 0) or (AItem.LookupSource = nil) or (AItem.LookupSource.DataSet = nil) or
+     not AItem.LookupSource.DataSet.Active then
+    Exit;
+  LSources := LPairs[0].Source;
+  for i := 1 to High(LPairs) do
+    LSources := LSources + ';' + LPairs[i].Source;
+  LValues := Null;
+  { Lookup does not move the lookup cursor, so a combo using the same list is not disturbed. }
+  if not (VarIsNull(AKey) or VarIsEmpty(AKey)) then
+    LValues := AItem.LookupSource.DataSet.Lookup(AItem.EffectiveLookupKey, AKey, LSources);
+  for i := 0 to High(LPairs) do
+    if VarIsArray(LValues) then
+      WriteFill(LPairs[i].Target, LValues[i])
+    else if Length(LPairs) = 1 then
+      WriteFill(LPairs[i].Target, LValues)
+    else
+      WriteFill(LPairs[i].Target, Null);
+end;
+
+{ Writes one dependent field (Null clears it); a written field that is itself watched gets its new value
+  as the last known one. }
+procedure TRadFieldCascade.WriteFill(const ATarget: string; const AValue: Variant);
+var
+  LField: TField;
+  LKey: string;
+begin
+  LField := FLink.DataSet.FindField(System.SysUtils.Trim(ATarget));
+  if LField = nil then
+    Exit;
+  if VarIsNull(AValue) or VarIsEmpty(AValue) then
+  begin
+    if not LField.IsNull then
+      LField.Clear;
+  end
+  else
+    LField.Value := AValue;
+  LKey := System.SysUtils.LowerCase(LField.FieldName);
+  if FSnapshot.ContainsKey(LKey) then
+    FSnapshot[LKey] := LField.Value;
+end;
+
+{ ── TRadFieldPairList ─────────────────────────────────────────────────────── }
+
+class function TRadFieldPairList.ParseOne(const APart: string; out APair: TRadFieldPair): Boolean;
+var
+  LPos: Integer;
+begin
+  LPos := Pos('=', APart);
+  if LPos > 0 then
+  begin
+    APair.Target := System.SysUtils.Trim(Copy(APart, 1, LPos - 1));
+    APair.Source := System.SysUtils.Trim(Copy(APart, LPos + 1, MaxInt));
+  end
+  else
+  begin
+    APair.Target := System.SysUtils.Trim(APart);
+    APair.Source := APair.Target;
+  end;
+  Result := (APair.Target <> '') and (APair.Source <> '');
+end;
+
+class function TRadFieldPairList.Parse(const AText: TRadFieldPairs): TArray<TRadFieldPair>;
+var
+  LPart: string;
+  LPair: TRadFieldPair;
+begin
+  Result := nil;
+  for LPart in string(AText).Split([';']) do
+    if ParseOne(LPart, LPair) then
+      Result := Result + [LPair];
+end;
+
+class function TRadFieldPairList.ToText(const APairs: TArray<TRadFieldPair>): TRadFieldPairs;
+var
+  i: Integer;
+  LText: string;
+begin
+  LText := '';
+  for i := 0 to High(APairs) do
+  begin
+    if i > 0 then
+      LText := LText + ';';
+    LText := LText + APairs[i].Target;
+    if not System.SysUtils.SameText(APairs[i].Target, APairs[i].Source) then
+      LText := LText + '=' + APairs[i].Source;
+  end;
+  Result := TRadFieldPairs(LText);
+end;
+
+{ ── TRadFieldFillItem / TRadFieldFills ─────────────────────────────────────── }
+
+procedure TRadFieldFillItem.Assign(Source: TPersistent);
+begin
+  if Source is TRadFieldFillItem then
+  begin
+    KeyField := TRadFieldFillItem(Source).KeyField;
+    LookupSource := TRadFieldFillItem(Source).LookupSource;
+    LookupKey := TRadFieldFillItem(Source).LookupKey;
+    Fields := TRadFieldFillItem(Source).Fields;
+  end
+  else
+    inherited Assign(Source);
+end;
+
+function TRadFieldFillItem.EffectiveLookupKey: string;
+begin
+  if System.SysUtils.Trim(FLookupKey) <> '' then
+    Result := FLookupKey
+  else
+    Result := FKeyField;
+end;
+
+function TRadFieldFillItem.GetDisplayName: string;
+begin
+  if FKeyField = '' then
+    Result := inherited GetDisplayName
+  else
+    Result := FKeyField + ' -> ' + string(FFields);
+end;
+
+procedure TRadFieldFillItem.SetKeyField(const AValue: string);
+begin
+  if FKeyField = AValue then
+    Exit;
+  FKeyField := AValue;
+  Changed(False);
+end;
+
+procedure TRadFieldFillItem.SetLookupSource(const AValue: TDataSource);
+begin
+  if FLookupSource = AValue then
+    Exit;
+  FLookupSource := AValue;
+  { The owning cascade receives the notification and clears this reference. }
+  if (AValue <> nil) and (Collection <> nil) and (Collection.Owner is TComponent) then
+    AValue.FreeNotification(TComponent(Collection.Owner));
+end;
+
+function TRadFieldFills.Add: TRadFieldFillItem;
+begin
+  Result := TRadFieldFillItem(inherited Add);
+end;
+
+function TRadFieldFills.GetItem(AIndex: Integer): TRadFieldFillItem;
+begin
+  Result := TRadFieldFillItem(inherited Items[AIndex]);
+end;
+
+procedure TRadFieldFills.Update(Item: TCollectionItem);
+begin
+  inherited Update(Item);
+  { A new or renamed KeyField joins the watched set. }
+  if Owner is TRadFieldCascade then
+    TRadFieldCascade(Owner).TakeSnapshot;
 end;
 
 { Deprecated names }

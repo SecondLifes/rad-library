@@ -43,6 +43,7 @@ implementation
   ,TRadPermission//TAksaPropertiesStore,TAksaActionList,TAksaCmdList
   ,TRadConnection,TRadQuery,TRadEventHandler,TRadUnitOfWork
   ,TRadLookupComboBox,TRadDBLookupComboBox,TRadComboBox,TRadDBComboBox
+  ,TRadComboBoxLite,TRadDBComboBoxLite,TRadLookupComboBoxLite,TRadDBLookupComboBoxLite
   ,TRadFieldCascade
   ,TRadCheckComboBox,TRadDBCheckComboBox
   ,TRadCheckListBox,TRadDBCheckListBox
@@ -81,6 +82,8 @@ initialization
   RegisterEditRepositoryItem(TRadExtLookupComboBoxRepository, 'Rad ExtLookupComboBox');
   RegisterEditRepositoryItem(TRadPopupEditRepository, 'Rad PopupEdit');
   RegisterEditRepositoryItem(TRadLookupComboBoxRepository, 'Rad LookupComboBox');//   ayraç |
+  RegisterEditRepositoryItem(TRadComboBoxRepositoryLite, 'Rad ComboBox Lite');
+  RegisterEditRepositoryItem(TRadLookupComboBoxRepositoryLite, 'Rad LookupComboBox Lite');
 
   //GetRegisteredEditProperties.Register(TAkComboBoxDBProperties, 'TcxEditRepositoryComboBoxDBItem');
   //FilterEditsController.Register(TAkComboBoxDBProperties, TcxFilterComboBoxHelper);
@@ -91,6 +94,8 @@ finalization
   //UnRegisterEditRepositoryItem(TEditRepositoryFilterLookupEditItem);
   UnRegisterEditRepositoryItem(TRadComboBoxRepository);
   UnRegisterEditRepositoryItem(TRadLookupComboBoxRepository);
+  UnRegisterEditRepositoryItem(TRadComboBoxRepositoryLite);
+  UnRegisterEditRepositoryItem(TRadLookupComboBoxRepositoryLite);
   UnRegisterEditRepositoryItem(TRadCheckComboBoxRepository);
   UnRegisterEditRepositoryItem(TRadButtonEditRepository);
   UnRegisterEditRepositoryItem(TRadImageComboBoxRepository);

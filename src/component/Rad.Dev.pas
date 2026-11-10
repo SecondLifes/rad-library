@@ -297,12 +297,90 @@ uses
    ========================================================================== *)
 
 type
-  {*
-  1: Properties Oluştur;
-  2: RepositoryItem Oluştur
-  3: Component Oluştur
+  (* Lite editors: the vendor combo and lookup combo with only Buttons published (it is public in
+     TcxCustomEditProperties); no RadSetting, cascade or AOnFill. Per family: properties, repository item,
+     and a non-DB and a DB editor that return those properties. *)
+  TRadComboBoxPropertiesLite = class(TcxComboBoxProperties)
+  published
+    property Buttons;
+    property Images;  { button glyphs; not published by the vendor class }
+    property OnButtonClick;
+  end;
 
-  *}
+  TRadComboBoxRepositoryLite = class(TcxEditRepositoryItem)
+  private
+    function GetProperties: TRadComboBoxPropertiesLite;
+    procedure SetProperties(Value: TRadComboBoxPropertiesLite);
+  public
+    class function GetEditPropertiesClass: TcxCustomEditPropertiesClass; override;
+  published
+    property Properties: TRadComboBoxPropertiesLite read GetProperties write SetProperties;
+  end;
+
+  TRadComboBoxLite = class(TcxComboBox)
+  private
+    function GetActiveProperties: TRadComboBoxPropertiesLite;
+    function GetProperties: TRadComboBoxPropertiesLite;
+    procedure SetProperties(Value: TRadComboBoxPropertiesLite);
+  public
+    class function GetPropertiesClass: TcxCustomEditPropertiesClass; override;
+    property ActiveProperties: TRadComboBoxPropertiesLite read GetActiveProperties;
+  published
+    property Properties: TRadComboBoxPropertiesLite read GetProperties write SetProperties;
+  end;
+
+  TRadDBComboBoxLite = class(TcxDBComboBox)
+  private
+    function GetActiveProperties: TRadComboBoxPropertiesLite;
+    function GetProperties: TRadComboBoxPropertiesLite;
+    procedure SetProperties(Value: TRadComboBoxPropertiesLite);
+  public
+    class function GetPropertiesClass: TcxCustomEditPropertiesClass; override;
+    property ActiveProperties: TRadComboBoxPropertiesLite read GetActiveProperties;
+  published
+    property Properties: TRadComboBoxPropertiesLite read GetProperties write SetProperties;
+  end;
+
+  TRadLookupComboBoxPropertiesLite = class(TcxLookupComboBoxProperties)
+  published
+    property Buttons;
+    property Images;  { button glyphs; not published by the vendor class }
+    property OnButtonClick;
+  end;
+
+  TRadLookupComboBoxRepositoryLite = class(TcxEditRepositoryItem)
+  private
+    function GetProperties: TRadLookupComboBoxPropertiesLite;
+    procedure SetProperties(Value: TRadLookupComboBoxPropertiesLite);
+  public
+    class function GetEditPropertiesClass: TcxCustomEditPropertiesClass; override;
+  published
+    property Properties: TRadLookupComboBoxPropertiesLite read GetProperties write SetProperties;
+  end;
+
+  TRadLookupComboBoxLite = class(TcxLookupComboBox)
+  private
+    function GetActiveProperties: TRadLookupComboBoxPropertiesLite;
+    function GetProperties: TRadLookupComboBoxPropertiesLite;
+    procedure SetProperties(Value: TRadLookupComboBoxPropertiesLite);
+  public
+    class function GetPropertiesClass: TcxCustomEditPropertiesClass; override;
+    property ActiveProperties: TRadLookupComboBoxPropertiesLite read GetActiveProperties;
+  published
+    property Properties: TRadLookupComboBoxPropertiesLite read GetProperties write SetProperties;
+  end;
+
+  TRadDBLookupComboBoxLite = class(TcxDBLookupComboBox)
+  private
+    function GetActiveProperties: TRadLookupComboBoxPropertiesLite;
+    function GetProperties: TRadLookupComboBoxPropertiesLite;
+    procedure SetProperties(Value: TRadLookupComboBoxPropertiesLite);
+  public
+    class function GetPropertiesClass: TcxCustomEditPropertiesClass; override;
+    property ActiveProperties: TRadLookupComboBoxPropertiesLite read GetActiveProperties;
+  published
+    property Properties: TRadLookupComboBoxPropertiesLite read GetProperties write SetProperties;
+  end;
 
   {$REGION 'TRadLookupComboBoxProperties'}
 
@@ -5007,6 +5085,128 @@ begin
   Result := TRadChain.Audit(ARoot);
 end;
 
+{ TRadComboBoxRepositoryLite }
+
+class function TRadComboBoxRepositoryLite.GetEditPropertiesClass: TcxCustomEditPropertiesClass;
+begin
+  Result := TRadComboBoxPropertiesLite;
+end;
+
+function TRadComboBoxRepositoryLite.GetProperties: TRadComboBoxPropertiesLite;
+begin
+  Result := TRadComboBoxPropertiesLite(inherited Properties);
+end;
+
+procedure TRadComboBoxRepositoryLite.SetProperties(Value: TRadComboBoxPropertiesLite);
+begin
+  Properties.Assign(Value);
+end;
+
+{ TRadLookupComboBoxRepositoryLite }
+
+class function TRadLookupComboBoxRepositoryLite.GetEditPropertiesClass: TcxCustomEditPropertiesClass;
+begin
+  Result := TRadLookupComboBoxPropertiesLite;
+end;
+
+function TRadLookupComboBoxRepositoryLite.GetProperties: TRadLookupComboBoxPropertiesLite;
+begin
+  Result := TRadLookupComboBoxPropertiesLite(inherited Properties);
+end;
+
+procedure TRadLookupComboBoxRepositoryLite.SetProperties(Value: TRadLookupComboBoxPropertiesLite);
+begin
+  Properties.Assign(Value);
+end;
+
+{ TRadComboBoxLite }
+
+class function TRadComboBoxLite.GetPropertiesClass: TcxCustomEditPropertiesClass;
+begin
+  Result := TRadComboBoxPropertiesLite;
+end;
+
+function TRadComboBoxLite.GetActiveProperties: TRadComboBoxPropertiesLite;
+begin
+  Result := TRadComboBoxPropertiesLite(InternalGetActiveProperties);
+end;
+
+function TRadComboBoxLite.GetProperties: TRadComboBoxPropertiesLite;
+begin
+  Result := TRadComboBoxPropertiesLite(inherited Properties);
+end;
+
+procedure TRadComboBoxLite.SetProperties(Value: TRadComboBoxPropertiesLite);
+begin
+  Properties.Assign(Value);
+end;
+
+{ TRadDBComboBoxLite }
+
+class function TRadDBComboBoxLite.GetPropertiesClass: TcxCustomEditPropertiesClass;
+begin
+  Result := TRadComboBoxPropertiesLite;
+end;
+
+function TRadDBComboBoxLite.GetActiveProperties: TRadComboBoxPropertiesLite;
+begin
+  Result := TRadComboBoxPropertiesLite(InternalGetActiveProperties);
+end;
+
+function TRadDBComboBoxLite.GetProperties: TRadComboBoxPropertiesLite;
+begin
+  Result := TRadComboBoxPropertiesLite(inherited Properties);
+end;
+
+procedure TRadDBComboBoxLite.SetProperties(Value: TRadComboBoxPropertiesLite);
+begin
+  Properties.Assign(Value);
+end;
+
+{ TRadLookupComboBoxLite }
+
+class function TRadLookupComboBoxLite.GetPropertiesClass: TcxCustomEditPropertiesClass;
+begin
+  Result := TRadLookupComboBoxPropertiesLite;
+end;
+
+function TRadLookupComboBoxLite.GetActiveProperties: TRadLookupComboBoxPropertiesLite;
+begin
+  Result := TRadLookupComboBoxPropertiesLite(InternalGetActiveProperties);
+end;
+
+function TRadLookupComboBoxLite.GetProperties: TRadLookupComboBoxPropertiesLite;
+begin
+  Result := TRadLookupComboBoxPropertiesLite(inherited Properties);
+end;
+
+procedure TRadLookupComboBoxLite.SetProperties(Value: TRadLookupComboBoxPropertiesLite);
+begin
+  Properties.Assign(Value);
+end;
+
+{ TRadDBLookupComboBoxLite }
+
+class function TRadDBLookupComboBoxLite.GetPropertiesClass: TcxCustomEditPropertiesClass;
+begin
+  Result := TRadLookupComboBoxPropertiesLite;
+end;
+
+function TRadDBLookupComboBoxLite.GetActiveProperties: TRadLookupComboBoxPropertiesLite;
+begin
+  Result := TRadLookupComboBoxPropertiesLite(InternalGetActiveProperties);
+end;
+
+function TRadDBLookupComboBoxLite.GetProperties: TRadLookupComboBoxPropertiesLite;
+begin
+  Result := TRadLookupComboBoxPropertiesLite(inherited Properties);
+end;
+
+procedure TRadDBLookupComboBoxLite.SetProperties(Value: TRadLookupComboBoxPropertiesLite);
+begin
+  Properties.Assign(Value);
+end;
+
 initialization
   GetRegisteredEditProperties.Register(TRadComboBoxProperties, 'Rad ComboBox|Defines a combo box editor');
   GetRegisteredEditProperties.Register(TRadLookupComboBoxProperties, 'Rad LookupComboBox|LookupComboBox AksaSoft');
@@ -5015,6 +5215,8 @@ initialization
   GetRegisteredEditProperties.Register(TRadImageComboBoxProperties, 'Rad ImageComboBox|Image combo with RadSetting');
   GetRegisteredEditProperties.Register(TRadExtLookupComboBoxProperties, 'Rad ExtLookupComboBox|Grid lookup with RadSetting');
   GetRegisteredEditProperties.Register(TRadPopupEditProperties, 'Rad PopupEdit|Popup edit with RadSetting');
+  GetRegisteredEditProperties.Register(TRadComboBoxPropertiesLite, 'Rad ComboBox Lite|Combo box with published Buttons');
+  GetRegisteredEditProperties.Register(TRadLookupComboBoxPropertiesLite, 'Rad LookupComboBox Lite|Lookup combo with published Buttons');
 
   {$IFDEF DX_INITIALIZATION_LOGGING}TdxUnitSectionsLogger.InitializationStarted(dxThisUnitName, SysInit.HInstance);{$ENDIF}
   RegisterClasses([TRadLookupComboBoxRepository]);
@@ -5022,6 +5224,7 @@ initialization
   RegisterClasses([TRadCheckComboBoxRepository]);
   RegisterClasses([TRadButtonEditRepository, TRadImageComboBoxRepository,
     TRadExtLookupComboBoxRepository, TRadPopupEditRepository]);
+  RegisterClasses([TRadComboBoxRepositoryLite, TRadLookupComboBoxRepositoryLite]);
   {$IFDEF DX_INITIALIZATION_LOGGING}TdxUnitSectionsLogger.InitializationFinished(dxThisUnitName, SysInit.HInstance);{$ENDIF}
 
 
@@ -5031,6 +5234,8 @@ initialization
 
 
 finalization
+   GetRegisteredEditProperties.UnRegister(TRadLookupComboBoxPropertiesLite);
+   GetRegisteredEditProperties.UnRegister(TRadComboBoxPropertiesLite);
    GetRegisteredEditProperties.UnRegister(TRadPopupEditProperties);
    GetRegisteredEditProperties.UnRegister(TRadExtLookupComboBoxProperties);
    GetRegisteredEditProperties.UnRegister(TRadImageComboBoxProperties);

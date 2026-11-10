@@ -24,6 +24,16 @@ that break something else in the kit.
 
 ## [Unreleased]
 
+### Added — Lite combo editörleri (`Rad.Dev`)
+
+- `TRadComboBoxLite`, `TRadDBComboBoxLite`, `TRadLookupComboBoxLite`, `TRadDBLookupComboBoxLite`: satıcının combo /
+  lookup combo'su, `Properties`'te `Buttons`, `Images`, `OnButtonClick` published. Properties sınıfları
+  (`TRadComboBoxPropertiesLite`, `TRadLookupComboBoxPropertiesLite`) grid kolonları için kayıtlı; repository'leri
+  (`TRadComboBoxRepositoryLite`, `TRadLookupComboBoxRepositoryLite`) `Rad.Register`'da kayıtlı.
+- `Images` ve `OnButtonClick` satıcı sınıfında published değil; onlarsız eklenen düğme tasarımcıda tıklanamaz.
+- Yeni test: `src/test/scratch/rad_dev_repolisteners/LiteButtonsTest.dpr` (published üyeler, DFM gidiş-dönüşü,
+  repository). Düzeltmeden önce 4/23 kaldı; Win32 ve Win64'te 23/23.
+
 ### Breaking — form durumu `TRadAppStorage` ile sadeleşti; masaüstünün `Kur`'u kalktı
 
 Kullanıcı kararı (JVCL `TJvFormStorage.AppStorage` modeli): kurulum çağrısı yok, iki bileşen var.

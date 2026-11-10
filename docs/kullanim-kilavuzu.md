@@ -696,6 +696,27 @@ cbSehir.RepositoryItem := riSehir;
   - `OnButtonClick`'i yalnız repository'ye yazın; editöre de yazılırsa iki kez tetiklenir.
   - Zincir kurulu ama `AOnCascade` atanmamışsa hedefin listesi değişmez; `CascadeWarning` bunu bildirir.
 
+### Lite combo editörleri: TRadComboBoxLite, TRadLookupComboBoxLite (+ DB, repository)
+
+Satıcının combo ve lookup combo'su; tek farkı `Properties`'te `Buttons`, `Images` ve `OnButtonClick`'in Object Inspector'da
+görünmesi. `RadSetting`, kaskad ve `AOnFill` yok; bunlar gerekiyorsa `TRadComboBox` / `TRadLookupComboBox` kullanın.
+
+- Unit: `Rad.Dev` (RadKon). Palet: RadKon sekmesi.
+- Editörler: `TRadComboBoxLite`, `TRadDBComboBoxLite` (`TRadComboBoxPropertiesLite`),
+  `TRadLookupComboBoxLite`, `TRadDBLookupComboBoxLite` (`TRadLookupComboBoxPropertiesLite`).
+- Repository: `TRadComboBoxRepositoryLite`, `TRadLookupComboBoxRepositoryLite` ("Rad ComboBox Lite", "Rad LookupComboBox Lite").
+- Grid kolonu: `PropertiesClass` listesinde "Rad ComboBox Lite" / "Rad LookupComboBox Lite"; repository şart değil.
+
+```pascal
+cbCari.Properties.Buttons.Add.Kind := bkEllipsis;   // Buttons[0] açılır düğmedir (bkDown), silmeyin
+cbCari.Properties.OnButtonClick := CariButtonClick; // (Sender: TObject; AButtonIndex: Integer)
+```
+
+- **Dikkat:**
+  - `OnButtonClick`'te `AButtonIndex = 0` açılır düğmedir; kendi düğmeleriniz 1'den başlar.
+  - Repository atanmışsa düğmeleri ve `OnButtonClick`'i repository'ye yazın; editörün kendi `Properties`'i kullanılmaz.
+  - Düğme kodda eklenecekse alt sınıf gerekmez: `Buttons` satıcı sınıfında public'tir (`cxComboBox1.Properties.Buttons.Add`).
+
 ### TRadCheckComboBox / TRadDBCheckComboBox, TRadCheckListBox / TRadDBCheckListBox
 
 Her öğe bir `Value` taşır. `EditValue` seçili değerlerin ayraçlı listesidir (`'t;f'`); SQL `in` ifadesi üretilebilir.

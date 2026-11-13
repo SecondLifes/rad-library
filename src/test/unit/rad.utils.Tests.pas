@@ -303,7 +303,88 @@ begin
     'GetOge gövdesi FInstance.Oge[Index]''den okumuyor: ' + Kod);
 end;
 
+type
+  [TestFixture]
+  TRadYaziTestleri = class
+  public
+    [Test]
+    procedure Sifir;
+    [Test]
+    procedure Birler_Onlar_Yuzler;
+    [Test]
+    procedure BirBin_BinDenir_BirMilyon_BirDenir;
+    [Test]
+    procedure Buyuk_Sayilar;
+    [Test]
+    procedure Tutar_Kurusla;
+    [Test]
+    procedure Tutar_KurussuzVeYalnizKurus;
+    [Test]
+    procedure Tutar_YuvarlamaVeNegatif;
+    [Test]
+    procedure Tutar_KucukBirimsizPara;
+  end;
+
+procedure TRadYaziTestleri.Sifir;
+begin
+  Assert.AreEqual('Sıfır', TRadYazi.Sayi(0));
+end;
+
+procedure TRadYaziTestleri.Birler_Onlar_Yuzler;
+begin
+  Assert.AreEqual('Yedi', TRadYazi.Sayi(7));
+  Assert.AreEqual('On', TRadYazi.Sayi(10));
+  Assert.AreEqual('Kırk İki', TRadYazi.Sayi(42));
+  Assert.AreEqual('Yüz', TRadYazi.Sayi(100));
+  Assert.AreEqual('Yüz Bir', TRadYazi.Sayi(101));
+  Assert.AreEqual('İki Yüz Elli', TRadYazi.Sayi(250));
+  Assert.AreEqual('Dokuz Yüz Doksan Dokuz', TRadYazi.Sayi(999));
+end;
+
+procedure TRadYaziTestleri.BirBin_BinDenir_BirMilyon_BirDenir;
+begin
+  Assert.AreEqual('Bin', TRadYazi.Sayi(1000));
+  Assert.AreEqual('Bin İki Yüz Elli', TRadYazi.Sayi(1250));
+  Assert.AreEqual('İki Bin', TRadYazi.Sayi(2000));
+  Assert.AreEqual('Yüz Bir Bin', TRadYazi.Sayi(101000));
+  Assert.AreEqual('Bir Milyon', TRadYazi.Sayi(1000000));
+  Assert.AreEqual('Bir Milyon Bin', TRadYazi.Sayi(1001000));
+end;
+
+procedure TRadYaziTestleri.Buyuk_Sayilar;
+begin
+  Assert.AreEqual('İki Milyar Üç Yüz Milyon Kırk Beş', TRadYazi.Sayi(2300000045));
+  Assert.AreEqual('Yedi', TRadYazi.Sayi(-7), 'negatifte mutlak değer');
+end;
+
+procedure TRadYaziTestleri.Tutar_Kurusla;
+begin
+  Assert.AreEqual('Bin İki Yüz Elli TL Elli Kr', TRadYazi.Tutar(1250.50, 2, 'TL', 'Kr'));
+  Assert.AreEqual('Bir TL Bir Kr', TRadYazi.Tutar(1.01, 2, 'TL', 'Kr'));
+end;
+
+procedure TRadYaziTestleri.Tutar_KurussuzVeYalnizKurus;
+begin
+  Assert.AreEqual('Yüz TL', TRadYazi.Tutar(100, 2, 'TL', 'Kr'));
+  Assert.AreEqual('Elli Kr', TRadYazi.Tutar(0.50, 2, 'TL', 'Kr'));
+  Assert.AreEqual('Sıfır TL', TRadYazi.Tutar(0, 2, 'TL', 'Kr'));
+end;
+
+procedure TRadYaziTestleri.Tutar_YuvarlamaVeNegatif;
+begin
+  Assert.AreEqual('On İki Kr', TRadYazi.Tutar(0.1249, 2, 'TL', 'Kr'));
+  Assert.AreEqual('On Üç Kr', TRadYazi.Tutar(0.125, 2, 'TL', 'Kr'));
+  Assert.AreEqual('İki TL', TRadYazi.Tutar(1.996, 2, 'TL', 'Kr'), 'kuruş 100''e yuvarlanırsa liraya eklenir');
+  Assert.AreEqual('Beş TL', TRadYazi.Tutar(-5, 2, 'TL', 'Kr'));
+end;
+
+procedure TRadYaziTestleri.Tutar_KucukBirimsizPara;
+begin
+  Assert.AreEqual('Yüz Yen', TRadYazi.Tutar(100.40, 0, 'Yen', ''));
+end;
+
 initialization
   TDUnitX.RegisterTestFixture(TGenerateFluentCodeTestleri);
+  TDUnitX.RegisterTestFixture(TRadYaziTestleri);
 
 end.

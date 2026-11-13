@@ -25,6 +25,16 @@ type
     class procedure InUI(AProc: TProc); static;
   end;
 
+  /// <summary>Sayıyı ve para tutarını Türkçe yazıya çevirir (makbuz, çek: "Bin İki Yüz Elli TL Elli Kr").</summary>
+  TRadYazi = class abstract
+  public
+    /// <summary>Tam sayının okunuşu; 0 için 'Sıfır'. Negatifte mutlak değer okunur.</summary>
+    class function Sayi(ADeger: Int64): string; static;
+    /// <summary>Tutarın okunuşu: tam kısım + ABirim, varsa küçük birim kısmı + AKucukBirim. ABasamak küçük
+    /// birimin hane sayısıdır (kuruş 2, yen 0). Negatifte mutlak değer okunur.</summary>
+    class function Tutar(ADeger: Currency; ABasamak: Integer; const ABirim, AKucukBirim: string): string; static;
+  end;
+
   /// TRadFluent.GenerateCode'un kendi hata tipi — generic Exception yerine.
   EFluentCodeGen = class(Exception);
 
@@ -2751,6 +2761,85 @@ end;
 function DayOfMonth2Date(AYear, AMonth, AWeekInMonth, ADayInWeek: Word): TDateTime;
 begin
   Result := TRadDate.DayOfMonth(AYear, AMonth, AWeekInMonth, ADayInWeek);
+end;
+
+{ TRadYazi }
+
+const
+  YaziBirler: array[0..9] of string = ('', 'Bir', 'İki', 'Üç', 'Dört', 'Beş', 'Altı', 'Yedi', 'Sekiz', 'Dokuz');
+  YaziOnlar: array[0..9] of string = ('', 'On', 'Yirmi', 'Otuz', 'Kırk', 'Elli', 'Altmış', 'Yetmiş', 'Seksen',
+    'Doksan');
+  YaziBolukler: array[0..6] of string = ('', 'Bin', 'Milyon', 'Milyar', 'Trilyon', 'Katrilyon', 'Kentilyon');
+
+// 0..999 arası; "Bir Yüz" değil "Yüz" denir.
+function YaziUcHane(ADeger: Integer): string;
+var
+  LYuz: Integer;
+begin
+  Result := '';
+  LYuz := ADeger div 100;
+  if LYuz > 1 then
+    Result := YaziBirler[LYuz] + ' Yüz'
+  else if LYuz = 1 then
+    Result := 'Yüz';
+  if YaziOnlar[(ADeger div 10) mod 10] <> '' then
+    Result := Trim(Result + ' ' + YaziOnlar[(ADeger div 10) mod 10]);
+  if YaziBirler[ADeger mod 10] <> '' then
+    Result := Trim(Result + ' ' + YaziBirler[ADeger mod 10]);
+end;
+
+class function TRadYazi.Sayi(ADeger: Int64): string;
+var
+  LBoluk, LUc: Integer;
+  LParca: string;
+  LKalan: UInt64;
+begin
+  if ADeger = 0 then
+    Exit('Sıfır');
+  LKalan := Abs(ADeger);
+  Result := '';
+  LBoluk := 0;
+  while LKalan > 0 do
+  begin
+    LUc := LKalan mod 1000;
+    if LUc > 0 then
+    begin
+      // "Bir Bin" değil "Bin" denir; "Bir Milyon" doğrudur.
+      if (LBoluk = 1) and (LUc = 1) then
+        LParca := 'Bin'
+      else
+        LParca := Trim(YaziUcHane(LUc) + ' ' + YaziBolukler[LBoluk]);
+      Result := Trim(LParca + ' ' + Result);
+    end;
+    LKalan := LKalan div 1000;
+    Inc(LBoluk);
+  end;
+end;
+
+class function TRadYazi.Tutar(ADeger: Currency; ABasamak: Integer; const ABirim, AKucukBirim: string): string;
+var
+  LMutlak: Currency;
+  LTam, LKucuk, LCarpan: Int64;
+  i: Integer;
+begin
+  LMutlak := Abs(ADeger);
+  LCarpan := 1;
+  for i := 1 to ABasamak do
+    LCarpan := LCarpan * 10;
+  LTam := Trunc(LMutlak);
+  // Currency 4 haneli tamsayıdır; yarım küçük birim yukarı yuvarlanır (0,125 -> 13 Kr).
+  LKucuk := Trunc((LMutlak - LTam) * LCarpan + 0.5);
+  if LKucuk >= LCarpan then
+  begin
+    Inc(LTam);
+    LKucuk := 0;
+  end;
+  if (LTam = 0) and (LKucuk > 0) then
+    Result := ''
+  else
+    Result := Trim(Sayi(LTam) + ' ' + ABirim);
+  if (ABasamak > 0) and (LKucuk > 0) then
+    Result := Trim(Result + ' ' + Sayi(LKucuk) + ' ' + AKucukBirim);
 end;
 
 Initialization

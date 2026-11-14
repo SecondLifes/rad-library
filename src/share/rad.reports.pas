@@ -120,7 +120,7 @@ type
     function OnAfterExport(AHandler: TRadReportExportEvent): IRadReport;
 
     // ---------------------------------------------------------------- çalıştır
-    /// <summary>Düğme davranışı: Ctrl basılıysa Manage; tasarım yoksa Design (yeni); tek tasarım → Preview;
+    /// <summary>Düğme davranışı: Alt Tuşuna basılıysa Manage; tasarım yoksa Design (yeni); tek tasarım → Preview;
     /// birden çok → fare konumunda menü (tasarımlar + "Yönet…").</summary>
     procedure Run;
     /// <summary>Hiçbir şey sormadan varsayılan tasarımı önizler.</summary>
@@ -2051,7 +2051,7 @@ var
   LInfo: TRadReportInfo;
 begin
   FService.CheckAlive;
-  if GetKeyState(VK_CONTROL) < 0 then
+ if (GetKeyState(VK_MENU) < 0) then
   begin
     Manage;
     Exit;

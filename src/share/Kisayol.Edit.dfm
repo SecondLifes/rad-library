@@ -172,21 +172,20 @@ object Kisayol_Edit: TKisayol_Edit
     Width = 374
     object btnKaydet: TcxButton
       AlignWithMargins = True
-      Left = 191
-      Top = 5
-      Width = 178
-      Height = 60
+      Left = 193
+      Top = 7
+      Width = 174
+      Height = 56
       Align = alClient
       Action = act_Kaydet
       TabOrder = 0
-      ExplicitTop = 6
     end
     object cxButton2: TcxButton
       AlignWithMargins = True
-      Left = 5
-      Top = 5
+      Left = 7
+      Top = 7
       Width = 60
-      Height = 60
+      Height = 56
       Align = alLeft
       Action = act_orjinal
       OptionsImage.Layout = blGlyphTop
@@ -196,10 +195,10 @@ object Kisayol_Edit: TKisayol_Edit
     end
     object cxButton1: TcxButton
       AlignWithMargins = True
-      Left = 71
-      Top = 5
+      Left = 73
+      Top = 7
       Width = 114
-      Height = 60
+      Height = 56
       Align = alLeft
       Action = actReset
       OptionsImage.Layout = blGlyphTop

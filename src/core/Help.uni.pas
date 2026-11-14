@@ -195,7 +195,7 @@ type
      function _OpenSQL(const ASQL:string):TCustomDADataSet;
      function _ReOpen:TCustomDADataSet;overload;
      function _ReOpen(const V:Variant):TCustomDADataSet;overload;
-     function _ReOpen(const arg:array of variant):TCustomDADataSet;overload;
+     function _ReOpen(const arg:array of variant; const aSQL:string=''):TCustomDADataSet;overload;
      //function _ReOpenMaster:TCustomDADataSet;
 
      function _GetFastID(const AGetID:Byte=2):Variant;
@@ -1226,7 +1226,7 @@ begin
 Result:=_ReOpen([]);
 end;
 
-function TDADataSetyHelper._ReOpen(const arg: array of variant): TCustomDADataSet;
+function TDADataSetyHelper._ReOpen(const arg: array of variant; const aSQL:string): TCustomDADataSet;
 var
  i:Integer;
 begin
@@ -1234,6 +1234,8 @@ begin
  try
   if _IsEditOrInsert then Cancel;
   Close;
+  if not aSQL.IsEmpty then
+   SQL.Text:=aSQL;
   for i := Low(arg) to High(arg) do
     Params.Items[i].Value:=arg[i];
   Open;

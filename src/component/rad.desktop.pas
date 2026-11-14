@@ -93,8 +93,7 @@ type
     /// <summary>Shows AMenu as a navigation tree in ATree (double click/Enter runs the item, Suz filters
     /// it). The returned object belongs to AOwner; call Doldur after login and after permission or menu
     /// changes.</summary>
-    class function MenuAgaci(ATree: TcxTreeList; AMenu: TMenu; AImages: TCustomImageList;
-      AOwner: TComponent): TRadDeskMenuTree; static;
+    class function MenuAgaci(ATree: TcxTreeList; AMenu: TMenu; AImages: TCustomImageList;  AOwner: TComponent): TRadDeskMenuTree; static;
   end;
 
 implementation

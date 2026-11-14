@@ -210,7 +210,7 @@ var
   LTerm: TRadSearchTerm;
 begin
   Result := nil;
-  LInput := StripSpaceAroundOps(AInput);
+  LInput := StripSpaceAroundOps(Trim(AInput));
   n := Length(LInput);
   i := 1;
   while i <= n do

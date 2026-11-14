@@ -321,7 +321,7 @@ if AAct.ShortCut > 0 then
   j:=High(ArgAct);
  for i := 0  to j do
   begin
-     if (AAct<>ArgAct[i]) and (AAct.ShortCut = ArgAct[i].ShortCut) then
+     if (ArgAct[i].Visible) and (AAct<>ArgAct[i]) and (AAct.ShortCut = ArgAct[i].ShortCut) then
      begin
        Result:=True;
        Exit;
@@ -347,7 +347,7 @@ begin
     i:=0;
     for act in ArgAct do
     begin
-      if act.Tag>-1 then
+      if (act.Visible) and (act.Tag > -1) then
       begin
         if (TRadGlobalKey.KeyOf(act) <> '') then
           view:=TableGlobal

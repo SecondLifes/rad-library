@@ -22,6 +22,8 @@ cxGrid, cxVGrid, cxGridTableView, cxGridCustomView, cxGridCustomTableView, cxGri
 cxGridDBDataDefinitions,cxGridLayoutView,cxGridDetachedEditForm,cxGridInplaceEditForm
 ;
 
+
+
 type
      TcxGridDetachedEditFormAcces =class (TcxGridDetachedEditForm);
 
@@ -96,7 +98,10 @@ type
 
     TcxCustomGridTableViewhelper = class helper for TcxCustomGridTableView
     public
-      function _EditMode(const IsEdit:Boolean) :TcxCustomGridTableView;
+      function _EditMode(const IsEdit:Boolean; const aVisibleButton:Boolean=true) :TcxCustomGridTableView;
+      //function _ID:Variant;
+      function _IDS: TArray<Variant>;
+      function _RecNolar: TArray<Integer>;
     end;
 
 (*  ── Tuketici erisimcileri ────────────────────────────────────────────────
@@ -205,6 +210,10 @@ implementation
  rad, rad.rtl,
  mormot.core.base,mormot.core.variants, mormot.core.text
  ;
+
+ const
+  SAnahtarYok = 'Seçili kayıtlar okunamıyor: listenin anahtar alanı (KeyFieldNames) tanımlı değil.';
+  SGridModeSecim = 'Seçili kayıtlar grid mode açıkken bu yolla okunamaz.';
 
 type
   (* TcxCustomEdit.Properties PROTECTED'tir (cxEdit.pas) - her somut editor
@@ -805,13 +814,21 @@ end;
 
 { TcxCustomGridTableViewhelper }
 
-function TcxCustomGridTableViewhelper._EditMode( const IsEdit: Boolean): TcxCustomGridTableView;
+function TcxCustomGridTableViewhelper._EditMode( const IsEdit: Boolean; const aVisibleButton:Boolean): TcxCustomGridTableView;
 begin
  OptionsSelection.CellSelect:=IsEdit;
  //OptionsData.Deleting:=IsEdit;
  OptionsData.Deleting:=IsEdit;
  OptionsData.Editing:=IsEdit;
  OptionsData.Inserting:=IsEdit;
+ if aVisibleButton then
+  begin
+    NavigatorButtons.Delete.Visible:=IsEdit;
+    NavigatorButtons.Edit.Visible:=IsEdit;
+    NavigatorButtons.Insert.Visible:=IsEdit;
+    NavigatorButtons.Post.Visible:=IsEdit;
+    NavigatorButtons.Cancel.Visible:=IsEdit;
+  end;
 end;
 
 { Deprecated names }
@@ -864,6 +881,52 @@ end;
 procedure _EditSetValue(AEdit: TcxCustomEdit; const AValue: Variant);
 begin
   TDev.EditSetValue(AEdit, AValue);
+end;
+
+
+
+function TcxCustomGridTableViewhelper._IDS: TArray<Variant>;
+var
+  I, N: Integer;
+  LKayit: TcxCustomGridRecord;
+begin
+  if TcxGridDBTableView(Self).DataController.KeyFieldNames = '' then
+    raise EInvalidOperation.Create(SAnahtarYok);
+  SetLength(Result, TcxGridDBTableView(Self).Controller.SelectedRecordCount);
+  N := 0;
+  for I := 0 to TcxGridDBTableView(Self).Controller.SelectedRecordCount - 1 do
+  begin
+    LKayit := TcxGridDBTableView(Self).Controller.SelectedRecords[I];
+    if LKayit.IsData then   // grup satırı atlanır
+    begin
+
+      Result[N] := TcxGridDBTableView(Self).DataController.GetRecordId(LKayit.RecordIndex);
+      Inc(N);
+    end;
+  end;
+  SetLength(Result, N);
+end;
+
+function TcxCustomGridTableViewhelper._RecNolar: TArray<Integer>;
+var
+  I, N: Integer;
+  LKayit: TcxCustomGridRecord;
+begin
+  if DataController.IsGridMode then
+    raise EInvalidOperation.Create(SGridModeSecim);
+  SetLength(Result, Controller.SelectedRecordCount);
+  N := 0;
+  for I := 0 to High(Result) do
+  begin
+    LKayit := Controller.SelectedRecords[I];
+    if LKayit.IsData then   // grup satırı atlanır
+    begin
+      Result[N] := LKayit.RecordIndex + 1;   // grid mode dışında kayıt indeksi = veri kümesindeki sıra
+      Inc(N);
+    end;
+  end;
+  SetLength(Result, N);
+
 end;
 
 initialization

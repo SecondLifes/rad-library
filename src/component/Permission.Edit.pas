@@ -266,10 +266,10 @@ procedure TPermission_Edit.btn_okClick(Sender: TObject);
 begin
 try
   MakeJson;
-  if SameText(FRootName,'permisson') then
+  if SameText(FRootName,'permission') then
     GetParentForm(Self).ModalResult:=mrOk
   else
-    ReLoad('permisson');
+    ReLoad('permission');
 
 except
  on E: Exception do
@@ -379,7 +379,7 @@ begin
    end
   else
    begin
-    ReLoad('permisson');
+    ReLoad('permission');
     Col_adi.Caption.Text:='Yetki Adı';
     Col_kod.Caption.Text:='Yetki Kodu';
    end;
@@ -429,11 +429,14 @@ procedure TPermission_Edit.Load(const AJsonStr: PRawUtf8);
 begin
  FJson:=DocDict(AJsonStr^,mFast);
  FJson.PathDelim:='.';
+ // Records saved before the key's spelling was fixed still say "permisson"; move them over.
+ if FJson.Exists('permisson') and not FJson.Exists('permission') then
+  FJson['permission']:=FJson.Pop('permisson');
  { Sablon anahtari HIC yoksa (kayit ilk kez duzenleniyor) hazir CRUD sablonu eklenir.
    Kullanici tum sablonlari silerse anahtar bos dizi olarak kalir, tekrar tohumlanmaz. }
  if FEditMode and not FJson.Exists('sablon') then
   SeedDefaultTemplates;
- ReLoad('permisson');
+ ReLoad('permission');
 end;
 
 procedure TPermission_Edit.LoadJson(const Json:IDocAny; ANode:TcxTreeListNode);
@@ -547,13 +550,13 @@ begin
     end;
 
     // ID boşsa hata
-    if SameText(FRootName,'permisson') and CurrentID.IsEmpty then
+    if SameText(FRootName,'permission') and CurrentID.IsEmpty then
     begin
       raise EInvalidOpException.CreateFmt('"%s (%s)" için ID boş olamaz.', [nd.Texts[1], nd.Texts[0]]);
     end;
 
     // Hiyerarşik kontrol
-    if SameText(FRootName,'permisson') and (not ExpectedParentID.IsEmpty) then
+    if SameText(FRootName,'permission') and (not ExpectedParentID.IsEmpty) then
     begin
       if ExpectedParentID <> ParentID then
       begin
@@ -564,7 +567,7 @@ begin
     else
     begin
       // Kök seviyesindeyse parent yoksa ExpectedParentID boş olmalı
-      if SameText(FRootName,'permisson') and (not ParentID.IsEmpty) then
+      if SameText(FRootName,'permission') and (not ParentID.IsEmpty) then
       begin
         raise EInvalidOpException.CreateFmt(
           'Beklenen parent "%s", fakat "%s" bulunamadı.', [ANode.Parent.Texts[1].Trim, nd.Texts[1]]);
@@ -632,7 +635,7 @@ var
  i: Integer;
 begin
   Result := Default(TRadTemplateResult);
-  if (FJson = nil) or not SameText(FRootName,'permisson') or not FJson.Exists('sablon') then
+  if (FJson = nil) or not SameText(FRootName,'permission') or not FJson.Exists('sablon') then
     Exit;
   if (ATemplateIndex < 0) or (ATemplateIndex >= FJson.L['sablon'].Len) then
     Exit;
@@ -817,7 +820,7 @@ begin
    cxTree.Clear;
    LoadJson(FJson.A[FRootName],cxTree.Root);
    TcxTreeListHack(cxTree).OnAddNode:=OnAddNode;
-   if SameText(FRootName,'permisson') then
+   if SameText(FRootName,'permission') then
     RebuildTemplateMenu;
 
 end;

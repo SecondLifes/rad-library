@@ -522,6 +522,35 @@ begin
   end;
 end;
 
+procedure EskiAnahtar;
+var
+  LForm: TForm;
+  LFr  : TPermission_Edit;
+  LJson: RawUtf8;
+begin
+  Writeln;
+  Writeln('=== Eski "permisson" anahtari ===');
+  LForm := TForm.CreateNew(nil);
+  try
+    LFr := YeniFrame(LForm, '{"permisson":[{"id":"cari","name":"Cari"},{"id":"kasa","name":"Kasa"}]}', True);
+    Chk(LFr.cxTree.Root.Count = 2, '58 eski anahtarla kaydedilmis agac yuklendi');
+    LJson := LFr.MakeJson;
+    Chk((Pos('"permission":', string(LJson)) > 0) and (Pos('permisson', string(LJson)) = 0),
+      '59 kaydedince yeni anahtara yazildi, eski anahtar kalmadi: ' + string(LJson));
+  finally
+    LForm.Free;
+  end;
+  LForm := TForm.CreateNew(nil);
+  try
+    LFr := YeniFrame(LForm, '{"permisson":[{"id":"eski","name":"Eski"}],' +
+      '"permission":[{"id":"yeni","name":"Yeni"}]}', True);
+    Chk((LFr.cxTree.Root.Count = 1) and (LFr.cxTree.Root.Items[0].Texts[1] = 'yeni'),
+      '60 iki anahtar birden varsa yenisi okunur');
+  finally
+    LForm.Free;
+  end;
+end;
+
 begin
   GOk := 0;
   GFail := 0;
@@ -535,6 +564,7 @@ begin
     SarkanIsaretci;
     AltaEkle;
     Sablonlar;
+    EskiAnahtar;
   except
     on E: Exception do
     begin

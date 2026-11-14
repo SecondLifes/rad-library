@@ -12,6 +12,7 @@ uses
   , JclBase, JclSysInfo
   , rad.core , rad.cache, rad.config
   , Dext.Types.UUID
+  ,Toast4D
   ;
 
 
@@ -81,7 +82,12 @@ type
     class function Config :TRadConfig; static;
   end;
 
-
+  Toast = class
+    class procedure Success(const ATitle: string; const AMessage: string = '');
+    class procedure Error  (const ATitle: string; const AMessage: string = '');
+    class procedure Warning(const ATitle: string; const AMessage: string = '');
+    class procedure Info   (const ATitle: string; const AMessage: string = '');
+  end;
 // GenerateFluentCode / GenerateFluentUnit buradan KALDIRILDI — tek kaynak artik
 // rad.utils.pas. Iki birebir kopya vardi; ayni projede iki unit birlikte uses
 // edildiginde uses sirasina gore biri digerini golgeliyordu.
@@ -101,6 +107,7 @@ implementation
 uses
 System.Generics.Collections, System.DateUtils, System.IOUtils
 ,rad.utils
+
 ,mormot.core.datetime
 //, JclSynch
 
@@ -214,6 +221,28 @@ end;
 function DayOfMonth2Date(AYear, AMonth, AWeekInMonth, ADayInWeek: Word): TDateTime;
 begin
   Result := TRadDate.DayOfMonth(AYear, AMonth, AWeekInMonth, ADayInWeek);
+end;
+
+{ Toast }
+
+class procedure Toast.Error(const ATitle, AMessage: string);
+begin
+ TToast.Error(ATitle, AMessage);
+end;
+
+class procedure Toast.Info(const ATitle, AMessage: string);
+begin
+ TToast.Info(ATitle, AMessage);
+end;
+
+class procedure Toast.Success(const ATitle, AMessage: string);
+begin
+ TToast.Success(ATitle, AMessage);
+end;
+
+class procedure Toast.Warning(const ATitle, AMessage: string);
+begin
+ TToast.Warning(ATitle, AMessage);
 end;
 
 Initialization

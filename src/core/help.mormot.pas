@@ -188,8 +188,15 @@ uses
   mormot.core.base,
   mormot.core.data,      // TDocVariantOptions - mormot.core.variants'ta DEGIL
   mormot.core.fmt,       // YamlToJson / XmlToJson / JsonToYaml / JsonToXml
-  mormot.core.variants;
-
+  mormot.core.variants,
+  mormot.core.os,
+  mormot.core.unicode,
+  mormot.core.text,
+  mormot.core.datetime,
+  mormot.core.rtti,
+  mormot.core.buffers,
+  mormot.core.json,
+  mormot.core.interfaces;
 type
   /// <summary>Duzlestirme sirasinda olusan hatalar.</summary>
   /// <remarks>
@@ -247,16 +254,12 @@ type
     ///
     ///   Donen deger: kac tur donuldugu (her tur bir seviye). Tanilama icindir.
     /// </remarks>
-    class function Flatten(var ADoc: TDocVariantData;
-      const ACollision: TFlattenCollision = fcRaise;
-      const ASep: AnsiChar = '.';
-      const AArrayStartIndex: PtrInt = -1): Integer; overload; static;
+    class function Flatten(var ADoc: TDocVariantData; const ACollision: TFlattenCollision = fcRaise;
+      const ASep: AnsiChar = '.'; const AArrayStartIndex: PtrInt = -1): Integer; overload; static;
 
     /// <summary>IDocDict uzerinden ayni islem.</summary>
-    class function Flatten(const ADoc: IDocDict;
-      const ACollision: TFlattenCollision = fcRaise;
-      const ASep: AnsiChar = '.';
-      const AArrayStartIndex: PtrInt = -1): Integer; overload; static;
+    class function Flatten(const ADoc: IDocDict; const ACollision: TFlattenCollision = fcRaise;
+      const ASep: AnsiChar = '.'; const AArrayStartIndex: PtrInt = -1): Integer; overload; static;
 
     /// <summary>
     ///   Belgede birden fazla kez gecen anahtarlari dondurur (her biri BIR kez
@@ -282,6 +285,9 @@ type
     class function JsonToXmlText(const AJson: RawUtf8): RawUtf8; static;
     /// <summary>Bastaki UTF-8 BOM'u (EF BB BF) varsa atar.</summary>
     class function StripBom(const AText: RawByteString): RawByteString; static;
+
+    //rtti
+    //class procedure AutoCreateFields(ObjectInstance: TObject; aNotify:TProc<TObject,string, TArray<TCustomAttribute>>);
   end;
 
     TDocVariantDataHelp = record helper for TDocVariantData
@@ -289,17 +295,90 @@ type
    function _RecordSave<T>(const aKey: string; var ARec: T): Boolean;
   end;
 
+
+  /// tek bir published property'nin meta bilgisi
+  TPublishedPropInfo = record
+    /// mORMot/JSON tarafındaki ad - Props.NameChange() ile değişmiş olabilir
+    Name: RawUtf8;
+    /// Delphi kaynak kodundaki özgün property adı (attribute araması bununla)
+    PropName: RawUtf8;
+    /// tip türü: rkClass, rkLString, rkInteger, rkDynArray, rkInterface...
+    Kind: TRttiKind;
+    /// tip adı, örn. 'RawUtf8', 'TAdres'
+    TypeName: RawUtf8;
+    /// tipin mORMot cache girdisi (ValueClass, Props, ArrayRtti... için)
+    TypeRtti: TRttiCustom;
+    /// okuma şekli: rpcField / rpcMethod / rpcIndexed / rpcNone
+    Getter: TRttiPropCall;
+    /// yazma şekli: rpcField / rpcMethod / rpcIndexed / rpcNone
+    Setter: TRttiPropCall;
+    /// mormot.core.json.AutoCreateFields() bu alanı oluşturuyor mu
+    // - mormot.core.rtti TRttiCustomList.RegisterAutoCreateFieldsClass ile
+    // aynı kural; mORMot bu kuralı değiştirirse burası da güncellenmeli
+    AutoCreated: boolean;
+    /// ham mORMot erişimi: değer okuma/yazma için
+    // - Prop^.Prop^.GetObjProp(), Prop^.GetValueVariant() vb.
+    // - Getter = rpcField değilse PPointer(Instance + Offset) kalıbını KULLANMA
+    Prop: PRttiCustomProp;
+    /// property üzerindeki Delphi attribute'ları
+    // - nesneler System.Rtti pool'una aittir: bu unit'in finalization'ına kadar
+    // geçerlidir; master tarafında uzun süre saklanacaksa değerleri kopyala
+    Attrs: TArray<TCustomAttribute>;
+    /// T tipindeki ilk attribute'u döner, yoksa nil
+    function Attr<T: TCustomAttribute>: T;
+    /// T tipinde attribute var mı
+    function HasAttr<T: TCustomAttribute>: boolean;
+  end;
+  PPublishedPropInfo = ^TPublishedPropInfo;
+  TPublishedPropInfoDynArray = array of TPublishedPropInfo;
+
+  TPublishedPropProc = reference to procedure(const Info: TPublishedPropInfo);
+
+  /// bir sınıfın tüm published property meta bilgisi - sınıf başına tek örnek
+  // - bu sınıftan alt sınıf TÜRETME: GetPrivateSlot tam sınıf eşleşmesi arar
+  TPublishedProps = class
+  protected
+    fItems: TPublishedPropInfoDynArray;
+    fOwner: TClass;
+  public
+    /// doğrudan çağırma - ForClass() kullan
+    constructor Create(aRtti: TRttiCustom; aClass: TClass);
+    /// cache'li erişim: ilk çağrıda kurar, sonra mORMot cache'inden döner
+    // - thread-safe (TRttiCustom.Get/SetPrivateSlot sınıf başına kilitli)
+    class function ForClass(aClass: TClass): TPublishedProps;
+    /// Name veya PropName ile (büyük/küçük harf duyarsız) arama
+    function Find(const aName: RawUtf8): PPublishedPropInfo;
+    /// tüm property'ler için aProc çağırır
+    // - sıcak noktada closure maliyeti için Items üzerinde for döngüsü tercih et
+    procedure ForEach(const aProc: TPublishedPropProc);
+    /// tüm published property'ler (miras alınanlar dahil)
+    property Items: TPublishedPropInfoDynArray read fItems;
+    /// meta bilginin ait olduğu sınıf
+    property Owner: TClass read fOwner;
+  end;
+
+
+/// kısayol: TPublishedProps.ForClass(aClass).ForEach(aProc)
+procedure ForEachPublishedProp(aClass: TClass; const aProc: TPublishedPropProc);
+
+type
+  TRttiCustomAccess = class(TRttiJson); // implementation bölümünde
+
+
 implementation
+ uses System.Rtti;
 
-uses
-  mormot.core.unicode;   // StringToUtf8 - arayuz bolumunde gerekmiyor
 
-const
+
+ const
   /// Duzlestirme dongusu icin sigorta. FlattenFromNestedObjects tek seviye
   /// isler ve "degisiklik oldu mu" dondurur; sonlanma belgede GARANTI EDILMIS
   /// degildir. Bos ic nesneyle test edildi (sorun yok), ama bilinmeyen bir
   /// girdide sonsuz dongu yerine acik hata almak yeglenir.
   CMaxTur = 64;
+
+var
+  GRttiCtx: TRttiContext; // pool'u ayakta tutar -> attribute nesneleri yaşar
 
 { ── Yardimcilar (birim-yerel) ───────────────────────────────────────────── }
 
@@ -463,6 +542,8 @@ begin
   end;
 end;
 
+
+
 { ── TMormot ─────────────────────────────────────────────────────────────── }
 
 class function TMormot.DuplicateKeys(const ADoc: TDocVariantData): TRawUtf8DynArray;
@@ -572,5 +653,129 @@ begin
 
   AddOrUpdateValue(StringToUtf8(aKey), LDeger);
 end;
+
+
+
+{$REGION 'TPublishedPropInfo'}
+
+{ TPublishedPropInfo }
+
+function TPublishedPropInfo.Attr<T>: T;
+var
+  a: TCustomAttribute;
+begin
+  for a in Attrs do
+    if a is T then
+      exit(T(a));
+  result := nil;
+end;
+
+function TPublishedPropInfo.HasAttr<T>: boolean;
+begin
+  result := Attr<T> <> nil;
+end;
+
+
+{ TPublishedProps }
+
+constructor TPublishedProps.Create(aRtti: TRttiCustom; aClass: TClass);
+var
+  rt: System.Rtti.TRttiType;
+  rp: System.Rtti.TRttiProperty;
+  p: PRttiCustomProp;
+  pi: PPublishedPropInfo;
+  i, n: PtrInt;
+begin
+  inherited Create;
+  fOwner := aClass;
+  rt := GRttiCtx.GetType(aClass);
+  SetLength(fItems, aRtti.Props.Count);
+  n := 0;
+  p := pointer(aRtti.Props.List);
+  for i := 1 to aRtti.Props.Count do
+  begin
+    if (p^.Prop <> nil) and   // sadece gerçek published property
+       (p^.Value <> nil) then
+    begin
+      pi := @fItems[n];
+      pi^.Prop := p;
+      pi^.Name := p^.Name;
+      pi^.PropName := p^.Prop^.NameUtf8;
+      pi^.TypeRtti := p^.Value;
+      pi^.Kind := p^.Value.Kind;
+      pi^.TypeName := p^.Value.Name;
+      pi^.Getter := p^.Prop^.GetterCall; // instance gerektirmez
+      pi^.Setter := p^.Prop^.SetterCall;
+      case pi^.Kind of
+        rkClass:
+          pi^.AutoCreated := (p^.OffsetGet >= 0) and
+                             (p^.OffsetSet >= 0);
+        rkInterface:
+          pi^.AutoCreated := (p^.OffsetGet >= 0) and
+                             (p^.OffsetSet >= 0) and
+                             p^.Value.HasClassNewInstance;
+      else
+        pi^.AutoCreated := false;
+      end;
+      if rt <> nil then
+      begin
+        rp := rt.GetProperty(Utf8ToString(pi^.PropName));
+        if rp <> nil then
+          pi^.Attrs := rp.GetAttributes;
+      end;
+      inc(n);
+    end;
+    inc(p);
+  end;
+  SetLength(fItems, n);
+end;
+
+class function TPublishedProps.ForClass(aClass: TClass): TPublishedProps;
+var
+  rc: TRttiCustom;
+begin
+  rc := Rtti.RegisterClass(aClass);
+  result := rc.GetPrivateSlot(TPublishedProps);
+  if result = nil then
+    // iki thread aynı anda kurarsa kaybedeni SetPrivateSlot serbest bırakır
+    result := rc.SetPrivateSlot(TPublishedProps.Create(rc, aClass));
+end;
+
+function TPublishedProps.Find(const aName: RawUtf8): PPublishedPropInfo;
+var
+  i: PtrInt;
+begin
+  for i := 0 to high(fItems) do
+  begin
+    result := @fItems[i];
+    if IdemPropNameU(result^.Name, aName) or
+       IdemPropNameU(result^.PropName, aName) then
+      exit;
+  end;
+  result := nil;
+end;
+
+procedure TPublishedProps.ForEach(const aProc: TPublishedPropProc);
+var
+  i: PtrInt;
+begin
+  for i := 0 to high(fItems) do
+    aProc(fItems[i]);
+end;
+
+
+procedure ForEachPublishedProp(aClass: TClass; const aProc: TPublishedPropProc);
+begin
+  TPublishedProps.ForClass(aClass).ForEach(aProc);
+end;
+
+
+{$ENDREGION}
+
+
+initialization
+  GRttiCtx := TRttiContext.Create;
+finalization
+  GRttiCtx.Free;
 
 end.

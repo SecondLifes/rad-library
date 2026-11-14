@@ -24,6 +24,10 @@ that break something else in the kit.
 
 ## [Unreleased]
 
+### Added — `TRadModalKanca` (arayüz testleri için modal kancası)
+
+- `Help.vcl`: `TRadModalKanca.Kanca: TFunc<TCustomForm, TModalResult>`. Atanmışsa `TFormHelper._Modal` formu `ShowModal` ile açmaz; `Show` edip kancaya verir, dönen değeri `ModalResult` sayar, sonra gizler. Uygulamada daima `nil`; davranış değişmez. ERPPlus `src/test/ERPUI` (`Test.Ekran`) atar. `ShowModal`'ı doğrudan çağıran kod kapsanmaz.
+
 ### Added — `TRadFieldCascade.AFills` ve ortak alan eşleme editörü
 
 - `rad.db`: `TRadFieldCascade.AFills` (`TRadFieldFillItem`: `KeyField`, `LookupSource`, `LookupKey`, `Fields`). Anahtar alan

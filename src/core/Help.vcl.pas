@@ -208,6 +208,14 @@ type
     yalnizca EN YAKIN helper gorunur, bos bir helper ileride ara katmandaki
     baska bir helper'i gizleyebilir. }
 
+  /// <summary>Test kancasi: atanmissa TFormHelper._Modal formu ShowModal ile acmaz; formu gosterip
+  /// (Show) bu fonksiyona verir ve donen sonucu ModalResult sayar. Yalniz arayuz testleri atar
+  /// (ERPPlus src/test/ERPUI); uygulamada daima nil'dir. ShowModal'i dogrudan cagiran kod kapsanmaz.</summary>
+  TRadModalKanca = class abstract
+  public
+    class var Kanca: TFunc<TCustomForm, TModalResult>;
+  end;
+
   TFormHelper = class helper for TCustomForm
   private
 
@@ -221,7 +229,11 @@ type
    /// kurulmamissa hata verir. Modal form icin _Modal kullanilir.</summary>
    class function _Singleton(const AFormStyle: TFormStyle = fsNormal; AOwner: TComponent = nil): TForm;
 
-   class function _Modal(const APosition:TPosition = TPosition.poScreenCenter; const AOnCreate:TProc<TCustomForm>=nil; const AOnBeforeFree:TProc<TCustomForm>=nil):TModalResult; overload;
+
+   class function _Modal(const APosition:TPosition = TPosition.poScreenCenter; const AOnCreate:TProc<TCustomForm>=nil; const aOnClose:TProc<TCustomForm>=nil):TModalResult; overload;
+   class function _Modal(const aOnClose:TProc<TCustomForm>; const AOnCreate:TProc<TCustomForm>=nil):TModalResult; overload;
+
+
    /// <summary>
    ///   Formu MODAL acar, ALoadData'yi arka planda calistirir, veri hazir
    ///   olunca AOnDataReady'yi ANA THREAD'de cagirir.
@@ -676,7 +688,7 @@ Result := Self;
 end;
 
 
-class function TFormHelper._Modal(const APosition:TPosition; const AOnCreate, AOnBeforeFree: TProc<TCustomForm>): TModalResult;
+class function TFormHelper._Modal(const APosition:TPosition; const AOnCreate, aOnClose: TProc<TCustomForm>): TModalResult;
 var
   LForm: TCustomForm;
 begin
@@ -685,14 +697,27 @@ begin
   try
     if Assigned(AOnCreate) then AOnCreate(LForm);
     LForm.Position:=APosition;
-    Result := LForm.ShowModal;
+    if Assigned(TRadModalKanca.Kanca) then
+    begin
+      LForm.Show;
+      Result := TRadModalKanca.Kanca(LForm);
+      LForm.ModalResult := Result;
+      LForm.Hide;
+    end
+    else
+      Result := LForm.ShowModal;
 
     // Form kapandıktan sonra ama yok edilmeden önce son bir işlem (örn: veri okuma)
-    if Assigned(AOnBeforeFree) then AOnBeforeFree(LForm);
+    if Assigned(aOnClose) then aOnClose(LForm);
 
   finally
     LForm.Free;
   end;
+end;
+
+class function TFormHelper._Modal(const aOnClose, AOnCreate: TProc<TCustomForm>): TModalResult;
+begin
+ Result :=_Modal(poScreenCenter,AOnCreate,aOnClose);
 end;
 
 class function TFormHelper._ModalAsync(const ALoadData: TFunc<TObject>;

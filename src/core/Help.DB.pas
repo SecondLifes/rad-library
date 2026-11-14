@@ -11,40 +11,90 @@ type
   TBooleanFieldType = (bfUnknown, bfBoolean, bfInteger);
   TDataSetFieldType = (dfUnknown, dfJSONObject, dfJSONArray);
 
-  TDBFieldAttr = class(TCustomAttribute)
+
+  BindDBField = class(TCustomAttribute)
   private
-    fName : string;
-    //FValue: Variant;
+    FName : string;
   public
     constructor Create(const aName: string);
-    property Name : string read fName;
+    property Name       : string      read fName;
+  end;
+
+
+  /// aValue string'dir, Variant değil: Delphi attribute kurucusundaki Variant'ı saklamaz (Value boş
+  /// gelir), sonraki argümanları çöp okur, sayı verilince okurken EVariantBadVarTypeError fırlatır;
+  /// derleyici uyarmaz (2026-11-08, Win32/Win64 ölçüldü). Varsayılan değer metin ifadedir
+  /// (UniDAC DefaultExpression gibi).
+  BindDBFieldType = class(BindDBField)
+  private
+    FType : TFieldType;
+    FSize : Integer;
+  public
+    constructor Create(const aType: TFieldType; const aName: string; const aSize:integer=0);
+    property FieldType  : TFieldType  read FType;
+    property Size       : Integer     read FSize;
     //property DefaultValue:Variant read FValue;
   end;
 
-TDbClass = class
+
+
+  EBindTable = class(Exception);
+
+  /// <summary>Published property'leri bir veri kümesinin alanlarına bağlar.</summary>
+  /// <remarks>
+  ///   [BindDBField('ad', '')] property Ad: string index 2 read StrGet write StrSet;
+  ///   - property'nin "index" değeri FFields'teki yeridir; BindDBField'li her property'de zorunlu
+  ///     ve tektir. Eşleme ilk erişimde yapılır (TPublishedProps, sınıf başına önbellekli).
+  ///   - Bağlı bir TField serbest kalınca (veri kümesi kapandı, alanlar yeniden yaratıldı) eşleme
+  ///     düşer ve sonraki erişimde yeniden kurulur; eski TField'a erişilmez.
+  ///   - TBindTable türünden published alt nesne (property alanla okunmalı: read FAdres) kurucuda
+  ///     aynı veri kümesiyle yaratılır, Owner'ı üst nesnedir, üstle birlikte serbest kalır.
+  /// </remarks>
+  {$M+}
+  TBindTable = class
   strict private
     FDataSet: TDataSet;
-    // Index bazl� Field referanslar�n� cache'lemek i�in
-    FFieldCache: array of TField;
+    // Index bazlı Field referanslarını cache'lemek için
+    FFields: array of TField;
     FIsMapped: Boolean;
-
-    procedure MapFields;
+    FNotifier: TComponent;
+    FChildren: TArray<TBindTable>;
     procedure SetDataset(const Value: TDataSet);
+    procedure MapFields;
+    procedure MapField(const aName: string; const aIndex: Integer; const aProp: string);
+    /// Bildirimi denetler (BindDBField'de index zorunlu), TBindTable türünden alt nesneleri yaratır.
+    procedure PrepareProps;
+    /// Önce kendi BindDBField'li property'leri (bildirim sırasıyla), sonra her alt tablo özyinelemeli.
+    procedure WalkAttrs(const aProc: TProc<BindDBField>);
+  private
+    FOwner: TObject;
+    procedure ComponentRemoved(const aComponent: TComponent);
+
   protected
-    // Alt s�n�flar dataset de�i�ti�inde haberdar olabilir
-    procedure OnDataSetChanged; virtual;
+    /// Index'e bağlı alan; gerekirse eşlemeyi kurar. Bağlı alan yoksa EBindTable.
+    function GetField(const Index: Integer): TField;
+    //function StrGet(const Index: Integer): string; virtual;
+    //procedure StrSet(const Index: Integer; const Value: string); virtual;
+
   public
     constructor Create(const aDataSet: TDataSet); virtual;
+    destructor Destroy; override;
 
-    // Index bazl� h�zl� eri�im
-    function GetVar(const Index: Integer): Variant; virtual;
-    procedure SetVar(const Index: Integer; const Value: Variant); virtual;
+    /// <summary>Kendisinin ve bütün alt tablolarının T attribute'lu property'leri için aProc'u çağırır.</summary>
+    /// <remarks>Sıra: önce kendi property'leri (bildirim sırasıyla), sonra alt tablolar derinlemesine.
+    ///   T'nin alt sınıfları da gelir: ForEach&lt;BindDBField&gt; hepsini, ForEach&lt;BindDBFieldType&gt;
+    ///   yalnız tiplileri verir. Veri kümesi gerekmez, alan eşlemesi yapılmaz (alanları
+    ///   attribute'lardan kurmak için).</remarks>
+    procedure ForEach<T: BindDBField>(const aProc: TProc<T>);
 
-    // Yard�mc� metodlar
 
 
     property Data: TDataSet read FDataSet write SetDataset;
+    property Owner: TObject read FOwner write FOwner;
   end;
+  {$M-}
+  TBindTableClass = class of TBindTable;
+
 
 
 {$REGION 'Dataset Helper'}
@@ -162,6 +212,8 @@ TDbClass = class
 
 implementation
   uses
+   // mormot.core.rtti başta: System.TypInfo'nun rk*/PPropInfo adları onu gölgelemeye devam eder.
+   mormot.core.rtti, help.mormot,
    ZLib, System.Variants,Data.DBConsts,
   System.StrUtils, System.Rtti, System.Math, System.TypInfo, FmtBcd,
   mormot.core.text, mormot.core.json, mormot.core.datetime,
@@ -1112,123 +1164,200 @@ begin
  Self:=DateTimeToSQLTimeStamp(dt);
 end;
 
-{ Coll }
+{ BindDBField }
 
-constructor TDBFieldAttr.Create(const aName: string);
+constructor BindDBFieldType.Create(const aType: TFieldType; const aName: string; const aSize: integer);
 begin
-fName:=aName;
-//FValue:=AValue;
+ FType  := aType;
+ FName  := aName;
+ FSize  := aSize;
 end;
 
-{ TDbClass }
+{ BindDBField }
 
-constructor TDbClass.Create(const aDataSet: TDataSet);
+constructor BindDBField.Create(const aName: string);
+begin
+ FName := aName;
+end;
+
+{ TBindTable }
+
+type
+  /// Bağlı TField ya da veri kümesi serbest kalınca TBindTable'a haber verir (FreeNotification).
+  TBindNotifier = class(TComponent)
+  private
+    FTable: TBindTable;
+  protected
+    procedure Notification(AComponent: TComponent; Operation: TOperation); override;
+  end;
+
+procedure TBindNotifier.Notification(AComponent: TComponent; Operation: TOperation);
+begin
+  inherited;
+  if Operation = opRemove then
+    FTable.ComponentRemoved(AComponent);
+end;
+
+/// TBindTable türünden alt nesne property'si ise nesnedeki alanının adresi, değilse nil.
+function AltTabloAlani(AInstance: TObject; const AInfo: TPublishedPropInfo): PPointer;
+begin
+  Result := nil;
+  if (AInfo.Kind <> mormot.core.rtti.rkClass) or not AInfo.TypeRtti.ValueClass.InheritsFrom(TBindTable) then
+    Exit;
+  // Getter metotsa alana yazılamaz; nesneyi yaratıp bağlamak için "read FAdres" gerekir.
+  if AInfo.Prop^.OffsetGet < 0 then
+    raise EBindTable.CreateFmt('%s.%s: alt tablo property''si alanla okunmalı (read F...)',
+      [AInstance.ClassName, Utf8ToString(AInfo.PropName)]);
+  Result := PPointer(PByte(AInstance) + AInfo.Prop^.OffsetGet);
+end;
+
+constructor TBindTable.Create(const aDataSet: TDataSet);
 begin
   inherited Create;
-  SetDataset(aDataSet);
+  FNotifier := TBindNotifier.Create(nil);
+  TBindNotifier(FNotifier).FTable := Self;
+  Data := aDataSet;
+  PrepareProps;
 end;
 
-procedure TDbClass.MapFields;
+destructor TBindTable.Destroy;
 var
-  Context: TRttiContext;
-  RType: TRttiType;
-  Prop: TRttiProperty;
-  Attr: TCustomAttribute;
-  DBAttr: TDBFieldAttr;
-  MaxIndex: Integer;
+  I: Integer;
+begin
+  for I := High(FChildren) downto 0 do
+    FChildren[I].Free;
+  // Notifier'ın serbest kalması bağlı alanlardaki ve veri kümesindeki bildirim kayıtlarını da siler.
+  FNotifier.Free;
+  inherited;
+end;
+
+
+
+procedure TBindTable.PrepareProps;
+var
+  LItems: TPublishedPropInfoDynArray;
+  I: Integer;
+  LSlot: PPointer;
+  LChild: TBindTable;
+begin
+  LItems := TPublishedProps.ForClass(ClassType).Items;
+  for I := 0 to High(LItems) do
+  begin
+    // Bildirim hatası kurucuda çıkar: eşleme ilk erişime kadar ertelendiği için orada hiç görünmeyebilir.
+    // "index" yazılmamış property'nin RTTI index'i Low(Integer)'dır.
+    if (LItems[I].Attr<BindDBField> <> nil) and (LItems[I].Prop^.Prop^.Index < 0) then
+      raise EBindTable.CreateFmt('%s.%s: BindDBField için property''ye "index N" yazılmalı',
+        [ClassName, Utf8ToString(LItems[I].PropName)]);
+    LSlot := AltTabloAlani(Self, LItems[I]);
+    // Alt sınıfın kurucusu kendisi yarattıysa ona dokunulmaz (sahibi o, serbest bırakan da o).
+    if (LSlot = nil) or (LSlot^ <> nil) then
+      Continue;
+    LChild := TBindTableClass(LItems[I].TypeRtti.ValueClass).Create(FDataSet);
+    LChild.Owner := Self;
+    FChildren := FChildren + [LChild];
+    LSlot^ := LChild;
+  end;
+end;
+
+procedure TBindTable.WalkAttrs(const aProc: TProc<BindDBField>);
+var
+  LItems: TPublishedPropInfoDynArray;
+  LAttr: BindDBField;
+  LSlot: PPointer;
+  I: Integer;
+begin
+  LItems := TPublishedProps.ForClass(ClassType).Items;
+  for I := 0 to High(LItems) do
+  begin
+    LAttr := LItems[I].Attr<BindDBField>;
+    if LAttr <> nil then
+      aProc(LAttr);
+  end;
+  // Alt tablo alandan okunur: alt sınıfın kurucusunun kendisi yarattığı da dolaşılır.
+  for I := 0 to High(LItems) do
+  begin
+    LSlot := AltTabloAlani(Self, LItems[I]);
+    if (LSlot <> nil) and (LSlot^ <> nil) then
+      TBindTable(LSlot^).WalkAttrs(aProc);
+  end;
+end;
+
+procedure TBindTable.ForEach<T>(const aProc: TProc<T>);
+begin
+  WalkAttrs(
+    procedure(A: BindDBField)
+    begin
+      if A is T then
+        aProc(T(A));
+    end);
+end;
+
+function TBindTable.GetField(const Index: Integer): TField;
+begin
+  if not FIsMapped then
+    MapFields;
+  if (Index < 0) or (Index > High(FFields)) or (FFields[Index] = nil) then
+    raise EBindTable.CreateFmt('%s: %d index''ine bağlı alan yok', [ClassName, Index]);
+  Result := FFields[Index];
+end;
+
+procedure TBindTable.SetDataset(const Value: TDataSet);
+var
+  LChild: TBindTable;
+begin
+  if FDataSet = Value then
+    Exit;
+  if FDataSet <> nil then
+    FDataSet.RemoveFreeNotification(FNotifier);
+  FDataSet := Value;
+  if FDataSet <> nil then
+    FDataSet.FreeNotification(FNotifier);
+  FIsMapped := False;
+  FFields := nil;
+  for LChild in FChildren do
+    LChild.Data := Value;
+end;
+
+procedure TBindTable.ComponentRemoved(const aComponent: TComponent);
+begin
+  if aComponent = FDataSet then
+    FDataSet := nil;
+  // Bir alan serbest kaldı (çoğunlukla Close ile varsayılan alanlar silindi): eşleme yeniden kurulur.
+  FIsMapped := False;
+  FFields := nil;
+end;
+
+procedure TBindTable.MapFields;
+var
+  LItems: TPublishedPropInfoDynArray;
+  LAttr: BindDBField;
+  I: Integer;
+begin
+  if FDataSet = nil then
+    raise EBindTable.CreateFmt('%s: veri kümesi atanmamış', [ClassName]);
+  FFields := nil;
+  LItems := TPublishedProps.ForClass(ClassType).Items;
+  for I := 0 to High(LItems) do
+  begin
+    LAttr := LItems[I].Attr<BindDBField>;
+    if LAttr <> nil then
+      MapField(LAttr.Name, LItems[I].Prop^.Prop^.Index, Utf8ToString(LItems[I].PropName));
+  end;
+  FIsMapped := True;
+end;
+
+procedure TBindTable.MapField(const aName: string; const aIndex: Integer; const aProp: string);
+var
   LField: TField;
 begin
-  if FIsMapped or (FDataSet = nil) then Exit;
-
-  Context := TRttiContext.Create;
-  try
-    RType := Context.GetType(Self.ClassType);
-
-    // �nce maksimum index'i bulup array boyutunu ayarlayal�m
-    MaxIndex := -1;
-    for Prop in RType.GetProperties do
-    begin
-      for Attr in Prop.GetAttributes do
-        if Attr is TDBFieldAttr then
-          MaxIndex := Max(MaxIndex, TRttiInstanceProperty(Prop).Index);
-    end;
-
-    if MaxIndex = -1 then Exit;
-
-    SetLength(FFieldCache, MaxIndex + 1);
-
-    // Field'lar� cache'e alal�m
-    for Prop in RType.GetProperties do
-    begin
-      for Attr in Prop.GetAttributes do
-      begin
-        if Attr is TDBFieldAttr then
-        begin
-          DBAttr := TDBFieldAttr(Attr);
-          // FieldByName yerine FindField kullanmak daha g�venlidir (Exception f�rlatmaz)
-          LField := FDataSet.FindField(DBAttr.Name);
-          FFieldCache[TRttiInstanceProperty(Prop).Index] := LField;
-        end;
-      end;
-    end;
-
-    FIsMapped := True;
-  finally
-    Context.Free;
-  end;
+  if aIndex > High(FFields) then
+    SetLength(FFields, aIndex + 1);
+  if FFields[aIndex] <> nil then
+    raise EBindTable.CreateFmt('%s.%s: index %d başka bir property''de de kullanılmış',
+      [ClassName, aProp, aIndex]);
+  LField := FDataSet.FieldByName(aName);
+  LField.FreeNotification(FNotifier);
+  FFields[aIndex] := LField;
 end;
-
-procedure TDbClass.SetDataset(const Value: TDataSet);
-begin
-  if FDataSet <> Value then
-  begin
-    FDataSet := Value;
-    FIsMapped := False; // Dataset de�i�irse haritalama yenilenmeli
-    SetLength(FFieldCache, 0);
-    if FDataSet <> nil then
-      MapFields;
-    OnDataSetChanged;
-  end;
-end;
-
-function TDbClass.GetVar(const Index: Integer): Variant;
-var
-  LField: TField;
-begin
-  // H�zl� eri�im: RTTI yok, sadece array lookup
-  if (Index >= 0) and (Index < Length(FFieldCache)) then
-  begin
-    LField := FFieldCache[Index];
-    if Assigned(LField) then
-      Exit(LField.Value);
-  end;
-  Result := Null;
-end;
-
-procedure TDbClass.SetVar(const Index: Integer; const Value: Variant);
-var
-  LField: TField;
-begin
-  if (Index >= 0) and (Index < Length(FFieldCache)) then
-  begin
-    LField := FFieldCache[Index];
-    if Assigned(LField) then
-    begin
-      // Dataset edit modunda de�ilse otomatik moda sok (Helper'�n� kullan�yoruz)
-
-      if not (FDataSet.State in [dsEdit, dsInsert]) then
-        FDataSet.Edit;
-
-      LField.Value := Value;
-    end;
-  end;
-end;
-
-procedure TDbClass.OnDataSetChanged;
-begin
-  // Alt s�n�flar override edebilir
-end;
-
-
 
 end.

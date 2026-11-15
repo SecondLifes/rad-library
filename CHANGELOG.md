@@ -24,6 +24,18 @@ that break something else in the kit.
 
 ## [Unreleased]
 
+### Fixed — `TSkinRenk`: doğru skin renkleri ve skin değişince yeniden uygulama
+
+- `Help.Dev`: `TSkinRenk` renkleri artık skin renk adlarından değil, aktif boyayıcıdan (`RootLookAndFeel.Painter`) alıyor. Önceki adlar yanlıştı: başlık dolgusu için bir kenar rengi (`ContainerBorderColor`) okunuyordu.
+- `HeaderFill`, cxGroupBox başlığının gerçekten çizilen rengi oldu. Boyayıcının `DefaultHeaderColor`'ı WXI'de `$AFAFAF` veriyor, ekrandaki başlık ise `$FAFAFA`.
+- Yeni `Focus` / `FocusText` alanları eklendi. `dm.dev.SkinRenkUygula` odaktaki editörü bunlarla boyar. Değer arama vurgusu çiftidir; seçim rengi kullanılmadı, çünkü editör içindeki metin seçimini görünmez yapar.
+- Dinleyici yeniden `Yenile`'yi çağırıyor, `Init` de renkleri dolduruyor. Çalışma kopyasında ikisi de devre dışıydı, bu yüzden `SkinRenkUygula` hiç çalışmıyordu.
+- Ölçüm: dinleyici skin, palet ve `BeginUpdate`/`EndUpdate` değişimlerinde, boyayıcı güncellendikten sonra tetikleniyor.
+- `help.dev.skin` (yeni dosya, `src/core/help.dev.skin.pas`): `TdxSkinInfoHelp` (Help.Dev'de `TdxSkinHelp`) ve renk keşif aracı `TSkinColorViewer`.
+  - `SkinElementTextColor` ile `SkinElementPixel`'in gövdeleri yer değiştirmişti; düzeltildi.
+  - Dosya cp1254'ten UTF-8 BOM'a çevrildi.
+- Test: `src/test/scratch/rad_dev_repolisteners/SkinRenkTest.dpr`, Win32 ve Win64'te 18/18. Üç eski hâl geri konunca kalan test sayısı: boş dinleyici 9, `DefaultHeaderColor` 1, ters gövdeler 1.
+
 ### Added — `TRadModalKanca` (arayüz testleri için modal kancası)
 
 - `Help.vcl`: `TRadModalKanca.Kanca: TFunc<TCustomForm, TModalResult>`. Atanmışsa `TFormHelper._Modal` formu `ShowModal` ile açmaz; `Show` edip kancaya verir, dönen değeri `ModalResult` sayar, sonra gizler. Uygulamada daima `nil`; davranış değişmez. ERPPlus `src/test/ERPUI` (`Test.Ekran`) atar. `ShowModal`'ı doğrudan çağıran kod kapsanmaz.

@@ -9,6 +9,7 @@ Vcl.Controls,Vcl.Dialogs,Generics.Collections
 ,rad.db, rad.sqlfilter
 ,dxCore, dxCoreGraphics, dxGDIPlusApi,
 cxLookAndFeels,cxLookAndFeelPainters, dxSkinsCore, dxSkinsLookAndFeelPainter,
+help.dev.skin,
 
 cxNavigator, cxDBNavigator,
 cxEdit, cxButtonEdit, cxMaskEdit, cxTextEdit, cxSpinEdit, cxDBEdit,
@@ -187,26 +188,41 @@ type
      alanlari okur. Skin ya da palet degisince Init'in kaydettigi dinleyici alanlari
      yeniler ve OnChanged'i tetikler.
 
-     Kullanim: acilista bir kez TSkinRenk.Init; sonra SkinRenk.Content gibi oku. Skin yoksa
-     (VCLStyle, UseSkins kapali) sistem renkleri kalir. *)
+     Kullanim: acilista bir kez TSkinRenk.Init; sonra SkinRenk.Content gibi oku.
+
+     Renkler skin renk ADLARINDAN degil, aktif boyayicidan (RootLookAndFeel.Painter) gelir: boyayici
+     paleti uygular, skinde olmayan rengi kendisi tamamlar ve skin yokken de calisir. Basligin rengi
+     boyayicinin DefaultHeaderColor'i degil, cxGroupBox basliginin gercekten cizilen rengidir: WXI'de
+     DefaultHeaderColor $AFAFAF verirken ekrandaki baslik $FAFAFA (SkinRenkTest). Her alan duz RGB'dir
+     (clDefault/clNone/sistem rengi olmaz). *)
   TSkinRenk = record
-    HeaderFill, HeaderBorder, HeaderText,
+    /// <summary>cxGroupBox basligi bandi ve yazisi; kenar/cizgi rengi (grid cizgisi).</summary>
+    HeaderFill, HeaderText, HeaderBorder,
+    /// <summary>Editor/icerik zemini ve yazisi.</summary>
     Content, ContentText,
-    Selection, SelectionText, SearchHighlight, SearchHighlightText: TColor;
+    /// <summary>Secili kayit (grid secili satiri) zemini ve yazisi.</summary>
+    Selection, SelectionText,
+    /// <summary>Arama sonucu vurgusu ve yazisi; skin vermiyorsa sari/siyah.</summary>
+    SearchHighlight, SearchHighlightText,
+    /// <summary>Odaktaki editorun zemini ve yazisi (dm.dev bunu uygular): arama vurgusuyla ayni cift.</summary>
+    Focus, FocusText: TColor;
     /// <summary>Renkler yenilendikten sonra, ana thread'de cagrilir.</summary>
     class var OnChanged: TNotifyEvent;
     /// <summary>Renkleri ilk kez doldurur ve skin degisimine kaydolur (tekrar cagri zararsiz).</summary>
     class procedure Init; static;
-    /// <summary>Renkleri skinden yeniden okur. Dinleyici bunu kendisi cagirir; elle gerekirse acik.</summary>
+    /// <summary>Renkleri boyayicidan yeniden okur ve OnChanged'i tetikler. Dinleyici kendisi cagirir.</summary>
     class procedure Yenile; static;
   end;
 
+
+  TdxSkinHelp = class(help.dev.skin.TdxSkinInfoHelp);
 var
   SkinRenk: TSkinRenk;
 
 implementation
  uses
- Vcl.Forms, System.Variants, cxCheckComboBox, cxCalendar,
+ Vcl.Forms, System.Variants, cxCheckComboBox, cxCalendar, cxGraphics, cxGeometry,
+
  rad, rad.rtl,
  mormot.core.base,mormot.core.variants, mormot.core.text
  ;
@@ -734,6 +750,7 @@ end;
 
 procedure TSkinRenkDinleyici.MasterLookAndFeelChanged(Sender: TcxLookAndFeel; AChangedValues: TcxLookAndFeelValues);
 begin
+  // Olcum (SkinRenkTest): bu cagri geldiginde boyayici yeni skin/paletle guncellenmis oluyor.
   TSkinRenk.Yenile;
 end;
 
@@ -760,43 +777,6 @@ begin
   Result := -1;
 end;
 
-function SkinRengiBul(ASkin: TdxSkin; const AAdlar: array of string; ADefault: TColor): TColor;
-var
-  LAd: string;
-  LRenk: TdxSkinColor;
-begin
-  Result := ADefault;
-  if ASkin = nil then
-    Exit;
-  // out asiri yuklemesi: bulunamazsa nil doner, .Value'da access violation olmaz.
-  for LAd in AAdlar do
-    if ASkin.GetColorByName(LAd, LRenk) then
-      Exit(LRenk.Value);
-end;
-
-class procedure TSkinRenk.Yenile;
-var
-  LPainter: TcxCustomLookAndFeelPainter;
-  LSkin: TdxSkin;
-begin
-  LSkin := nil;
-  LPainter := RootLookAndFeel.Painter;
-  if LPainter is TdxSkinLookAndFeelPainter then
-    LSkin := TdxSkinLookAndFeelPainter(LPainter).SkinInfo.Skin;
-
-  SkinRenk.HeaderFill       := SkinRengiBul(LSkin, ['ContainerBorderColor'], clBtnFace);
-  SkinRenk.HeaderBorder     := SkinRengiBul(LSkin, ['ContainerHighlightBorderColor'], clBtnShadow);
-  SkinRenk.HeaderText       := SkinRengiBul(LSkin, ['ContentTextColor'], clBtnText);
-  SkinRenk.Content          := SkinRengiBul(LSkin, ['ContentColor', 'ContentEvenColor'], clWindow);
-  SkinRenk.ContentText      := SkinRengiBul(LSkin, ['ContentTextColor'], clWindowText);
-  SkinRenk.Selection        := SkinRengiBul(LSkin, ['SelectionColor'], clHighlight);
-  SkinRenk.SelectionText    := SkinRengiBul(LSkin, ['SelectionTextColor'], clHighlightText);
-  SkinRenk.SearchHighlight  := SkinRengiBul(LSkin, ['SearchResultHighlightColor'], clYellow);
-  SkinRenk.SearchHighlightText := SkinRengiBul(LSkin, ['SearchResultHighlightTextColor'], clBlack);
-
-  if Assigned(TSkinRenk.OnChanged) then
-    TSkinRenk.OnChanged(nil);
-end;
 
 class procedure TSkinRenk.Init;
 begin
@@ -808,6 +788,57 @@ begin
     GKayitli := True;
   end;
   Yenile;
+end;
+
+// Skin rengi yoksa (clDefault/clNone) yedegi verir; sistem renklerini duz RGB'ye cevirir.
+function SkinRenkDuz(AColor, AYedek: TColor): TColor;
+begin
+  if (AColor = clDefault) or (AColor = clNone) then
+    AColor := AYedek;
+  Result := ColorToRGB(AColor);
+end;
+
+// cxGroupBox basliginin cizilen rengi. Skinsiz boyayici basligi boyamaz: o zaman DefaultHeaderColor.
+function GrupBaslikRengi(APainter: TcxCustomLookAndFeelPainter): TColor;
+const
+  CGen = 200;
+  CYuk = 40;
+  CBos = clFuchsia;
+var
+  LBmp: TcxBitmap;
+begin
+  LBmp := TcxBitmap.CreateSize(CGen, CYuk, pf24bit);
+  try
+    LBmp.cxCanvas.FillRect(Rect(0, 0, CGen, CYuk), CBos);
+    APainter.DrawGroupBoxCaption(LBmp.cxCanvas, Rect(0, 0, CGen, CYuk), cxNullRect, cxgpTop);
+    Result := LBmp.Canvas.Pixels[CGen div 2, CYuk div 2];
+  finally
+    LBmp.Free;
+  end;
+  if Result = CBos then
+    Result := APainter.DefaultHeaderColor;
+end;
+
+class procedure TSkinRenk.Yenile;
+var
+  P: TcxCustomLookAndFeelPainter;
+begin
+  P := RootLookAndFeel.Painter;
+  SkinRenk.Content := SkinRenkDuz(P.DefaultContentColor, clWindow);
+  SkinRenk.ContentText := SkinRenkDuz(P.DefaultContentTextColor, clWindowText);
+  SkinRenk.HeaderFill := SkinRenkDuz(GrupBaslikRengi(P), clBtnFace);
+  SkinRenk.HeaderText := SkinRenkDuz(P.GroupBoxTextColor(True, cxgpTop), SkinRenk.ContentText);
+  SkinRenk.HeaderBorder := SkinRenkDuz(P.DefaultGridLineColor, clBtnShadow);
+  SkinRenk.Selection := SkinRenkDuz(P.DefaultSelectionColor, clHighlight);
+  SkinRenk.SelectionText := SkinRenkDuz(P.DefaultSelectionTextColor, clHighlightText);
+  SkinRenk.SearchHighlight := SkinRenkDuz(P.DefaultSearchResultHighlightColor, clYellow);
+  SkinRenk.SearchHighlightText := SkinRenkDuz(P.DefaultSearchResultHighlightTextColor, clBlack);
+  // Odak = arama vurgusu: her skinde paletle gelen guclu bir cift (sari/turuncu + koyu yazi).
+  // Secim rengi olmaz: editorun metin secimi clHighlight'tir, mavi zemin onu gorunmez yapar.
+  SkinRenk.Focus := SkinRenk.SearchHighlight;
+  SkinRenk.FocusText := SkinRenk.SearchHighlightText;
+  if Assigned(TSkinRenk.OnChanged) then
+    TSkinRenk.OnChanged(nil);
 end;
 
 
@@ -944,4 +975,6 @@ finalization
   GDinleyici.Free;
 
 end.
+
+
 

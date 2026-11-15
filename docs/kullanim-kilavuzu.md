@@ -775,6 +775,46 @@ lb.Items.AddItem('Aktif', 't');     // check list box: RadSetting kontrolün ken
 
 Zincir sorunlarını raporlamak için `TRadChain.Audit(ARoot): string` kullanılır; IDE'de "zincir denetimi" menüsü de var. `RadChainAudit` deprecated.
 
+### TSkinRenk — DevExpress dışı bileşenler için skin renkleri (`Help.Dev`)
+
+DevExpress olmayan bileşenleri (scControls, TMS, kendi çizimin) aktif DevExpress skin ve paletiyle aynı renge boyamak için kullanılır. Global `SkinRenk` kaydı düz RGB `TColor` alanları taşır. Skin ya da palet değişince alanlar kendiliğinden yenilenir.
+
+`uses Help.Dev;` (RadKon, örtük). Kurulum: açılışta bir kez, skin yüklendikten sonra:
+
+```pascal
+TSkinRenk.OnChanged := SkinRenkUygula;   // isteğe bağlı: renkler değişince çağrılır
+TSkinRenk.Init;                          // dinleyiciyi kaydeder, renkleri doldurur, OnChanged'i bir kez çağırır
+...
+Panel1.Color := SkinRenk.HeaderFill;
+```
+
+| Alan | Kaynak | Ne için |
+|---|---|---|
+| `HeaderFill`, `HeaderText` | cxGroupBox başlığının çizilen rengi, `GroupBoxTextColor` | panel/grup başlığı bandı |
+| `HeaderBorder` | `DefaultGridLineColor` | kenar, ayırıcı çizgi |
+| `Content`, `ContentText` | `DefaultContentColor` / `TextColor` | editör ve içerik zemini |
+| `Selection`, `SelectionText` | `DefaultSelectionColor` / `TextColor` | seçili kayıt |
+| `SearchHighlight`, `SearchHighlightText` | `DefaultSearchResultHighlight*` (yoksa sarı/siyah) | arama vurgusu |
+| `Focus`, `FocusText` | arama vurgusuyla aynı çift | odaktaki editör (`dm.dev` bunu `DefaultEditStyle.StyleFocused`'a yazar) |
+| `class var OnChanged: TNotifyEvent` | | renkler yenilendikten sonra, ana thread'de |
+| `class procedure Init`, `class procedure Yenile` | | `Yenile`'yi elle çağırmak gerekmez |
+
+Tuzaklar:
+- Renkler skin renk adlarından değil `RootLookAndFeel.Painter`'dan okunur. Skin rengi adla arama (`GetColorByName('ContainerBorderColor')` gibi) yanlış sonuç verir. Boyayıcının `DefaultHeaderColor`'ı da WXI'de `$AFAFAF` verir; ekrandaki başlık ise `$FAFAFA`'dır. Başlık için `HeaderFill` kullan.
+- Odak rengi bilerek seçim rengi değildir. Editör içindeki metin seçimi `clHighlight` (mavi) ile çizilir, mavi bir zemin seçili metni görünmez yapar.
+- `OnChanged` tek bir işleyicidir. Birden fazla yer dinleyecekse işleyiciyi zincirle.
+- Ölçülen: `TcxDefaultEditStyleController.StyleFocused.Color`, kendi stili atanmamış bağımsız bir `TcxTextEdit`'i skinli hâlde de boyuyor.
+- DOĞRULANMADI: kendi `StyleFocused.Color`'ı atanmış editörler ile grid içindeki editörler (grid stillerini kullanırlar) bu rengi büyük olasılıkla almaz.
+- Test: `src/test/scratch/rad_dev_repolisteners/SkinRenkTest.dpr` (TheBezier, WXI, WXI Darkness, Fireball paleti, skinsiz).
+
+Skin elemanlarını adla okumak için `TdxSkinHelp` (`help.dev.skin`) vardır:
+- `SkinColor(AName)`
+- `SkinElementColor(AGroup, AElement)`
+- `SkinElementTextColor(AGroup, AElement)`
+- `SkinElementPixel(AGroup, AElement)`: elemanı çizip ortadaki pikseli okur.
+
+Renk keşfi için `TSkinColorViewer.Create(AHostPanel)` aktif boyayıcının ve skinin renklerini örnek kutularla listeler. Bir kutuya tıklamak, o rengi okuyan kodu panoya kopyalar.
+
 ### TRadPermission ve IPermission (`Permission.Edit`, `rad.permission`)
 
 - **Ne yapar:**

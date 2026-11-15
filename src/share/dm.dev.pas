@@ -50,8 +50,8 @@ end;
 
 procedure Tdm_dev.SkinRenkUygula(Sender: TObject);
 begin
-  DefaultEditStyle.StyleFocused.Color := SkinRenk.SearchHighlight;
-  DefaultEditStyle.StyleFocused.TextColor := SkinRenk.SearchHighlightText;
+  DefaultEditStyle.StyleFocused.Color := SkinRenk.Focus;
+  DefaultEditStyle.StyleFocused.TextColor := SkinRenk.FocusText;
 end;
 
 (* Stil_tel'in (eski adiyla Edit_tel) OnValidate isleyicisi KALDIRILDI: kosulsuz Error := True

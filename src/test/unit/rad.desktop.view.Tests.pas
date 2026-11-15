@@ -84,6 +84,12 @@ type
     [Test] procedure Files_CaptionStateIconOpen;
     [Test] procedure DropFiles_FromExplorer_GroupDesktopLocked;
     [Test] procedure Menus_FileEntries_StreamFromDfm;
+    [Test] procedure Undo_RedoResetAndDepth;
+    [Test] procedure Select_CtrlClickLassoEsc_DeleteMany;
+    [Test] procedure DragMany_ToDesktopKeepsOrder_ThenIntoGroup;
+    [Test] procedure Files_PortablePath_RevealArgs;
+    [Test] procedure Frequent_GroupFromUsage;
+    [Test] procedure AlignIcons_OneColumnInReadingOrder;
     [Test] procedure Denied_Hidden_Missing_Broken;
     [Test] procedure DragItem_ToOtherGroup_Moves;
     [Test] procedure DropMenuItem_OnGroupAndDesktop_AddsShortcut;
@@ -443,14 +449,47 @@ type
   TOpenRecorder = class(TRADDesktopView)
   protected
     function OpenFile(const APath: string): Boolean; override;
+    function RevealFile(const APath: string): Boolean; override;
   public
     Opened: TArray<string>;
+    Revealed: TArray<string>;
   end;
 
 function TOpenRecorder.OpenFile(const APath: string): Boolean;
 begin
   Opened := Opened + [APath];
   Result := True;
+end;
+
+function TOpenRecorder.RevealFile(const APath: string): Boolean;
+begin
+  Revealed := Revealed + [APath];
+  Result := True;
+end;
+
+procedure CtrlClickAt(AView: TControl; const P: TPoint);
+begin
+  AView.Perform(WM_LBUTTONDOWN, MK_LBUTTON or MK_CONTROL, MakeLParam(P.X, P.Y));
+  AView.Perform(WM_LBUTTONUP, MK_CONTROL, MakeLParam(P.X, P.Y));
+end;
+
+function IconGroups(ALayout: TRadDeskLayout): Integer;
+var
+  G: TRadDeskGroup;
+begin
+  Result := 0;
+  for G in ALayout.Groups do
+    if G.Style = gsIcon then
+      Inc(Result);
+end;
+
+function IconOf(ALayout: TRadDeskLayout; const AItemId: string): TRadDeskGroup;
+var
+  LIndex: Integer;
+begin
+  Result := ALayout.GroupOfItem(AItemId, LIndex);
+  if not Assigned(Result) or (Result.Style <> gsIcon) then
+    raise EAssertionFailed.Create('not an icon: ' + AItemId);
 end;
 
 function NewTempDir: string;
@@ -465,7 +504,7 @@ var
 begin
   AView.HitTest(Point(0, 0));
   for LTile in AView.Tiles do
-    if LTile.Item.Target = APath then
+    if TRadDeskFiles.Expand(LTile.Item.Target) = APath then
       Exit(LTile);
   raise EAssertionFailed.Create('file tile not found: ' + APath);
 end;
@@ -577,7 +616,7 @@ begin
     FView.HitTest(Point(0, 0));
     FView.Perform(WM_DROPFILES, WPARAM(MakeHDrop([LFile], FView.GroupViews[0].Rect.CenterPoint)), 0);
     Assert.IsTrue(FView.Layout.Groups[0].Items.Last.Kind = dkFile, 'dropped on a group: into the group');
-    Assert.AreEqual(LFile, FView.Layout.Groups[0].Items.Last.Target);
+    Assert.AreEqual(LFile, TRadDeskFiles.Expand(FView.Layout.Groups[0].Items.Last.Target));
     LGroups := FView.Layout.Groups.Count;
     LFree := Point(FView.ClientWidth - 300, FView.ClientHeight - 200);
     Assert.IsTrue(FView.HitTest(LFree).Kind = hkDesktop);
@@ -604,6 +643,162 @@ begin
   finally
     LMenus.Free;
   end;
+end;
+
+procedure TDesktopViewTests.Undo_RedoResetAndDepth;
+var
+  LGroups, N, I: Integer;
+begin
+  FView.AddLooseShortcuts(['t:Senet'], Point(0, 14));
+  FView.RemoveItem(FView.Layout.Groups[3].Items[0]);
+  Assert.AreEqual(3, FView.Layout.Groups.Count, 'removing an icon''s only item removes the icon, not just the item');
+  FView.ClearUndo;
+  Assert.IsFalse(FView.CanUndo);
+  FView.AddLooseShortcuts(['t:Senet'], Point(0, 14));
+  FView.RemoveItem(FView.Layout.Groups[0].Items[0]);
+  Assert.AreEqual('a2', FView.Layout.Groups[0].Items[0].Id);
+  Assert.IsTrue(FView.Undo, 'the removal comes back');
+  Assert.AreEqual('a1', FView.Layout.Groups[0].Items[0].Id);
+  Assert.IsTrue(FView.Undo, 'the added icon goes');
+  Assert.AreEqual(0, IconGroups(FView.Layout));
+  Assert.IsFalse(FView.Undo, 'nothing before the history started');
+  Assert.IsTrue(FView.Redo);
+  Assert.AreEqual(1, IconGroups(FView.Layout));
+  FView.AddLooseShortcuts(['t:Cek'], Point(4, 14));
+  Assert.IsFalse(FView.CanRedo, 'a new change drops what was undone');
+  LGroups := FView.Layout.Groups.Count;
+  FView.DoResetLayout;
+  Assert.AreEqual(0, FView.Layout.Groups.Count, 'no company layer here: reset empties');
+  Assert.IsTrue(FView.Undo, 'a reset can be undone');
+  Assert.AreEqual(LGroups, FView.Layout.Groups.Count);
+  FView.ClearUndo;
+  for I := 1 to 25 do
+    FView.AddLooseShortcuts(['t:Senet'], Point(0, 14 + 2 * I));
+  N := 0;
+  while FView.Undo do
+    Inc(N);
+  Assert.AreEqual(20, N, 'the history keeps the last 20 steps');
+  FView.AddLooseShortcuts(['t:Senet'], Point(0, 14));
+  FView.Locked := True;
+  Assert.IsFalse(FView.Undo, 'a locked desktop does not change');
+end;
+
+procedure TDesktopViewTests.Select_CtrlClickLassoEsc_DeleteMany;
+var
+  LStart: TPoint;
+begin
+  Click(TileOf('t:Fatura').Rect.CenterPoint);
+  CtrlClickAt(FView, TileOf('t:Kasa').Rect.CenterPoint);
+  Assert.AreEqual(2, Integer(Length(FView.SelectedItems)), 'Ctrl+click adds');
+  Assert.AreEqual(0, FRan.Ran.Count, 'Ctrl+click never opens');
+  CtrlClickAt(FView, TileOf('t:Kasa').Rect.CenterPoint);
+  Assert.IsFalse(FView.IsSelected('a3'), 'and takes out again');
+  Click(TileOf('t:Kasa').Rect.CenterPoint);
+  Assert.AreEqual(1, Integer(Length(FView.SelectedItems)), 'a plain click selects one');
+  LStart := Point(3, 3);
+  Assert.IsTrue(FView.HitTest(LStart).Kind = hkDesktop);
+  Drag(LStart, TileOf('t:Irsaliye').Rect.CenterPoint);
+  Assert.IsTrue(FView.IsSelected('a1') and FView.IsSelected('a2'), 'the frame selects what it touches');
+  Assert.IsFalse(FView.IsSelected('a3'));
+  Assert.IsTrue(FView.LassoRect.IsEmpty, 'the frame goes when the button is up');
+  Assert.AreEqual(0, FChanges, 'selecting does not change the layout');
+  FView.Perform(WM_KEYDOWN, VK_ESCAPE, 0);
+  Assert.AreEqual(0, Integer(Length(FView.SelectedItems)), 'Esc clears');
+  FView.SelectItems(['a1', 'a2']);
+  FView.Perform(WM_KEYDOWN, VK_DELETE, 0);
+  Assert.AreEqual(1, FView.Layout.Groups[0].Items.Count, 'Delete removes the whole selection');
+  Assert.AreEqual(1, FChanges, 'in one step');
+  FView.SelectAll;
+  Assert.AreEqual(FView.Tiles.Count, Integer(Length(FView.SelectedItems)));
+end;
+
+procedure TDesktopViewTests.DragMany_ToDesktopKeepsOrder_ThenIntoGroup;
+var
+  LFree: TPoint;
+  LBefore: Integer;
+begin
+  Click(TileOf('t:Fatura').Rect.CenterPoint);
+  CtrlClickAt(FView, TileOf('t:Kasa').Rect.CenterPoint);
+  LFree := Point(FView.ClientWidth - 400, FView.ClientHeight - 200);
+  Assert.IsTrue(FView.HitTest(LFree).Kind = hkDesktop);
+  Drag(TileOf('t:Kasa').Rect.CenterPoint, LFree);
+  Assert.AreEqual(2, IconGroups(FView.Layout), 'both left the box as icons');
+  Assert.AreEqual(1, FView.Layout.Groups[0].Items.Count);
+  Assert.IsTrue(IconOf(FView.Layout, 'a1').Col < IconOf(FView.Layout, 'a3').Col, 'they keep their order');
+  Assert.AreEqual(1, FChanges, 'one step');
+  LBefore := FView.Layout.Groups[1].Items.Count;
+  FView.HitTest(Point(0, 0));
+  Drag(TileOf('t:Kasa').Rect.CenterPoint, FView.GroupViews[1].TitleRect.CenterPoint);
+  Assert.AreEqual(LBefore + 2, FView.Layout.Groups[1].Items.Count, 'both went into group B');
+  Assert.AreEqual(0, IconGroups(FView.Layout), 'no empty icon is left behind');
+  Assert.IsTrue(FView.Undo);
+  Assert.AreEqual(2, IconGroups(FView.Layout), 'undo puts them back on the desktop');
+end;
+
+procedure TDesktopViewTests.Files_PortablePath_RevealArgs;
+var
+  LProfile, LPath, LDir, LFile: string;
+  LView: TOpenRecorder;
+begin
+  LProfile := ExcludeTrailingPathDelimiter(GetEnvironmentVariable('USERPROFILE'));
+  LPath := LProfile + '\Desktop\Satış.xlsx';
+  Assert.AreEqual('%USERPROFILE%\Desktop\Satış.xlsx', TRadDeskFiles.Portable(LPath));
+  Assert.AreEqual(LPath, TRadDeskFiles.Expand(TRadDeskFiles.Portable(LPath)));
+  Assert.AreEqual(LProfile + 'x\a.txt', TRadDeskFiles.Portable(LProfile + 'x\a.txt'), 'whole folder names only');
+  Assert.AreEqual('D:\Rapor\a.pdf', TRadDeskFiles.Portable('D:\Rapor\a.pdf'));
+  LDir := NewTempDir;
+  try
+    LFile := TPath.Combine(LDir, 'a.txt');
+    TFile.WriteAllText(LFile, 'x');
+    Assert.AreEqual('/select,"' + LFile + '"', TRadDeskFiles.ExplorerArgs(LFile));
+    Assert.AreEqual('"' + LDir + '"', TRadDeskFiles.ExplorerArgs(TPath.Combine(LDir, 'yok\b.txt')),
+      'a missing file opens its nearest existing folder');
+  finally
+    TDirectory.Delete(LDir, True);
+  end;
+  LView := TOpenRecorder.Create(FForm);
+  try
+    LView.Parent := FForm;
+    LView.AddLooseFiles([LPath], Point(0, 0));
+    Assert.AreEqual('%USERPROFILE%\Desktop\Satış.xlsx', LView.Layout.Groups[0].Items[0].Target,
+      'stored portable, so it works on the user''s other machines');
+    Assert.IsTrue(LView.RevealItem(LView.Layout.Groups[0].Items[0]));
+    Assert.AreEqual(LPath, LView.Revealed[0], 'revealed with the variable expanded');
+  finally
+    LView.Free;
+  end;
+end;
+
+procedure TDesktopViewTests.Frequent_GroupFromUsage;
+var
+  G: TRadDeskGroup;
+begin
+  Assert.IsNull(FView.AddFrequent(Point(0, 20)), 'nothing used yet');
+  DoubleClick(TileOf('t:Kasa').Rect.CenterPoint);
+  DoubleClick(TileOf('t:Kasa').Rect.CenterPoint);
+  DoubleClick(TileOf('t:Fatura').Rect.CenterPoint);
+  G := FView.AddFrequent(Point(0, 20));
+  Assert.IsNotNull(G);
+  Assert.AreEqual('Sık kullanılanlar', G.Title);
+  Assert.AreEqual(2, G.Items.Count);
+  Assert.AreEqual('t:Kasa', G.Items[0].Target, 'most used first');
+  Assert.AreEqual('t:Fatura', G.Items[1].Target);
+end;
+
+procedure TDesktopViewTests.AlignIcons_OneColumnInReadingOrder;
+var
+  LLeft, LRight: TRadDeskGroup;
+begin
+  FView.AddLooseShortcuts(['t:Senet'], Point(15, 13));
+  FView.AddLooseShortcuts(['t:Cek'], Point(19, 11));
+  LLeft := FView.Layout.Groups[3];
+  LRight := FView.Layout.Groups[4];
+  Assert.IsTrue(LLeft.Col < LRight.Col);
+  FView.AlignIcons;
+  Assert.AreEqual(LLeft.Col, LRight.Col, 'one column');
+  Assert.AreEqual(0, LLeft.Col mod 2, 'on even cells');
+  Assert.AreEqual(0, LLeft.Row mod 2);
+  Assert.AreEqual(LLeft.Row + RAD_DESK_TILE_CELLS, LRight.Row, 'the one further left comes first, right below');
 end;
 
 procedure TDesktopViewTests.Click_ExecutesCommand;

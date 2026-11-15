@@ -431,6 +431,9 @@ begin
   Desktop.AddLooseFiles([ParamStr(0), ExtractFileDir(ParamStr(0)), TPath.Combine(ExtractFileDir(ParamStr(0)),
     'Satis raporu.xlsx')], Desktop.CellAt(Point(Desktop.ClientWidth - 420, Desktop.ClientHeight - 170)));
   Desktop.SaveSnapshot(TPath.Combine(AFolder, '18_dosya_kisayollari.png'));
+  Desktop.SelectAll;
+  Desktop.SaveSnapshot(TPath.Combine(AFolder, '19_coklu_secim.png'));
+  Desktop.SelectItems([]);
   while Desktop.Layout.Groups.Count > I do
     Desktop.Layout.Groups.Delete(Desktop.Layout.Groups.Count - 1);
   Desktop.Changed;

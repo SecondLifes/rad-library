@@ -22,6 +22,10 @@ type
     miDeskSep1: TMenuItem;
     miAddLoose: TMenuItem;
     miAddFile: TMenuItem;
+    miAddFrequent: TMenuItem;
+    miUndo: TMenuItem;
+    miRedo: TMenuItem;
+    miAlignIcons: TMenuItem;
     miTheme: TMenuItem;
     miDeskSep2: TMenuItem;
     miReset: TMenuItem;
@@ -40,6 +44,7 @@ type
     miGroupDelete: TMenuItem;
     pmItem: TPopupMenu;
     miItemOpen: TMenuItem;
+    miItemLocation: TMenuItem;
     miItemRename: TMenuItem;
     miItemSize: TMenuItem;
     miSizeSmall: TMenuItem;
@@ -52,6 +57,11 @@ type
     procedure miNewFolderClick(Sender: TObject);
     procedure miAddLooseClick(Sender: TObject);
     procedure miAddFileClick(Sender: TObject);
+    procedure miAddFrequentClick(Sender: TObject);
+    procedure miUndoClick(Sender: TObject);
+    procedure miRedoClick(Sender: TObject);
+    procedure miAlignIconsClick(Sender: TObject);
+    procedure miItemLocationClick(Sender: TObject);
     procedure miThemeClick(Sender: TObject);
     procedure miResetClick(Sender: TObject);
     procedure miSaveBaseClick(Sender: TObject);
@@ -91,7 +101,9 @@ implementation
 {$R *.dfm}
 
 uses
+  System.UITypes,
   dxInputDialogs,
+  dxMessageDialog,
   rad.desktop.core,
   rad.desktop.picker,
   rad.desktop.color,
@@ -167,6 +179,12 @@ begin
   miDeskSep1.Visible := not LLocked;
   miAddLoose.Visible := not LLocked and Assigned(View(Self).Commands);
   miAddFile.Visible := not LLocked and View(Self).AllowFiles;
+  miAddFrequent.Visible := not LLocked and Assigned(View(Self).Commands);
+  miUndo.Visible := not LLocked;
+  miUndo.Enabled := View(Self).CanUndo;
+  miRedo.Visible := not LLocked;
+  miRedo.Enabled := View(Self).CanRedo;
+  miAlignIcons.Visible := not LLocked;
   miReset.Visible := not LLocked;
   miSaveBase.Visible := View(Self).CanEditBase;
 end;
@@ -205,6 +223,11 @@ begin
   miItemRemove.Visible := LEdit;
   miItemSep1.Visible := LEdit;
   miItemSize.Visible := LEdit and not (LItem.Kind in [dkShortcut, dkFile]);
+  miItemLocation.Visible := LItem.Kind = dkFile;
+  if View(Self).IsSelected(LItem.Id) and (Length(View(Self).SelectedItems) > 1) then
+    miItemRemove.Caption := Format('Se'#231'ilen %d '#246#287'eyi kald'#305'r', [Length(View(Self).SelectedItems)])
+  else
+    miItemRemove.Caption := 'Kald'#305'r';
   miSizeSmall.Checked := LItem.Size = dsSmall;
   miSizeWide.Checked := LItem.Size = dsWide;
   miSizeLarge.Checked := LItem.Size = dsLarge;
@@ -412,8 +435,41 @@ begin
 end;
 
 procedure TRadDeskMenus.miItemRemoveClick(Sender: TObject);
+var
+  LItem: TRadDeskItem;
 begin
-  View(Self).RemoveItem(CurrentItem(Self));
+  LItem := CurrentItem(Self);
+  if Assigned(LItem) and View(Self).IsSelected(LItem.Id) and (Length(View(Self).SelectedItems) > 1) then
+    View(Self).RemoveItems(View(Self).SelectedItems)
+  else
+    View(Self).RemoveItem(LItem);
+end;
+
+procedure TRadDeskMenus.miItemLocationClick(Sender: TObject);
+begin
+  View(Self).RevealItem(CurrentItem(Self));
+end;
+
+procedure TRadDeskMenus.miAddFrequentClick(Sender: TObject);
+begin
+  if not Assigned(View(Self).AddFrequent(FCell)) then
+    dxMessageDlg('Hen'#252'z kullan'#305'm kayd'#305' yok: komutlar a'#231#305'ld'#305'k'#231'a burada g'#246'r'#252'n'#252'r.',
+      mtInformation, [mbOK], 0);
+end;
+
+procedure TRadDeskMenus.miUndoClick(Sender: TObject);
+begin
+  View(Self).Undo;
+end;
+
+procedure TRadDeskMenus.miRedoClick(Sender: TObject);
+begin
+  View(Self).Redo;
+end;
+
+procedure TRadDeskMenus.miAlignIconsClick(Sender: TObject);
+begin
+  View(Self).AlignIcons;
 end;
 
 end.

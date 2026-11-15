@@ -97,6 +97,14 @@ kutucuklar (widget) ve DevExpress BI Dashboard'larına açılan kutucuklar da ol
     yol için bir `dkFile` öğesi ekler; açılınca dosyayı Windows'un varsayılan programıyla açar.
     Bulunamayan dosya silinmez, "kırık" çizilir. Ağ yolu çizim sırasında diskte aranmaz.
     `AllowFiles = False` bu öğeleri gizler ve eklemeyi kapatır.
+16. **WHEN** kullanıcı Ctrl+Z'ye basarsa ya da "Geri al"ı seçerse **THE SYSTEM SHALL** son düzen
+    değişikliğini geri alır (en çok 20 adım, "Varsayılana dön" dahil) ve sonucu kaydeder. Ctrl+Y yineler.
+17. **WHEN** birden çok kutucuk seçiliyken biri sürüklenirse **THE SYSTEM SHALL** hepsini tek adımda
+    taşır: kutuya bırakılırsa içine, boş masaüstüne bırakılırsa aralarındaki konumu koruyarak ikon olarak.
+18. **WHEN** boş masaüstünden sürüklenirse **THE SYSTEM SHALL** bir seçim çerçevesi çizer ve dokunduğu
+    kutucukları seçer; düzen değişmez.
+19. **WHEN** bir dosya kısayolu eklenirse **THE SYSTEM SHALL** kullanıcı profilinin altındaki yolu
+    `%USERPROFILE%` ile saklar.
 
 ## Fonksiyonel olmayan gereksinimler
 

@@ -22,8 +22,27 @@ object RadDeskMenus: TRadDeskMenus
       Hint = 'Excel, PDF, program...: '#231'ift t'#305'klay'#305'nca Windows a'#231'ar'
       OnClick = miAddFileClick
     end
+    object miAddFrequent: TMenuItem
+      Caption = 'S'#305'k kullan'#305'lanlar grubu ekle'
+      Hint = 'En '#231'ok a'#231#305'lan komutlardan bir kutu'
+      OnClick = miAddFrequentClick
+    end
     object miDeskSep1: TMenuItem
       Caption = '-'
+    end
+    object miUndo: TMenuItem
+      Caption = 'Geri al'
+      ShortCut = 16474
+      OnClick = miUndoClick
+    end
+    object miRedo: TMenuItem
+      Caption = 'Yinele'
+      ShortCut = 16473
+      OnClick = miRedoClick
+    end
+    object miAlignIcons: TMenuItem
+      Caption = 'Simgeleri hizala'
+      OnClick = miAlignIconsClick
     end
     object miTheme: TMenuItem
       Caption = 'G'#246'r'#252'n'#252'm ve arka plan...'
@@ -94,6 +113,10 @@ object RadDeskMenus: TRadDeskMenus
       Caption = 'A'#231
       Default = True
       OnClick = miItemOpenClick
+    end
+    object miItemLocation: TMenuItem
+      Caption = 'Dosyan'#305'n konumunu a'#231
+      OnClick = miItemLocationClick
     end
     object miItemRename: TMenuItem
       Caption = 'Yeniden adland'#305'r...'

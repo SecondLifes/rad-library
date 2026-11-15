@@ -24,6 +24,20 @@ that break something else in the kit.
 
 ## [Unreleased]
 
+### Added — masaüstü: geri al, çoklu seçim, sık kullanılanlar, simgeleri hizala
+
+- `rad.desktop.view`:
+  - Geri al / yinele: `Undo`, `Redo`, `CanUndo`, `CanRedo`, `ClearUndo`; Ctrl+Z, Ctrl+Y, Ctrl+Shift+Z. Her `Changed` düzenin JSON'unu 20 adımlık yığına koyar. "Varsayılana dön" de geri alınabilir.
+  - Çoklu seçim: Ctrl+tık, boş masaüstünden çerçeve (`dmLasso`, `LassoRect`), Ctrl+A, Esc. `IsSelected`, `SelectedItems`, `SelectItems`, `SelectAll`, `RemoveItems`. Seçili kutucuklar birlikte sürüklenir; hayalette sayı görünür.
+  - `AddFrequent`: `TRADCommands.Frequent`'ten "Sık kullanılanlar" kutusu.
+  - `AlignIcons`, çekirdekte saf mantığıyla `TRadDeskGrid.ArrangeIcons`.
+  - `TRadDeskFiles.Portable`, `Expand`, `ExplorerArgs`, `Reveal`; `TRADDesktopView.RevealItem`, sanal `RevealFile`. Profil altındaki dosya yolları `%USERPROFILE%` ile saklanır.
+- `rad.desktop.dialogs` (DFM): masaüstü menüsüne "Sık kullanılanlar grubu ekle", "Geri al", "Yinele", "Simgeleri hizala"; öğe menüsüne "Dosyanın konumunu aç"; birden çok öğe seçiliyken "Seçilen N öğeyi kaldır".
+
+### Fixed — masaüstü
+
+- Tek başına duran bir ikonun öğesi kaldırılınca boş, görünmez ikon grubu ızgarada yer kaplamaya devam ediyordu. Artık boş ikon grupları silinir.
+
 ### Added — masaüstü: dosya kısayolları, çift tıklamayla açma
 
 - `rad.desktop.core`: `TRadDeskItemKind` sonuna `dkFile` eklendi (JSON `"file"`, `Target` = yol, 1x1 kutucuk). `TRadDeskSettings.SingleClick` (JSON `singleClick`, varsayılan False).

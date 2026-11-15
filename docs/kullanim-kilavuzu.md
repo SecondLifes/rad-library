@@ -146,6 +146,10 @@ Desktop1.RegisterWidget(TRadDeskFuncWidget.Create('ciro', 'Günlük ciro', dsWid
 Koddan kullanılan metotlar:
 - Grup ve kutucuk ekleme: `NewGroup`, `AddShortcuts(Grup, Kimlikler)`, `AddLooseShortcuts`, `AddFiles(Grup, Yollar)`, `AddLooseFiles(Yollar, Hücre)`, `AddWidget`, `AddDashboard`.
 - `DropFiles(Yollar, Nokta)`: Gezgin'den bırakılan dosyaları ekler; `Locked` ya da `AllowFiles = False` iken bir şey yapmaz.
+- Geri al: `Undo`, `Redo`, `CanUndo`, `CanRedo`, `ClearUndo`.
+- Seçim: `IsSelected(Kimlik)`, `SelectedItems`, `SelectItems(Kimlikler)`, `SelectAll`, `RemoveItems(Öğeler)` (tek onayla).
+- `AddFrequent(Hücre)`: en çok çalıştırılan 8 komuttan "Sık kullanılanlar" kutusu; hiç kullanım yoksa nil.
+- `AlignIcons`: masaüstündeki ikonları hizalar. `RevealItem(Öğe)`: dosya kısayolunun dosyasını Gezgin'de seçili gösterir.
 - Diğerleri: `RemoveGroup`, `RemoveItem`, `RefreshAllWidgets`, `EditAppearance` (Görünüm penceresi), `ApplySettings(TRadDeskSettings)`, `SaveSnapshot(PngDosyası)`.
 - Düzeni kodla değiştirdiyseniz `Changed` çağırın (`OnChange` tetiklenir, kayıt zamanlanır). Yalnız veri ya da yetki değiştiyse `Rebuild` yeter.
 
@@ -165,10 +169,26 @@ Koddan kullanılan metotlar:
   - `CaptionPlate`: duvar kağıdındaki kısayol yazısının arkasına yumuşak bir zemin. Koyu yazıya açık, açık yazıya koyu zemin çizilir.
 - Duvar kağıdındaki kısayol yazısının gölgesi yazının tersidir: koyu yazıya açık, açık yazıya koyu. Önceden her zaman siyahtı ve açık duvar kağıdında yazıyı çift gösteriyordu.
 - **Açma: çift tıklama.** Kısayol, dosya, widget ve klasör grubu Windows masaüstündeki gibi çift tıklamayla açılır; tek tıklama yalnız seçer. Görünüm → Genel → "Tek tıklamayla aç" (`TRadDeskSettings.SingleClick`) tek tıklamaya döndürür. O kipte çift tıklamanın ikinci basışı bir şey yapmaz, form iki kez açılmaz. Enter her iki kipte de açar.
+- **Geri al:** Ctrl+Z geri alır, Ctrl+Y (ya da Ctrl+Shift+Z) yineler; masaüstü menüsünde de "Geri al" ve "Yinele" var.
+  - Son 20 düzen değişikliğini kapsar: taşıma, ekleme, kaldırma, yeniden adlandırma, renk, görünüm ayarları ve "Varsayılana dön". Geri alınan değişiklik de kaydedilir.
+  - Geçmiş `LoadState`'te (form açılınca) sıfırlanır; `Locked` iken geri alma da kapalıdır.
+  - Düzeni kodla değiştirip `Changed` çağırırsanız o da bir adım olur. Yalnız `Rebuild` çağırırsanız geri almanın başlangıç noktası eski kalır; `ClearUndo` ile yenileyin.
+  - Host formun ana menüsünde Ctrl+Z kısayolu varsa tuşu form önce alır; masaüstü menüsü yine çalışır.
+- **Çoklu seçim** (Windows masaüstü gibi):
+  - Ctrl+tık ekler ya da çıkarır; tık tek öğe seçer; boş masaüstünden sürükleyince çizilen çerçeve dokunduğu kutucukları seçer (Ctrl ile eskilerine ekler). Ctrl+A hepsini seçer, Esc bırakır, ok tuşları seçimi taşır.
+  - Seçili bir kutucuğu sürüklemek hepsini taşır; hayaletin köşesinde sayı görünür.
+    - Kutuya, klasöre ya da açık panele bırakılırsa hepsi oraya girer.
+    - Boş masaüstüne bırakılırsa her biri birbirine göre yerini korur; kutudan çıkanlar ikon olur.
+    - Tek başına bir ikonun üzerine bırakılırsa hepsi onunla birlikte yeni bir klasör olur.
+  - Delete ya da sağ tık → "Seçilen N öğeyi kaldır" tek onayla siler. Seçim dışındaki bir kutucuğa sağ tık önce onu seçer.
+- **Sık kullanılanlar:** masaüstü menüsü → "Sık kullanılanlar grubu ekle". `Commands`'ın kullanım sayılarından en çok açılan 8 komutla bir kutu kurar. Kendini güncellemez: anlık bir kopyadır, kullanıcı onu her kutu gibi düzenler.
+- **Simgeleri hizala:** masaüstü menüsü. Tek başına duran ikonları, durdukları alanın sol üstünden başlayarak okuma sırasına göre (önce sol, sonra üst) sütun sütun dizer; kutuların üstüne binmez. Kutu ve klasörlere dokunmaz.
 - **Dosya kısayolları** (`dkFile`, `Target` = tam yol):
   - Eklemek için masaüstünde ya da bir grupta sağ tık → "Dosya ekle..." (çoklu seçim) ya da Gezgin'den sürükleyip bırakın. Gruba bırakılan gruba, boş yere bırakılan tek başına ikon olur.
   - Çift tıklama dosyayı Windows'un varsayılan programıyla açar (`ShellExecuteEx`, varsayılan fiil): Excel, PDF, klasör, `.exe`, `.lnk`. Açılamazsa hatayı Windows gösterir.
   - Başlık uzantısız dosya adıdır; klasör adının tamamı kalır. Yeniden adlandırılabilir. İpucunda tam yol görünür.
+  - Kullanıcı profilinin (ya da Public) altındaki yol `%USERPROFILE%\...` olarak saklanır; düzen kullanıcıyla başka makineye gidince orada da bulunur. Açarken, ikon ve durum için değişken açılır (`TRadDeskFiles.Portable`/`Expand`).
+  - Sağ tık → "Dosyanın konumunu aç": Gezgin dosya seçili açılır; dosya yoksa en yakın var olan klasör açılır.
   - İkon Windows'un ikonudur, sistem boyutlarından (16/32/48) kutucuğa sığan en büyüğü, büyütülmeden çizilir.
   - Bulunamayan dosya türünün ikonuyla, soluk ve "!" işaretiyle çizilir; silinmez (USB bellek geri takılabilir).
   - Ağ yolları (`\\sunucu\...`, ağ sürücüsü) diskte aranmaz, her zaman var sayılır. Kopan bir paylaşım her çizimde arayüzü dondurmasın diye.

@@ -20,6 +20,7 @@ uses
   Vcl.ImgList,
   Winapi.GDIPAPI,
   Winapi.GDIPOBJ,
+  mormot.core.base,
   mormot.core.variants,
   rad.formstate.core,
   rad.formstate.store,
@@ -31,7 +32,8 @@ uses
 type
   TRadDeskHitKind = (hkNone, hkDesktop, hkGroupTitle, hkGroupBody, hkGroupGrip, hkFolder, hkPanel, hkItem);
   TRadDeskEffects = (deAuto, deFull, deReduced);
-  TRadDeskDragMode = (dmNone, dmItem, dmGroup, dmResize);
+  /// <summary>dmLasso: a frame drawn from the empty desktop selects the tiles it touches.</summary>
+  TRadDeskDragMode = (dmNone, dmItem, dmGroup, dmResize, dmLasso);
 
   TRadDeskHit = record
     Kind: TRadDeskHitKind;
@@ -88,6 +90,16 @@ type
     class function CaptionOf(const APath: string; AFolder: Boolean): string; static;
     /// <summary>Opens with the default verb, like a double click in Explorer; the shell shows its own errors.</summary>
     class function Open(AWnd: HWND; const APath: string): Boolean; static;
+    /// <summary>A path under the user's profile (or Public) as '%USERPROFILE%\...', so a layout that follows
+    /// the user to another machine still finds it.</summary>
+    class function Portable(const APath: string): string; static;
+    /// <summary>Environment variables expanded ('%USERPROFILE%\Desktop' to 'C:\Users\ali\Desktop').</summary>
+    class function Expand(const APath: string): string; static;
+    /// <summary>explorer.exe arguments that show APath selected; a missing file opens its nearest existing
+    /// folder; '' when nothing is left.</summary>
+    class function ExplorerArgs(const APath: string): string; static;
+    /// <summary>Opens Explorer on ExplorerArgs.</summary>
+    class function Reveal(AWnd: HWND; const APath: string): Boolean; static;
   end;
 
   /// <remarks>Keeps the user's layout as an IRadStateful: list it in the form's TRadPropertiesStore.Items.
@@ -139,6 +151,13 @@ type
     FPressPoint: TPoint;
     FPressed: Boolean;
     FPressDouble: Boolean;
+    FPressCtrl: Boolean;
+    FSelection: TList<string>;
+    FLassoBase: TArray<string>;
+    FLasso: TRect;
+    FUndo: TList<RawUtf8>;
+    FRedo: TList<RawUtf8>;
+    FLastJson: RawUtf8;
     FDragMode: TRadDeskDragMode;
     FDragPoint: TPoint;
     FDragOffset: TPoint;
@@ -214,6 +233,7 @@ type
     procedure PaintEmptyHint(G: TGPGraphics);
     procedure PaintOverlay(G: TGPGraphics);
     procedure PaintDragGhost(G: TGPGraphics);
+    procedure PaintGhostImage(G: TGPGraphics; ARadius: Single);
     procedure PaintScrollHint(G: TGPGraphics);
     function TileIconRect(const ATile: TRadDeskTileView): TRect;
     function AccentOf(AGroup: TRadDeskGroup): Cardinal;
@@ -227,6 +247,18 @@ type
     procedure AddItems(AGroup: TRadDeskGroup; AKind: TRadDeskItemKind; const ATargets: TArray<string>);
     procedure AddLooseItems(AKind: TRadDeskItemKind; const ATargets: TArray<string>; const ACell: TPoint);
     procedure DropTargets(AKind: TRadDeskItemKind; const ATargets: TArray<string>; const APoint: TPoint);
+    procedure Commit;
+    procedure RecordUndo;
+    procedure RestoreJson(const AJson: RawUtf8);
+    procedure SetSelection(const AIds: TArray<string>);
+    procedure ToggleSelected(const AItemId: string);
+    procedure UpdateLasso(const APoint: TPoint);
+    procedure DropItems(const APoint: TPoint);
+    procedure DropManyOnDesktop(const AIds: TArray<string>);
+    procedure MoveMany(const AIds: TArray<string>; ATarget: TRadDeskGroup; AIndex: Integer);
+    procedure DeleteEmptyIcons;
+    function OriginCell(const AItemId: string): TPoint;
+    function StoredTarget(AKind: TRadDeskItemKind; const ATarget: string): string;
     function WidgetData(AItem: TRadDeskItem): TRadDeskWidgetData;
     procedure RefreshWidgets(AForce: Boolean);
     procedure SyncTimer;
@@ -241,7 +273,7 @@ type
     procedure EndDrag;
     procedure StartDrag;
     procedure DropItem(const APoint: TPoint);
-    procedure DropOnIcon(ASource, ATarget: TRadDeskGroup; const AItemId: string);
+    procedure DropOnIcon(ATarget: TRadDeskGroup; const AItemIds: TArray<string>);
     procedure DropOnDesktop(ASource: TRadDeskGroup; const AItemId: string);
     procedure PlaceGroup(AGroup: TRadDeskGroup; const ACell: TPoint);
     function NewIcon(AKind: TRadDeskItemKind; const ATarget: string; const ACell: TPoint): TRadDeskGroup;
@@ -250,6 +282,7 @@ type
     function DropIndex(AGroup: TRadDeskGroup; const APoint: TPoint): Integer;
     procedure ClickHit(const AHit: TRadDeskHit; ADouble: Boolean);
     procedure MoveFocus(ADir: TRadDeskDirection);
+    function ControlKey(AKey: Word; AShift: TShiftState): Boolean;
     procedure FindByText(AChar: Char);
     procedure ScrollBy(ADelta: Integer);
     procedure ShowContextMenu(const AHit: TRadDeskHit; const AScreen: TPoint);
@@ -261,6 +294,8 @@ type
     procedure CreateWnd; override;
     /// <summary>Opens a file shortcut through the shell; override to open it some other way.</summary>
     function OpenFile(const APath: string): Boolean; virtual;
+    /// <summary>Shows a file shortcut's file in Explorer; override to show it some other way.</summary>
+    function RevealFile(const APath: string): Boolean; virtual;
     procedure Paint; override;
     procedure Resize; override;
     procedure MouseDown(Button: TMouseButton; Shift: TShiftState; X, Y: Integer); override;
@@ -328,6 +363,29 @@ type
     /// <summary>Asks through OnConfirm (or a message box), then removes.</summary>
     function RemoveGroup(AGroup: TRadDeskGroup): Boolean;
     function RemoveItem(AItem: TRadDeskItem): Boolean;
+    /// <summary>Asks once for all of them, then removes them.</summary>
+    function RemoveItems(const AItems: TArray<TRadDeskItem>): Boolean;
+    /// <summary>Steps back through the last layout changes (moves, adds, removals, look, reset); Ctrl+Z.</summary>
+    function Undo: Boolean;
+    /// <summary>Steps forward again after Undo; Ctrl+Y.</summary>
+    function Redo: Boolean;
+    function CanUndo: Boolean;
+    function CanRedo: Boolean;
+    /// <summary>Forgets the history: the current layout becomes the point Undo stops at. LoadState does it.</summary>
+    procedure ClearUndo;
+    function IsSelected(const AItemId: string): Boolean;
+    /// <summary>Selected items still on the desktop, in the order they were selected.</summary>
+    function SelectedItems: TArray<TRadDeskItem>;
+    procedure SelectItems(const AIds: TArray<string>);
+    /// <summary>Every visible tile; Ctrl+A.</summary>
+    procedure SelectAll;
+    /// <summary>Shows a file shortcut's file selected in Explorer.</summary>
+    function RevealItem(AItem: TRadDeskItem): Boolean;
+    /// <summary>A box with the most used commands (Commands' usage counts) at ACell; nil when nothing was
+    /// used yet. A snapshot: the user arranges it like any other group.</summary>
+    function AddFrequent(const ACell: TPoint): TRadDeskGroup;
+    /// <summary>Lines the icons on the desktop up in columns from the top-left of their area.</summary>
+    procedure AlignIcons;
     function Confirm(const AMessage: string): Boolean;
     /// <summary>Fetches every widget now.</summary>
     procedure RefreshAllWidgets;
@@ -357,6 +415,8 @@ type
     property PanelGroup: TRadDeskGroup read FPanelGroup;
     property PanelRect: TRect read GetPanelRect;
     property DragMode: TRadDeskDragMode read FDragMode;
+    /// <summary>The selection frame while dmLasso, in client pixels.</summary>
+    property LassoRect: TRect read FLasso;
     property ScrollY: Integer read FScrollY;
   published
     property Align;
@@ -409,9 +469,9 @@ uses
   Vcl.Dialogs,
   dxMessageDialog,
   Vcl.Imaging.pngimage,
-  mormot.core.base,
   mormot.core.unicode,
   mormot.core.log,
+  rad.search.core,
   rad.formstate.component,
   rad.desktop.appearance,
   rad.desktop.dialogs;
@@ -463,6 +523,14 @@ const
   CHintEmptyGroup = 'Sağ tıklayıp kısayol ekleyin ya da buraya sürükleyin.';
   CNewGroupTitle = 'Yeni grup';
   CNewFolderTitle = 'Yeni klasör';
+  CFrequentTitle = 'Sık kullanılanlar';
+  CFrequentCount = 8;
+  CUndoDepth = 20;
+  CSelectAlpha = $40;
+  CLassoAlpha = $28;
+  CPortableVars: array[0..1] of string = ('USERPROFILE', 'PUBLIC');
+  SRemoveOne = '"%s" kaldırılsın mı?';
+  SRemoveMany = 'Seçilen %d öğe kaldırılsın mı?';
 
 { TRadDeskHit }
 
@@ -516,18 +584,21 @@ begin
 end;
 
 function TRadDeskFiles.State(const APath: string): TRadDeskFileState;
+var
+  LPath: string;
 begin
-  if FStates.TryGetValue(APath, Result) then
+  LPath := Expand(APath);
+  if FStates.TryGetValue(LPath, Result) then
     Exit;
-  if IsNetworkPath(APath) then
+  if IsNetworkPath(LPath) then
     Result := fsRemote
-  else if DirectoryExists(APath) then
+  else if DirectoryExists(LPath) then
     Result := fsFolder
-  else if FileExists(APath) then
+  else if FileExists(LPath) then
     Result := fsFile
   else
     Result := fsMissing;
-  FStates.Add(APath, Result);
+  FStates.Add(LPath, Result);
 end;
 
 function TRadDeskFiles.Icon(const APath: string; AMax: Integer; out ASize: Integer): HICON;
@@ -542,7 +613,7 @@ begin
   while (I > 0) and (CShellIconSizes[I] > AMax) do
     Dec(I);
   ASize := CShellIconSizes[I];
-  LKey := IntToStr(ASize) + '|' + APath;
+  LKey := IntToStr(ASize) + '|' + Expand(APath);
   if FIcons.TryGetValue(LKey, Result) then
     Exit;
   Result := 0;
@@ -555,7 +626,7 @@ begin
     LAttr := FILE_ATTRIBUTE_NORMAL;
   end;
   LInfo := Default(TSHFileInfo);
-  if (SHGetFileInfo(PChar(APath), LAttr, LInfo, SizeOf(LInfo), LFlags) <> 0) and
+  if (SHGetFileInfo(PChar(Expand(APath)), LAttr, LInfo, SizeOf(LInfo), LFlags) <> 0) and
     Succeeded(SHGetImageList(CShellIconLists[I], IID_IImageList, Pointer(LList))) then
     Result := ImageList_GetIcon(HIMAGELIST(NativeUInt(Pointer(LList))), LInfo.iIcon, ILD_TRANSPARENT);
   FIcons.Add(LKey, Result);
@@ -567,10 +638,10 @@ var
   LKey: string;
   LIcon: HICON;
 begin
-  FStates.Remove(APath);
+  FStates.Remove(Expand(APath));
   for LSize in CShellIconSizes do
   begin
-    LKey := IntToStr(LSize) + '|' + APath;
+    LKey := IntToStr(LSize) + '|' + Expand(APath);
     if FIcons.TryGetValue(LKey, LIcon) then
     begin
       if LIcon <> 0 then
@@ -582,26 +653,80 @@ end;
 
 class function TRadDeskFiles.CaptionOf(const APath: string; AFolder: Boolean): string;
 begin
-  Result := ExtractFileName(ExcludeTrailingPathDelimiter(APath));
+  Result := ExtractFileName(ExcludeTrailingPathDelimiter(Expand(APath)));
   if not AFolder then
     Result := ChangeFileExt(Result, '');
   if Result = '' then
-    Result := APath; // a drive root such as 'D:\'
+    Result := Expand(APath); // a drive root such as 'D:\'
 end;
 
 class function TRadDeskFiles.Open(AWnd: HWND; const APath: string): Boolean;
 var
   LInfo: TShellExecuteInfo;
-  LDir: string;
+  LDir, LPath: string;
 begin
-  LDir := ExtractFileDir(APath);
+  LPath := Expand(APath);
+  LDir := ExtractFileDir(LPath);
   LInfo := Default(TShellExecuteInfo);
   LInfo.cbSize := SizeOf(LInfo);
   LInfo.Wnd := AWnd;
-  LInfo.lpFile := PChar(APath);
+  LInfo.lpFile := PChar(LPath);
   LInfo.lpDirectory := PChar(LDir);
   LInfo.nShow := SW_SHOWNORMAL;
   Result := ShellExecuteEx(@LInfo);
+end;
+
+class function TRadDeskFiles.Portable(const APath: string): string;
+var
+  LVar, LValue: string;
+begin
+  Result := APath;
+  for LVar in CPortableVars do
+  begin
+    LValue := ExcludeTrailingPathDelimiter(GetEnvironmentVariable(LVar));
+    // Whole folder names only: C:\Users\ali must not match C:\Users\aliveli.
+    if (LValue <> '') and APath.StartsWith(LValue, True) and
+      ((Length(APath) = Length(LValue)) or (APath.Chars[Length(LValue)] = PathDelim)) then
+      Exit('%' + LVar + '%' + APath.Substring(Length(LValue)));
+  end;
+end;
+
+class function TRadDeskFiles.Expand(const APath: string): string;
+var
+  LLen: DWORD;
+begin
+  if not APath.Contains('%') then
+    Exit(APath);
+  LLen := ExpandEnvironmentStrings(PChar(APath), nil, 0);
+  if LLen = 0 then
+    Exit(APath);
+  SetLength(Result, LLen);
+  LLen := ExpandEnvironmentStrings(PChar(APath), PChar(Result), LLen);
+  SetLength(Result, Max(0, Integer(LLen) - 1));
+end;
+
+class function TRadDeskFiles.ExplorerArgs(const APath: string): string;
+var
+  LPath, LDir: string;
+begin
+  LPath := ExcludeTrailingPathDelimiter(Expand(APath));
+  if FileExists(LPath) or DirectoryExists(LPath) then
+    Exit('/select,"' + LPath + '"');
+  LDir := ExtractFileDir(LPath);
+  while (LDir <> '') and not DirectoryExists(LDir) and (ExtractFileDir(LDir) <> LDir) do
+    LDir := ExtractFileDir(LDir);
+  if (LDir <> '') and DirectoryExists(LDir) then
+    Result := '"' + LDir + '"'
+  else
+    Result := '';
+end;
+
+class function TRadDeskFiles.Reveal(AWnd: HWND; const APath: string): Boolean;
+var
+  LArgs: string;
+begin
+  LArgs := ExplorerArgs(APath);
+  Result := (LArgs <> '') and (ShellExecute(AWnd, 'open', 'explorer.exe', PChar(LArgs), nil, SW_SHOWNORMAL) > 32);
 end;
 
 { TRADDesktopView }
@@ -636,6 +761,9 @@ begin
   FAllowDashboards := True;
   FAllowFiles := True;
   FFiles := TRadDeskFiles.Create;
+  FSelection := TList<string>.Create;
+  FUndo := TList<RawUtf8>.Create;
+  FRedo := TList<RawUtf8>.Create;
   FThemeKind := tkSkin;
   FTheme := TRadDeskTheme.ForKind(FThemeKind);
   Font.Name := 'Segoe UI';
@@ -650,6 +778,7 @@ begin
   FSaveTimer.Enabled := False;
   FSaveTimer.Interval := SaveDelayMs;
   FSaveTimer.OnTimer := SaveTimerTick;
+  FLastJson := FLayout.ToJson;
 end;
 
 destructor TRADDesktopView.Destroy;
@@ -675,6 +804,9 @@ begin
   FLayout.Free;
   FOwnWidgets.Free;
   FFiles.Free;
+  FSelection.Free;
+  FUndo.Free;
+  FRedo.Free;
   inherited Destroy;
 end;
 
@@ -918,6 +1050,80 @@ begin
 end;
 
 procedure TRADDesktopView.Changed;
+begin
+  RecordUndo;
+  Commit;
+end;
+
+procedure TRADDesktopView.RecordUndo;
+var
+  LNow: RawUtf8;
+begin
+  LNow := FLayout.ToJson;
+  if LNow = FLastJson then
+    Exit;
+  FUndo.Add(FLastJson);
+  if FUndo.Count > CUndoDepth then
+    FUndo.Delete(0);
+  FRedo.Clear;
+  FLastJson := LNow;
+end;
+
+procedure TRADDesktopView.RestoreJson(const AJson: RawUtf8);
+begin
+  // FromJson frees every group and item: nothing may still point into the old ones.
+  FPanelGroup := nil;
+  FPress := TRadDeskHit.None;
+  FSelection.Clear;
+  FLayout.FromJson(AJson);
+  FLastJson := FLayout.ToJson;
+  Commit;
+end;
+
+function TRADDesktopView.CanUndo: Boolean;
+begin
+  Result := (FUndo.Count > 0) and not FLocked;
+end;
+
+function TRADDesktopView.CanRedo: Boolean;
+begin
+  Result := (FRedo.Count > 0) and not FLocked;
+end;
+
+function TRADDesktopView.Undo: Boolean;
+var
+  LJson: RawUtf8;
+begin
+  Result := CanUndo;
+  if not Result then
+    Exit;
+  LJson := FUndo.Last;
+  FUndo.Delete(FUndo.Count - 1);
+  FRedo.Add(FLastJson);
+  RestoreJson(LJson);
+end;
+
+function TRADDesktopView.Redo: Boolean;
+var
+  LJson: RawUtf8;
+begin
+  Result := CanRedo;
+  if not Result then
+    Exit;
+  LJson := FRedo.Last;
+  FRedo.Delete(FRedo.Count - 1);
+  FUndo.Add(FLastJson);
+  RestoreJson(LJson);
+end;
+
+procedure TRADDesktopView.ClearUndo;
+begin
+  FUndo.Clear;
+  FRedo.Clear;
+  FLastJson := FLayout.ToJson;
+end;
+
+procedure TRADDesktopView.Commit;
 begin
   // The layout may have freed what this points to.
   FHot := TRadDeskHit.None;
@@ -1885,6 +2091,15 @@ var
   LView: TRadDeskGroupView;
   R: TGPRectF;
 begin
+  for I := 0 to FTiles.Count - 1 do
+    if IsSelected(FTiles[I].Item.Id) then
+      TRadDeskDraw.FillRound(G, TRadDeskDraw.RectF(FTiles[I].Rect), Px(CTileRadius),
+        TRadDeskDraw.WithAlpha(FTheme.Focus, CSelectAlpha));
+  if not FLasso.IsEmpty then
+  begin
+    TRadDeskDraw.FillRound(G, TRadDeskDraw.RectF(FLasso), Px(2), TRadDeskDraw.WithAlpha(FTheme.Focus, CLassoAlpha));
+    TRadDeskDraw.StrokeRound(G, TRadDeskDraw.RectF(FLasso), Px(2), Px(1), FTheme.Focus);
+  end;
   if FHot.Kind = hkItem then
   begin
     I := TileIndexOf(FHot.Item.Id);
@@ -1958,10 +2173,6 @@ end;
 procedure TRADDesktopView.PaintDragGhost(G: TGPGraphics);
 var
   LTarget: TRect;
-  R: TGPRectF;
-  LPath: TGPGraphicsPath;
-  LAttr: TGPImageAttributes;
-  LMatrix: TColorMatrix;
   LRadius: Single;
 begin
   if FDragMode = dmItem then
@@ -1982,6 +2193,18 @@ begin
   end;
   if not Assigned(FGhost) then
     Exit;
+  PaintGhostImage(G, LRadius);
+end;
+
+procedure TRADDesktopView.PaintGhostImage(G: TGPGraphics; ARadius: Single);
+var
+  R, LBadge: TGPRectF;
+  LPath: TGPGraphicsPath;
+  LAttr: TGPImageAttributes;
+  LMatrix: TColorMatrix;
+  LRadius: Single;
+begin
+  LRadius := ARadius;
   // The ghost follows the cursor pixel by pixel; only the target snaps.
   R := MakeRect(Single(FDragPoint.X - FDragOffset.X), FDragPoint.Y - FDragOffset.Y, FGhostRect.Width,
     FGhostRect.Height);
@@ -2002,6 +2225,14 @@ begin
   finally
     LPath.Free;
     LAttr.Free;
+  end;
+  // Several tiles travel together: the count on the ghost, as Explorer shows it.
+  if (FDragMode = dmItem) and (FSelection.Count > 1) then
+  begin
+    LBadge := MakeRect(R.X + R.Width - Px(14), R.Y - Px(6), Px(22), Px(22));
+    TRadDeskDraw.FillRound(G, LBadge, Px(11), FTheme.Focus);
+    TRadDeskDraw.Text(G, IntToStr(FSelection.Count), TextFont, FontPx(11), FontStyleBold, LBadge, $FFFFFFFF,
+      StringAlignmentCenter, StringAlignmentCenter, False);
   end;
 end;
 
@@ -2188,7 +2419,7 @@ begin
     if I >= 0 then
       LHint := FTiles[I].Caption;
     if FHot.Item.Kind = dkFile then
-      LHint := LHint + sLineBreak + FHot.Item.Target;
+      LHint := LHint + sLineBreak + TRadDeskFiles.Expand(FHot.Item.Target);
   end
   else if (FHot.Kind in [hkFolder, hkGroupTitle]) and Assigned(FHot.Group) then
     LHint := FHot.Group.Title;
@@ -2237,8 +2468,18 @@ begin
   FPressPoint := Point(X, Y);
   FPressed := True;
   FPressDouble := ssDouble in Shift;
-  if (FPress.Kind = hkItem) then
+  FPressCtrl := ssCtrl in Shift;
+  if FPress.Kind = hkItem then
+  begin
     FFocusId := FPress.Item.Id;
+    // Ctrl+click adds or takes out; a plain press on a selected tile keeps the selection for a drag.
+    if FPressCtrl then
+      ToggleSelected(FPress.Item.Id)
+    else if not IsSelected(FPress.Item.Id) then
+      SetSelection([FPress.Item.Id]);
+  end
+  else if (FPress.Kind = hkDesktop) and not FPressCtrl then
+    SetSelection([]);
   Invalidate;
 end;
 
@@ -2271,6 +2512,14 @@ begin
     hkItem: FDragMode := dmItem;
     hkGroupTitle, hkFolder: FDragMode := dmGroup;
     hkGroupGrip: FDragMode := dmResize;
+    hkDesktop:
+      begin
+        FDragMode := dmLasso;
+        FLassoBase := nil;
+        if FPressCtrl then
+          FLassoBase := FSelection.ToArray;
+        Exit;
+      end;
   else
     FDragMode := dmNone;
   end;
@@ -2320,7 +2569,9 @@ begin
   if FPressed and (FDragMode = dmNone) and not FLocked and ((Abs(X - FPressPoint.X) > Mouse.DragThreshold) or
     (Abs(Y - FPressPoint.Y) > Mouse.DragThreshold)) then
     StartDrag;
-  if FDragMode <> dmNone then
+  if FDragMode = dmLasso then
+    UpdateLasso(Point(X, Y))
+  else if FDragMode <> dmNone then
   begin
     FDragPoint := Point(X, Y);
     // Repaint only where the ghost and the target were and are: smooth on big screens and over RDP.
@@ -2347,9 +2598,15 @@ begin
       dmItem: DropItem(Point(X, Y));
       dmGroup: DropGroup(Point(X, Y));
       dmResize: DropResize(Point(X, Y));
+      dmLasso: ;
     else
-      if SameHit(HitTest(Point(X, Y)), FPress) then
+      if SameHit(HitTest(Point(X, Y)), FPress) and not FPressCtrl then
+      begin
+        // A click (no drag) on one of several selected tiles selects just that one, as in Explorer.
+        if FPress.Kind = hkItem then
+          SetSelection([FPress.Item.Id]);
         ClickHit(FPress, FPressDouble);
+      end;
     end;
   finally
     EndDrag;
@@ -2359,6 +2616,7 @@ end;
 procedure TRADDesktopView.EndDrag;
 begin
   FDragMode := dmNone;
+  FLasso := TRect.Empty;
   FPress := TRadDeskHit.None;
   FreeAndNil(FGhost);
   FGhostRect := TRect.Empty;
@@ -2450,21 +2708,21 @@ begin
   Result := -1;
 end;
 
-procedure TRADDesktopView.DropOnIcon(ASource, ATarget: TRadDeskGroup; const AItemId: string);
+procedure TRADDesktopView.DropOnIcon(ATarget: TRadDeskGroup; const AItemIds: TArray<string>);
 var
   LFolder: TRadDeskGroup;
   LCell: TPoint;
+  LId: string;
 begin
-  // Icon on icon makes a folder of the two, the way a phone home screen does.
+  // Icon on icon makes a folder of them, the way a phone home screen does.
   LCell := Point(ATarget.Col, ATarget.Row);
   LFolder := FLayout.AddGroup(CNewFolderTitle, gsFolder);
   LFolder.Col := LCell.X;
   LFolder.Row := LCell.Y;
   FLayout.MoveItem(ATarget.Items[0].Id, LFolder, -1);
-  FLayout.MoveItem(AItemId, LFolder, -1);
-  FLayout.DeleteGroup(ATarget.Id);
-  if Assigned(ASource) and (ASource.Style = gsIcon) and (ASource.Items.Count = 0) then
-    FLayout.DeleteGroup(ASource.Id);
+  for LId in AItemIds do
+    FLayout.MoveItem(LId, LFolder, -1);
+  DeleteEmptyIcons;
   PlaceGroup(LFolder, LCell);
 end;
 
@@ -2492,6 +2750,11 @@ var
   LIndex: Integer;
 begin
   LItemId := FPress.Item.Id;
+  if (FSelection.Count > 1) and IsSelected(LItemId) then
+  begin
+    DropItems(APoint);
+    Exit;
+  end;
   LSource := FLayout.GroupOfItem(LItemId, LIndex);
   if not Assigned(LSource) then
     Exit;
@@ -2508,7 +2771,7 @@ begin
       if LHit.Item = FPress.Item then
         Exit
       else if LTarget.Style = gsIcon then
-        DropOnIcon(LSource, LTarget, LItemId)
+        DropOnIcon(LTarget, [LItemId])
       else
         FLayout.MoveItem(LItemId, LTarget, DropIndex(LTarget, APoint));
     hkPanel, hkFolder, hkGroupTitle, hkGroupBody, hkGroupGrip:
@@ -2516,9 +2779,102 @@ begin
   else
     Exit;
   end;
-  if (LSource.Style = gsIcon) and (LSource.Items.Count = 0) and (FLayout.Groups.IndexOf(LSource) >= 0) then
-    FLayout.DeleteGroup(LSource.Id);
+  DeleteEmptyIcons;
   FFocusId := LItemId;
+  Changed;
+end;
+
+function TRADDesktopView.OriginCell(const AItemId: string): TPoint;
+var
+  I: Integer;
+  LRect: TRect;
+begin
+  I := TileIndexOf(AItemId);
+  if I < 0 then
+    Exit(Point(0, 0));
+  if FTiles[I].Group.Style = gsIcon then
+    Exit(Point(FTiles[I].Group.Col, FTiles[I].Group.Row));
+  LRect := FTiles[I].Rect;
+  Result := CellAt(Point(LRect.Left + Cell div 2, LRect.Top + Cell div 2));
+end;
+
+procedure TRADDesktopView.MoveMany(const AIds: TArray<string>; ATarget: TRadDeskGroup; AIndex: Integer);
+var
+  LId: string;
+begin
+  for LId in AIds do
+  begin
+    FLayout.MoveItem(LId, ATarget, AIndex);
+    if AIndex >= 0 then
+      AIndex := ATarget.IndexOfItem(LId) + 1;
+  end;
+end;
+
+// Every tile keeps its place relative to the one under the cursor; tiles out of a box become icons.
+procedure TRADDesktopView.DropManyOnDesktop(const AIds: TArray<string>);
+var
+  LCells: TArray<TPoint>;
+  LShift: TPoint;
+  LSource, LIcon: TRadDeskGroup;
+  LIndex, I: Integer;
+begin
+  SetLength(LCells, Length(AIds));
+  for I := 0 to High(AIds) do
+    LCells[I] := OriginCell(AIds[I]); // before any move: PlaceGroup re-arranges the tiles
+  LShift := CellAt(Point(FDragPoint.X - FDragOffset.X + Cell div 2, FDragPoint.Y - FDragOffset.Y + Cell div 2));
+  LShift := LShift - OriginCell(FPress.Item.Id);
+  for I := 0 to High(AIds) do
+  begin
+    LSource := FLayout.GroupOfItem(AIds[I], LIndex);
+    if not Assigned(LSource) then
+      Continue;
+    LIcon := LSource;
+    if LSource.Style <> gsIcon then
+    begin
+      LIcon := FLayout.AddGroup('', gsIcon);
+      FLayout.MoveItem(AIds[I], LIcon, -1);
+    end;
+    PlaceGroup(LIcon, Point(Max(0, LCells[I].X + LShift.X), Max(0, LCells[I].Y + LShift.Y)));
+  end;
+end;
+
+procedure TRADDesktopView.DropItems(const APoint: TPoint);
+var
+  LHit: TRadDeskHit;
+  LIds: TArray<string>;
+  LItem: TRadDeskItem;
+  LTarget, LSource: TRadDeskGroup;
+  LIndex: Integer;
+begin
+  for LItem in SelectedItems do
+    LIds := LIds + [LItem.Id];
+  LHit := HitTest(APoint);
+  if (LHit.Kind = hkItem) and IsSelected(LHit.Item.Id) then
+  begin
+    // Let go over one of the dragged tiles: icons move on the desktop, a box keeps its tiles.
+    LSource := FLayout.GroupOfItem(LHit.Item.Id, LIndex);
+    if not Assigned(LSource) or (LSource.Style <> gsIcon) then
+      Exit;
+    LHit.Kind := hkDesktop;
+  end;
+  LTarget := LHit.Group;
+  if (LHit.Kind = hkItem) and not Assigned(LTarget) then
+    LTarget := FPanelGroup;
+  if (LHit.Kind <> hkDesktop) and not Assigned(LTarget) then
+    Exit;
+  case LHit.Kind of
+    hkDesktop: DropManyOnDesktop(LIds);
+    hkItem:
+      if LTarget.Style = gsIcon then
+        DropOnIcon(LTarget, LIds)
+      else
+        MoveMany(LIds, LTarget, DropIndex(LTarget, APoint));
+    hkPanel, hkFolder, hkGroupTitle, hkGroupBody, hkGroupGrip: MoveMany(LIds, LTarget, -1);
+  else
+    Exit;
+  end;
+  DeleteEmptyIcons;
+  FFocusId := FPress.Item.Id;
   Changed;
 end;
 
@@ -2576,7 +2932,7 @@ begin
     dkShortcut:
       Result := Assigned(FCommands) and FCommands.Execute(AItem.Target);
     dkFile:
-      Result := FAllowFiles and OpenFile(AItem.Target);
+      Result := FAllowFiles and OpenFile(TRadDeskFiles.Expand(AItem.Target));
     dkDashboard:
       if FAllowDashboards and Assigned(FOnOpenDashboard) then
       begin
@@ -2590,6 +2946,61 @@ begin
         Result := True;
       end;
   end;
+end;
+
+function TRADDesktopView.RevealItem(AItem: TRadDeskItem): Boolean;
+begin
+  Result := Assigned(AItem) and (AItem.Kind = dkFile) and RevealFile(TRadDeskFiles.Expand(AItem.Target));
+end;
+
+function TRADDesktopView.RevealFile(const APath: string): Boolean;
+begin
+  Result := TRadDeskFiles.Reveal(Handle, APath);
+end;
+
+function TRADDesktopView.AddFrequent(const ACell: TPoint): TRadDeskGroup;
+var
+  LHit: TRadSearchHit;
+begin
+  Result := nil;
+  if not Assigned(FCommands) then
+    Exit;
+  for LHit in FCommands.Frequent(CFrequentCount) do
+    if LHit.Provider = RAD_COMMANDS_SEARCH_KEY then
+    begin
+      if not Assigned(Result) then
+        Result := FLayout.AddGroup(CFrequentTitle, gsBox);
+      Result.Items.Add(TRadDeskItem.Create(dkShortcut, LHit.Id));
+    end;
+  if not Assigned(Result) then
+    Exit;
+  PlaceGroup(Result, ACell);
+  Changed;
+end;
+
+procedure TRADDesktopView.AlignIcons;
+var
+  LFixed, LIcons, LDone: TArray<TRect>;
+  LGroups: TArray<TRadDeskGroup>;
+  I: Integer;
+begin
+  NeedArranged;
+  for I := 0 to High(FGroups) do
+    if FGroups[I].Group.Style = gsIcon then
+    begin
+      LIcons := LIcons + [FGroups[I].Cells];
+      LGroups := LGroups + [FGroups[I].Group];
+    end
+    else
+      LFixed := LFixed + [FGroups[I].Cells];
+  LDone := TRadDeskGrid.ArrangeIcons(LFixed, LIcons, GridColumns, Max(1, (ClientHeight + FScrollY) div Cell));
+  for I := 0 to High(LGroups) do
+  begin
+    LGroups[I].Col := LDone[I].Left;
+    LGroups[I].Row := LDone[I].Top;
+  end;
+  if Length(LGroups) > 0 then
+    Changed;
 end;
 
 function TRADDesktopView.OpenFile(const APath: string): Boolean;
@@ -2652,7 +3063,7 @@ begin
   if Length(ATargets) = 0 then
     Exit;
   for I := 0 to High(ATargets) do
-    NewIcon(AKind, ATargets[I], Point(ACell.X + I * RAD_DESK_TILE_CELLS, ACell.Y));
+    NewIcon(AKind, StoredTarget(AKind, ATargets[I]), Point(ACell.X + I * RAD_DESK_TILE_CELLS, ACell.Y));
   Changed;
 end;
 
@@ -2664,8 +3075,16 @@ begin
   if not Assigned(AGroup) or (Length(ATargets) = 0) then
     Exit;
   for LTarget in ATargets do
-    AGroup.Items.Add(TRadDeskItem.Create(AKind, LTarget));
+    AGroup.Items.Add(TRadDeskItem.Create(AKind, StoredTarget(AKind, LTarget)));
   Changed;
+end;
+
+function TRADDesktopView.StoredTarget(AKind: TRadDeskItemKind; const ATarget: string): string;
+begin
+  if AKind = dkFile then
+    Result := TRadDeskFiles.Portable(ATarget)
+  else
+    Result := ATarget;
 end;
 
 procedure TRADDesktopView.AddLooseShortcuts(const AIds: TArray<string>; const ACell: TPoint);
@@ -2748,22 +3167,57 @@ begin
 end;
 
 function TRADDesktopView.RemoveItem(AItem: TRadDeskItem): Boolean;
+begin
+  Result := Assigned(AItem) and RemoveItems([AItem]);
+end;
+
+function TRADDesktopView.RemoveItems(const AItems: TArray<TRadDeskItem>): Boolean;
 var
   LInfo: TRadDeskCommandInfo;
+  LIds: TArray<string>;
+  LId: string;
+  I: Integer;
 begin
-  Result := Assigned(AItem);
+  Result := Length(AItems) > 0;
   if not Result then
     Exit;
-  ResolveItem(AItem, LInfo);
-  Result := Confirm(Format('"%s" kaldırılsın mı?', [LInfo.Caption]));
+  if Length(AItems) = 1 then
+  begin
+    ResolveItem(AItems[0], LInfo);
+    Result := Confirm(Format(SRemoveOne, [LInfo.Caption]));
+  end
+  else
+    Result := Confirm(Format(SRemoveMany, [Length(AItems)]));
   if not Result then
     Exit;
-  FData.Remove(AItem.Id);
-  FDue.Remove(AItem.Id);
-  if FFocusId = AItem.Id then
-    FFocusId := '';
-  FLayout.DeleteItem(AItem.Id);
+  SetLength(LIds, Length(AItems));
+  for I := 0 to High(AItems) do
+    LIds[I] := AItems[I].Id; // the items are freed below
+  for LId in LIds do
+  begin
+    FData.Remove(LId);
+    FDue.Remove(LId);
+    FSelection.Remove(LId);
+    if FFocusId = LId then
+      FFocusId := '';
+    FLayout.DeleteItem(LId);
+  end;
+  DeleteEmptyIcons;
   Changed;
+end;
+
+procedure TRADDesktopView.DeleteEmptyIcons;
+var
+  I: Integer;
+begin
+  // An icon is one item on the desktop; without it the group is an invisible block of cells.
+  for I := FLayout.Groups.Count - 1 downto 0 do
+    if (FLayout.Groups[I].Style = gsIcon) and (FLayout.Groups[I].Items.Count = 0) then
+    begin
+      if FPanelGroup = FLayout.Groups[I] then
+        FPanelGroup := nil;
+      FLayout.DeleteGroup(FLayout.Groups[I].Id);
+    end;
 end;
 
 procedure TRADDesktopView.EditAppearance;
@@ -2867,6 +3321,8 @@ begin
     LUser.Free;
   end;
   CloseFolder;
+  FSelection.Clear;
+  ClearUndo;
   Rebuild;
   RefreshAllWidgets;
   if FOldUser <> '' then
@@ -2912,6 +3368,9 @@ begin
     end;
   end;
   FHasUserLayout := False;
+  FSelection.Clear;
+  // Undoable: Undo brings the user's own layout back (and saves it again).
+  RecordUndo;
   Rebuild;
   RefreshAllWidgets;
   SaveNow; // the record loses the user's section, so the company layer shows next time too
@@ -2970,7 +3429,79 @@ end;
 procedure TRADDesktopView.FocusItem(const AItemId: string);
 begin
   FFocusId := AItemId;
+  if AItemId = '' then
+    SetSelection([])
+  else
+    SetSelection([AItemId]);
+end;
+
+function TRADDesktopView.IsSelected(const AItemId: string): Boolean;
+begin
+  Result := FSelection.Contains(AItemId);
+end;
+
+function TRADDesktopView.SelectedItems: TArray<TRadDeskItem>;
+var
+  LId: string;
+  LGroup: TRadDeskGroup;
+  LIndex: Integer;
+begin
+  Result := nil;
+  for LId in FSelection do
+  begin
+    LGroup := FLayout.GroupOfItem(LId, LIndex);
+    if Assigned(LGroup) then
+      Result := Result + [LGroup.Items[LIndex]];
+  end;
+end;
+
+procedure TRADDesktopView.SelectItems(const AIds: TArray<string>);
+begin
+  SetSelection(AIds);
+end;
+
+procedure TRADDesktopView.SelectAll;
+var
+  LIds: TArray<string>;
+  LTile: TRadDeskTileView;
+begin
+  NeedArranged;
+  for LTile in FTiles do
+    LIds := LIds + [LTile.Item.Id];
+  SetSelection(LIds);
+end;
+
+procedure TRADDesktopView.SetSelection(const AIds: TArray<string>);
+var
+  LId: string;
+begin
+  FSelection.Clear;
+  for LId in AIds do
+    if not FSelection.Contains(LId) then
+      FSelection.Add(LId);
   Invalidate;
+end;
+
+procedure TRADDesktopView.ToggleSelected(const AItemId: string);
+begin
+  if FSelection.Remove(AItemId) < 0 then
+    FSelection.Add(AItemId);
+  Invalidate;
+end;
+
+procedure TRADDesktopView.UpdateLasso(const APoint: TPoint);
+var
+  LIds: TArray<string>;
+  LTile: TRadDeskTileView;
+  LDummy: TRect;
+begin
+  FLasso := TRect.Create(Min(FPressPoint.X, APoint.X), Min(FPressPoint.Y, APoint.Y), Max(FPressPoint.X, APoint.X),
+    Max(FPressPoint.Y, APoint.Y));
+  LIds := FLassoBase;
+  for LTile in FTiles do
+    if IntersectRect(LDummy, LTile.Rect, FLasso) then
+      LIds := LIds + [LTile.Item.Id];
+  SetSelection(LIds);
 end;
 
 { --- keyboard --- }
@@ -3013,7 +3544,7 @@ begin
   else
     LNext := TRadDeskNav.Nearest(LRects, LCurrent, ADir);
   if LNext >= 0 then
-    FocusItem(FTiles[LNext].Item.Id);
+    FocusItem(FTiles[LNext].Item.Id); // the selection follows, as with the arrow keys in Explorer
 end;
 
 procedure TRADDesktopView.KeyDown(var Key: Word; Shift: TShiftState);
@@ -3032,15 +3563,41 @@ begin
       begin
         FDragMode := dmNone;
         FPressed := False;
+        FLasso := TRect.Empty;
+        SetSelection([]);
         CloseFolder;
       end;
     VK_DELETE:
-      if not FLocked then
+      if FLocked then
+        Exit
+      else if FSelection.Count > 0 then
+        RemoveItems(SelectedItems)
+      else
         RemoveItem(LItem);
   else
-    Exit;
+    if not ControlKey(Key, Shift) then
+      Exit;
   end;
   Key := 0;
+end;
+
+// Ctrl+Z, Ctrl+Y (also Ctrl+Shift+Z), Ctrl+A; True when the key was one of them.
+function TRADDesktopView.ControlKey(AKey: Word; AShift: TShiftState): Boolean;
+begin
+  Result := ssCtrl in AShift;
+  if not Result then
+    Exit;
+  case AKey of
+    Ord('Z'):
+      if ssShift in AShift then
+        Redo
+      else
+        Undo;
+    Ord('Y'): Redo;
+    Ord('A'): SelectAll;
+  else
+    Result := False;
+  end;
 end;
 
 procedure TRADDesktopView.FindByText(AChar: Char);
@@ -3102,7 +3659,15 @@ begin
     end;
   end
   else
+  begin
     LHit := HitTest(MousePos);
+    // Right click on a tile outside the selection makes it the selection, as in Explorer.
+    if (LHit.Kind = hkItem) and not IsSelected(LHit.Item.Id) then
+    begin
+      FFocusId := LHit.Item.Id;
+      SetSelection([LHit.Item.Id]);
+    end;
+  end;
   LScreen := ClientToScreen(MousePos);
   ShowContextMenu(LHit, LScreen);
   Handled := True;

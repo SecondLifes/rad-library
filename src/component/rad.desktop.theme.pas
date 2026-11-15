@@ -104,6 +104,11 @@ type
       AStyle: Integer; AWidth, AHeight: Single): Single; static;
     /// <summary>One-line width of AText in pixels.</summary>
     class function TextWidth(G: TGPGraphics; const AText, AFontName: string; ASize: Single; AStyle: Integer): Single; static;
+    /// <summary>Box that AText takes when drawn by Text wrapped, centred, from the top of ARect.</summary>
+    class function TextBounds(G: TGPGraphics; const AText, AFontName: string; ASize: Single; AStyle: Integer;
+      const ARect: TGPRectF): TGPRectF; static;
+    /// <summary>Perceived brightness 0..255 of an ARGB colour.</summary>
+    class function Luma(AArgb: Cardinal): Integer; static;
     /// <summary>Largest size from AMax down to AMin (step 1px) at which AText fits AWidth on one line.</summary>
     class function FitSize(G: TGPGraphics; const AText, AFontName: string; AMax, AMin: Single; AStyle: Integer;
       AWidth: Single): Single; static;
@@ -157,8 +162,9 @@ type
     /// <summary>The same for any skin's painter, active or not.</summary>
     class function PaletteColors(APainter: TcxCustomLookAndFeelPainter): TArray<TRadDeskSkinColor>;
       overload; static;
-    /// <summary>Puts the skin's colors in the first 10 slots (the theme row) of a DevExpress Office
-    /// color gallery set: content, text, the five named colors, purple, pink, teal.</summary>
+    /// <summary>Fills a DevExpress Office colour gallery set with the skin's colours. Theme row (shown with
+    /// lighter and darker shades): content, text, group box caption, wallpaper, selection and the five
+    /// named colours. Standard row: the active palette's own colours, distinct ones first.</summary>
     class procedure FillGallery(var ASet: dxCore.TColors); static;
     /// <summary>'@Primary'... when AColor is exactly what that name shows in the current skin, else ''.</summary>
     class function NameOf(AColor: TColor): string; static;
@@ -691,6 +697,37 @@ begin
   finally
     LFont.Free;
   end;
+end;
+
+class function TRadDeskDraw.TextBounds(G: TGPGraphics; const AText, AFontName: string; ASize: Single;
+  AStyle: Integer; const ARect: TGPRectF): TGPRectF;
+var
+  LFont: TGPFont;
+  LFormat: TGPStringFormat;
+begin
+  Result := MakeRect(ARect.X, ARect.Y, 0, 0);
+  if (AText = '') or (ASize <= 0) then
+    Exit;
+  LFont := TGPFont.Create(AFontName, ASize, AStyle, UnitPixel);
+  try
+    LFormat := TGPStringFormat.Create(0);
+    try
+      LFormat.SetAlignment(StringAlignmentCenter);
+      LFormat.SetLineAlignment(StringAlignmentNear);
+      LFormat.SetTrimming(StringTrimmingEllipsisCharacter);
+      G.MeasureString(AText, Length(AText), LFont, ARect, LFormat, Result);
+    finally
+      LFormat.Free;
+    end;
+  finally
+    LFont.Free;
+  end;
+end;
+
+class function TRadDeskDraw.Luma(AArgb: Cardinal): Integer;
+begin
+  Result := (299 * Integer((AArgb shr 16) and $FF) + 587 * Integer((AArgb shr 8) and $FF) +
+    114 * Integer(AArgb and $FF)) div 1000;
 end;
 
 class function TRadDeskDraw.TextWidth(G: TGPGraphics; const AText, AFontName: string; ASize: Single;
@@ -1241,25 +1278,53 @@ begin
   SkinStates(Result, APainter, LContent, LText, LDark);
 end;
 
+// A colour that differs clearly from every colour already in ASet[0..ACount-1].
+function IsNewColor(const ASet: dxCore.TColors; ACount: Integer; AColor: TColor): Boolean;
+const
+  CMinDistance = 24;
+var
+  I: Integer;
+  LA, LB: Cardinal;
+begin
+  LA := ColorToRGB(AColor);
+  for I := 0 to ACount - 1 do
+  begin
+    LB := ColorToRGB(ASet[I]);
+    if Abs(Integer(LA and $FF) - Integer(LB and $FF)) + Abs(Integer((LA shr 8) and $FF) - Integer((LB shr 8) and $FF)) +
+      Abs(Integer((LA shr 16) and $FF) - Integer((LB shr 16) and $FF)) < CMinDistance then
+      Exit(False);
+  end;
+  Result := True;
+end;
+
 class procedure TRadDeskSkin.FillGallery(var ASet: dxCore.TColors);
 const
   CGalleryThemeCount = 10;
 var
   LPainter: TcxCustomLookAndFeelPainter;
-  LExtra: TArray<Cardinal>;
-  I: Integer;
+  LTheme: TRadDeskTheme;
+  LColor: TRadDeskSkinColor;
+  I, LNext: Integer;
 begin
   if Length(ASet) < CGalleryThemeCount then
     Exit;
   LPainter := RootLookAndFeel.Painter;
+  LTheme := Theme(LPainter);
   ASet[0] := ColorToRGB(LPainter.DefaultContentColor);
   ASet[1] := ColorToRGB(LPainter.DefaultContentTextColor);
+  ASet[2] := TRadDeskDraw.ToColor(LTheme.TitleBand);
+  ASet[3] := TRadDeskDraw.ToColor(LTheme.WallTop);
+  ASet[4] := ColorToRGB(LPainter.DefaultSelectionColor);
   for I := 0 to High(RAD_DESK_SKIN_COLORS) do
-    ASet[2 + I] := TRadDeskDraw.ToColor(ColorOf(RAD_DESK_SKIN_COLORS[I], 0));
-  LExtra := TRadDeskTheme.Dark.Accents;
-  ASet[7] := TRadDeskDraw.ToColor(LExtra[4]);
-  ASet[8] := TRadDeskDraw.ToColor(LExtra[5]);
-  ASet[9] := TRadDeskDraw.ToColor(LExtra[6]);
+    ASet[5 + I] := TRadDeskDraw.ToColor(ColorOf(RAD_DESK_SKIN_COLORS[I], 0));
+  // Standard row: the palette's colours in palette order; a near copy of one already shown is skipped.
+  LNext := CGalleryThemeCount;
+  for LColor in PaletteColors do
+    if (LNext < Length(ASet)) and IsNewColor(ASet, LNext, LColor.Color) then
+    begin
+      ASet[LNext] := ColorToRGB(LColor.Color);
+      Inc(LNext);
+    end;
 end;
 
 class function TRadDeskSkin.NameOf(AColor: TColor): string;

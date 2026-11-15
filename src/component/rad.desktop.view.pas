@@ -149,6 +149,7 @@ type
     procedure SkinChanged(Sender: TObject);
     procedure TimerTick(Sender: TObject);
     function Px(AValue: Integer): Integer;
+    function CaptionStyle: Integer;
     function Cell: Integer;
     function GridColumns: Integer;
     function GroupPixelRect(const ACells: TRect): TRect;
@@ -172,6 +173,9 @@ type
     procedure PaintFolder(G: TGPGraphics; const AView: TRadDeskGroupView);
     procedure PaintPanel(G: TGPGraphics);
     procedure PaintTile(G: TGPGraphics; const ATile: TRadDeskTileView);
+    procedure PaintCaptionPlate(G: TGPGraphics; const AText: string; ASize: Single; const ARect: TGPRectF;
+      ALightText: Boolean);
+    function ShadowFor(ALightText: Boolean): Cardinal;
     procedure PaintCaption(G: TGPGraphics; const AText: string; const ARect: TGPRectF; AColor: Cardinal;
       AOnWallpaper: Boolean);
     procedure PaintShortcut(G: TGPGraphics; const ATile: TRadDeskTileView; AAccent: Cardinal);
@@ -230,6 +234,10 @@ type
     procedure KeyPress(var Key: Char); override;
     function DoMouseWheel(Shift: TShiftState; WheelDelta: Integer; MousePos: TPoint): Boolean; override;
     procedure DoContextPopup(MousePos: TPoint; var Handled: Boolean); override;
+    /// <summary>Px of a text size, scaled by the user's font size (Settings.FontSize).</summary>
+    function FontPx(AValue: Integer): Integer;
+    /// <summary>The user's font (Settings.FontName) when installed, else the view's Font.Name.</summary>
+    function TextFont: string;
     /// <summary>Accepts a menu item dragged from the menu tree (TRADCommandDragObject).</summary>
     procedure DragOver(Source: TObject; X, Y: Integer; State: TDragState; var Accept: Boolean); override;
     procedure CMMouseLeave(var Message: TMessage); message CM_MOUSELEAVE;
@@ -378,6 +386,12 @@ const
   CFindResetMs = 1000;
   CTitleFont = 13;
   CCaptionFont = 12;
+  // Caption on the wallpaper: text at or above this luma counts as light.
+  CLightText = 128;
+  CDarkShadow = $C0000000;
+  CLightShadow = $B0FFFFFF;
+  CDarkPlate = $A0000000;
+  CLightPlate = $D0FFFFFF;
   CValueFont = 26;
   CSmallFont = 11;
   CMonogram = 38;
@@ -624,6 +638,31 @@ end;
 function TRADDesktopView.Px(AValue: Integer): Integer;
 begin
   Result := MulDiv(AValue, CurrentPPI, Screen.DefaultPixelsPerInch);
+end;
+
+function TRADDesktopView.FontPx(AValue: Integer): Integer;
+var
+  LSize: Integer;
+begin
+  LSize := FLayout.Settings.FontSize;
+  if LSize <= 0 then
+    LSize := RAD_DESK_FONT_DEFAULT;
+  Result := Px(MulDiv(AValue, LSize, RAD_DESK_FONT_DEFAULT));
+end;
+
+function TRADDesktopView.TextFont: string;
+begin
+  Result := FLayout.Settings.FontName;
+  if (Result = '') or (Screen.Fonts.IndexOf(Result) < 0) then
+    Result := Font.Name;
+end;
+
+function TRADDesktopView.CaptionStyle: Integer;
+begin
+  if FLayout.Settings.CaptionBold then
+    Result := FontStyleBold
+  else
+    Result := FontStyleRegular;
 end;
 
 function TRADDesktopView.Cell: Integer;
@@ -1102,7 +1141,10 @@ begin
     LGraphic := BackPicture
   else if (S.BackKind = bkTheme) and Assigned(FWallpaper.Graphic) and not FWallpaper.Graphic.Empty then
     LGraphic := FWallpaper.Graphic;
-  ABitmap.Canvas.Brush.Color := TRadDeskDraw.ToColor(S.BackColor1);
+  if S.BackKind = bkThemeFlat then
+    ABitmap.Canvas.Brush.Color := TRadDeskDraw.ToColor(FTheme.WallTop)
+  else
+    ABitmap.Canvas.Brush.Color := TRadDeskDraw.ToColor(S.BackColor1);
   ABitmap.Canvas.FillRect(R);
   if Assigned(LGraphic) then
     TRadDeskPicture.Draw(ABitmap.Canvas, LGraphic, R, S.PictureMode);
@@ -1116,7 +1158,7 @@ begin
     end
     else if S.BackKind = bkGradient then
       TRadDeskDraw.Gradient(G, TRadDeskDraw.RectF(R), S.BackColor1, S.BackColor2)
-    else if S.BackKind <> bkColor then
+    else if not (S.BackKind in [bkColor, bkThemeFlat]) then
       TRadDeskDraw.Wallpaper(G, TRadDeskDraw.RectF(R), FTheme);
   finally
     G.Free;
@@ -1227,21 +1269,21 @@ begin
     LTitleColor := FTheme.Title;
     LCountColor := FTheme.SubText;
   end;
-  TRadDeskDraw.Text(G, AView.Group.Title, Font.Name, Px(CTitleFont), FontStyleBold, LTitle, LTitleColor,
+  TRadDeskDraw.Text(G, AView.Group.Title, TextFont, FontPx(CTitleFont), FontStyleBold, LTitle, LTitleColor,
     StringAlignmentNear, StringAlignmentCenter, False);
   LText := IntToStr(AView.Count);
   if AView.Group.Collapsed then
     LText := LText + '  ▸'
   else
     LText := LText + '  ▾';
-  TRadDeskDraw.Text(G, LText, Font.Name, Px(CSmallFont), FontStyleRegular,
+  TRadDeskDraw.Text(G, LText, TextFont, FontPx(CSmallFont), FontStyleRegular,
     MakeRect(R.X + R.Width - Px(60), R.Y, Px(48), AView.TitleRect.Height), LCountColor,
     StringAlignmentFar, StringAlignmentCenter, False);
   if (AView.Count = 0) and not AView.Group.Collapsed then
   begin
     LContent := Rect(AView.Rect.Left + Px(CPad), AView.TitleRect.Bottom, AView.Rect.Right - Px(CPad),
       AView.Rect.Bottom - Px(CPad));
-    TRadDeskDraw.Text(G, CHintEmptyGroup, Font.Name, Px(CSmallFont), FontStyleRegular,
+    TRadDeskDraw.Text(G, CHintEmptyGroup, TextFont, FontPx(CSmallFont), FontStyleRegular,
       TRadDeskDraw.RectF(LContent), FTheme.SubText, StringAlignmentCenter, StringAlignmentCenter, True);
   end;
 end;
@@ -1267,7 +1309,7 @@ begin
   S := Min(R.Width, R.Height) * 0.46;
   LIcon := MakeRect(R.X + (R.Width - S) / 2, R.Y + R.Height * 0.14, S, S * 0.86);
   TRadDeskDraw.Folder(G, LIcon, AView.Accent);
-  TRadDeskDraw.Text(G, AView.Group.Title, Font.Name, Px(CCaptionFont), FontStyleRegular,
+  TRadDeskDraw.Text(G, AView.Group.Title, TextFont, FontPx(CCaptionFont), FontStyleRegular,
     MakeRect(R.X + Px(4), R.Y + R.Height * 0.62, R.Width - Px(8), R.Height * 0.36), FTheme.Text,
     StringAlignmentCenter, StringAlignmentNear, True);
 end;
@@ -1287,11 +1329,11 @@ begin
     TRadDeskDraw.Glass(G, FWallBlur, R, Px(CRadius), FTheme, TRadDeskDraw.WithAlpha(FTheme.GlassTint,
       Min(255, (FTheme.GlassTint shr 24) * 2)));
   TRadDeskDraw.FillRound(G, MakeRect(R.X + Px(12), R.Y + (Cell - Px(14)) / 2, Px(4), Px(14)), Px(2), LAccent);
-  TRadDeskDraw.Text(G, FPanelGroup.Title, Font.Name, Px(CTitleFont), FontStyleBold,
+  TRadDeskDraw.Text(G, FPanelGroup.Title, TextFont, FontPx(CTitleFont), FontStyleBold,
     MakeRect(R.X + Px(24), R.Y, R.Width - Px(36), Cell), FTheme.Title, StringAlignmentNear,
     StringAlignmentCenter, False);
   if FPanelGroup.Items.Count = 0 then
-    TRadDeskDraw.Text(G, CHintEmptyGroup, Font.Name, Px(CSmallFont), FontStyleRegular,
+    TRadDeskDraw.Text(G, CHintEmptyGroup, TextFont, FontPx(CSmallFont), FontStyleRegular,
       MakeRect(R.X + Px(CPad), R.Y + Cell, R.Width - 2 * Px(CPad), R.Height - Cell - Px(CPad)), FTheme.SubText,
       StringAlignmentCenter, StringAlignmentCenter, True);
   for I := 0 to FTiles.Count - 1 do
@@ -1328,23 +1370,56 @@ procedure TRADDesktopView.PaintCaption(G: TGPGraphics; const AText: string; cons
 var
   LSize: Single;
   LShadow: TGPRectF;
+  LLight: Boolean;
 begin
   // A long caption first shrinks (down to 10 px) to fit its lines; only then is it cut, and the tooltip
   // still shows it whole.
-  LSize := TRadDeskDraw.FitWrapped(G, AText, Font.Name, Px(CCaptionFont), Px(10), FontStyleRegular,
+  LSize := TRadDeskDraw.FitWrapped(G, AText, TextFont, FontPx(CCaptionFont), FontPx(10), CaptionStyle,
     ARect.Width, ARect.Height);
   if AOnWallpaper and (FTheme.WallText <> 0) then
     AColor := FTheme.WallText;
   if AOnWallpaper then
   begin
-    LShadow := ARect;
-    LShadow.X := LShadow.X + 1;
-    LShadow.Y := LShadow.Y + 1;
-    TRadDeskDraw.Text(G, AText, Font.Name, LSize, FontStyleRegular, LShadow, $C0000000, StringAlignmentCenter,
-      StringAlignmentNear, True);
+    LLight := TRadDeskDraw.Luma(AColor) >= CLightText;
+    if FLayout.Settings.CaptionPlate then
+      PaintCaptionPlate(G, AText, LSize, ARect, LLight)
+    else
+    begin
+      // The shadow is the opposite of the text: a black copy under dark text on a light wallpaper doubled
+      // every letter and made it hard to read (ERPPlus, TheBezier, 2026-11-15).
+      LShadow := ARect;
+      LShadow.X := LShadow.X + 1;
+      LShadow.Y := LShadow.Y + 1;
+      TRadDeskDraw.Text(G, AText, TextFont, LSize, CaptionStyle, LShadow, ShadowFor(LLight), StringAlignmentCenter,
+        StringAlignmentNear, True);
+    end;
   end;
-  TRadDeskDraw.Text(G, AText, Font.Name, LSize, FontStyleRegular, ARect, AColor, StringAlignmentCenter,
+  TRadDeskDraw.Text(G, AText, TextFont, LSize, CaptionStyle, ARect, AColor, StringAlignmentCenter,
     StringAlignmentNear, True);
+end;
+
+function TRADDesktopView.ShadowFor(ALightText: Boolean): Cardinal;
+begin
+  if ALightText then
+    Result := CDarkShadow
+  else
+    Result := CLightShadow;
+end;
+
+// A rounded plate as big as the text: light under dark text, dark under light text.
+procedure TRADDesktopView.PaintCaptionPlate(G: TGPGraphics; const AText: string; ASize: Single;
+  const ARect: TGPRectF; ALightText: Boolean);
+var
+  LBox: TGPRectF;
+  LColor: Cardinal;
+begin
+  LBox := TRadDeskDraw.TextBounds(G, AText, TextFont, ASize, CaptionStyle, ARect);
+  LBox := MakeRect(LBox.X - Px(4), LBox.Y - Px(1), LBox.Width + Px(8), LBox.Height + Px(2));
+  if ALightText then
+    LColor := CDarkPlate
+  else
+    LColor := CLightPlate;
+  TRadDeskDraw.FillRound(G, LBox, Px(4), LColor);
 end;
 
 procedure TRADDesktopView.PaintShortcut(G: TGPGraphics; const ATile: TRadDeskTileView; AAccent: Cardinal);
@@ -1362,13 +1437,13 @@ begin
     LColor := AAccent;
     if ATile.State <> crOk then
       LColor := $FF6B7280;
-    TRadDeskDraw.Monogram(G, TRadDeskDraw.RectF(LIcon), ATile.Caption, LColor, Font.Name);
+    TRadDeskDraw.Monogram(G, TRadDeskDraw.RectF(LIcon), ATile.Caption, LColor, TextFont);
   end;
   if ATile.State = crMissing then
   begin
     LBadge := MakeRect(Single(LIcon.Right - Px(8)), LIcon.Top - Px(6), Px(16), Px(16));
     TRadDeskDraw.FillRound(G, LBadge, Px(8), FTheme.Broken);
-    TRadDeskDraw.Text(G, '!', Font.Name, Px(11), FontStyleBold, LBadge, $FF1F2937, StringAlignmentCenter,
+    TRadDeskDraw.Text(G, '!', TextFont, FontPx(11), FontStyleBold, LBadge, $FF1F2937, StringAlignmentCenter,
       StringAlignmentCenter, False);
   end;
   PaintCaption(G, ATile.Caption, MakeRect(Single(ATile.Rect.Left + Px(2)), LIcon.Bottom + Px(4),
@@ -1392,14 +1467,14 @@ begin
   LTitle := ATile.Item.Caption;
   if LTitle = '' then
     LTitle := IfThen(LData.Title <> '', LData.Title, ATile.Caption);
-  TRadDeskDraw.Text(G, LTitle, Font.Name, Px(CSmallFont), FontStyleBold,
+  TRadDeskDraw.Text(G, LTitle, TextFont, FontPx(CSmallFont), FontStyleBold,
     MakeRect(R.X + Px(12), R.Y + Px(8), R.Width - Px(24), Px(18)), FTheme.SubText, StringAlignmentNear,
     StringAlignmentNear, False);
   if ATile.State <> crOk then
     LData.Error := 'Widget bulunamadı: ' + ATile.Item.Target;
   if LData.Error <> '' then
   begin
-    TRadDeskDraw.Text(G, '⚠ ' + LData.Error, Font.Name, Px(CSmallFont), FontStyleRegular,
+    TRadDeskDraw.Text(G, '⚠ ' + LData.Error, TextFont, FontPx(CSmallFont), FontStyleRegular,
       MakeRect(R.X + Px(12), R.Y + Px(30), R.Width - Px(24), R.Height - Px(38)), FTheme.Broken,
       StringAlignmentNear, StringAlignmentNear, True);
     Exit;
@@ -1426,9 +1501,9 @@ var
   I: Integer;
 begin
   LTrend := 0;
-  LSize := TRadDeskDraw.FitSize(G, LData.Value, Font.Name, Px(CValueFont), Px(13), FontStyleBold,
+  LSize := TRadDeskDraw.FitSize(G, LData.Value, TextFont, FontPx(CValueFont), FontPx(13), FontStyleBold,
     ARect.Width - LTrend);
-  TRadDeskDraw.Text(G, LData.Value, Font.Name, LSize, FontStyleBold,
+  TRadDeskDraw.Text(G, LData.Value, TextFont, LSize, FontStyleBold,
     MakeRect(ARect.X, ARect.Y, ARect.Width - LTrend, LSize * 1.4), FTheme.Title, StringAlignmentNear,
     StringAlignmentNear, False);
   // The trend sits beside the title (top right), so the value keeps the whole width of a small tile.
@@ -1436,7 +1511,7 @@ begin
     TRadDeskDraw.Triangle(G, MakeRect(ARect.X + ARect.Width - Px(10), ARect.Y - Px(15), Px(10), Px(8)),
       LData.Trend = dtUp, IfThen(LData.Trend = dtUp, FTheme.Up, FTheme.Down));
   Y := ARect.Y + LSize * 1.35;
-  TRadDeskDraw.Text(G, LData.SubText, Font.Name, Px(CSmallFont), FontStyleRegular,
+  TRadDeskDraw.Text(G, LData.SubText, TextFont, FontPx(CSmallFont), FontStyleRegular,
     MakeRect(ARect.X, Y, ARect.Width, Px(16)), FTheme.SubText, StringAlignmentNear, StringAlignmentNear, False);
   Y := Y + Px(22);
   for I := 0 to LData.Lines.Count - 1 do
@@ -1457,14 +1532,14 @@ begin
   LTab := ALine.IndexOf(#9);
   if LTab < 0 then
   begin
-    TRadDeskDraw.Text(G, ALine, Font.Name, Px(CSmallFont + 1), FontStyleRegular, ARect, FTheme.Text,
+    TRadDeskDraw.Text(G, ALine, TextFont, FontPx(CSmallFont + 1), FontStyleRegular, ARect, FTheme.Text,
       StringAlignmentNear, StringAlignmentNear, False);
     Exit;
   end;
-  TRadDeskDraw.Text(G, ALine.Substring(LTab + 1), Font.Name, Px(CSmallFont + 1), FontStyleBold, ARect, FTheme.Title,
+  TRadDeskDraw.Text(G, ALine.Substring(LTab + 1), TextFont, FontPx(CSmallFont + 1), FontStyleBold, ARect, FTheme.Title,
     StringAlignmentFar, StringAlignmentNear, False);
-  LRight := TRadDeskDraw.TextWidth(G, ALine.Substring(LTab + 1), Font.Name, Px(CSmallFont + 1), FontStyleBold);
-  TRadDeskDraw.Text(G, ALine.Substring(0, LTab), Font.Name, Px(CSmallFont + 1), FontStyleRegular,
+  LRight := TRadDeskDraw.TextWidth(G, ALine.Substring(LTab + 1), TextFont, FontPx(CSmallFont + 1), FontStyleBold);
+  TRadDeskDraw.Text(G, ALine.Substring(0, LTab), TextFont, FontPx(CSmallFont + 1), FontStyleRegular,
     MakeRect(ARect.X, ARect.Y, Max(0, ARect.Width - LRight - Px(8)), ARect.Height), FTheme.Text,
     StringAlignmentNear, StringAlignmentNear, False);
 end;
@@ -1506,7 +1581,7 @@ begin
   S := Min(R.Width, R.Height) * 0.34;
   LIcon := MakeRect(R.X + Px(12), R.Y + Px(12), S, S);
   TRadDeskDraw.Bars(G, LIcon, $F0FFFFFF);
-  TRadDeskDraw.Text(G, ATile.Caption, Font.Name, Px(CCaptionFont + 1), FontStyleBold,
+  TRadDeskDraw.Text(G, ATile.Caption, TextFont, FontPx(CCaptionFont + 1), FontStyleBold,
     MakeRect(R.X + Px(12), R.Y + R.Height - Px(44), R.Width - Px(24), Px(40)), $FFFFFFFF,
     StringAlignmentNear, StringAlignmentFar, True);
 end;
@@ -1533,7 +1608,7 @@ begin
   LColor := FTheme.SubText;
   if FTheme.WallText <> 0 then
     LColor := TRadDeskDraw.WithAlpha(FTheme.WallText, CCountAlpha);
-  TRadDeskDraw.Text(G, CHintEmptyDesktop, Font.Name, Px(CTitleFont + 2), FontStyleRegular,
+  TRadDeskDraw.Text(G, CHintEmptyDesktop, TextFont, FontPx(CTitleFont + 2), FontStyleRegular,
     MakeRect(0.0, 0, ClientWidth, ClientHeight), LColor, StringAlignmentCenter,
     StringAlignmentCenter, True);
 end;
@@ -1559,7 +1634,7 @@ begin
       R := TRadDeskDraw.RectF(LView.TitleRect);
     TRadDeskDraw.FillRound(G, R, Px(CRadius), FTheme.Hover);
     if (FHot.Group.Style = gsBox) and not FLocked then
-      TRadDeskDraw.Text(G, '◢', Font.Name, Px(12), FontStyleRegular, TRadDeskDraw.RectF(LView.GripRect),
+      TRadDeskDraw.Text(G, '◢', TextFont, FontPx(12), FontStyleRegular, TRadDeskDraw.RectF(LView.GripRect),
         FTheme.SubText, StringAlignmentCenter, StringAlignmentCenter, False);
   end;
   I := TileIndexOf(FFocusId);

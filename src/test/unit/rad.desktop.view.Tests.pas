@@ -88,6 +88,10 @@ type
     [Test] procedure Collapse_ShrinksGroup;
     [Test] procedure Widget_ErrorStaysOnTile;
     [Test] procedure Snapshot_WritesPng;
+    [Test] procedure Wall_ThemeFlat_OneColourOfTheTheme;
+    [Test] procedure Fonts_SizeScalesText_UnknownFontFallsBack;
+    [Test] procedure Gallery_SkinColoursInBothRows;
+    [Test] procedure Appearance_FontAndFlatWall_LoadRead;
     [Test] procedure Dpi_TilesScale;
     [Test] procedure Narrow_GroupsStayVisible_StoredCellKept;
     [Test] procedure Reduced_InRemoteOrForced;
@@ -149,7 +153,59 @@ type
 implementation
 
 uses
-  System.Math;
+  System.Math,
+  Vcl.Imaging.pngimage,
+  dxCore;
+
+// Average colour of a 9 x 9 block of a snapshot: the wallpaper is dithered by +-2 per channel.
+function AverageAt(AView: TRADDesktopView; X, Y: Integer): TColor;
+var
+  LFile: string;
+  LPng: TPngImage;
+  LBmp: TBitmap;
+  I, J: Integer;
+  R, G, B: Integer;
+  C: TColor;
+begin
+  LFile := TPath.Combine(TPath.GetTempPath, 'raddesk_wall.png');
+  AView.SaveSnapshot(LFile);
+  LPng := TPngImage.Create;
+  try
+    LPng.LoadFromFile(LFile);
+    LBmp := TBitmap.Create;
+    try
+      LBmp.Assign(LPng);
+      R := 0;
+      G := 0;
+      B := 0;
+      for I := -4 to 4 do
+        for J := -4 to 4 do
+        begin
+          C := LBmp.Canvas.Pixels[X + I, Y + J];
+          Inc(R, GetRValue(C));
+          Inc(G, GetGValue(C));
+          Inc(B, GetBValue(C));
+        end;
+      Result := RGB(R div 81, G div 81, B div 81);
+    finally
+      LBmp.Free;
+    end;
+  finally
+    LPng.Free;
+  end;
+  TFile.Delete(LFile);
+end;
+
+procedure UseSkin(const ASkin: string);
+begin
+  RootLookAndFeel.NativeStyle := False;
+  RootLookAndFeel.SkinName := ASkin;
+end;
+
+function ColorGap(A, B: TColor): Integer;
+begin
+  Result := Abs(GetRValue(A) - GetRValue(B)) + Abs(GetGValue(A) - GetGValue(B)) + Abs(GetBValue(A) - GetBValue(B));
+end;
 
 type
   TViewAccess = class(TRADDesktopView);
@@ -558,6 +614,100 @@ begin
   TFile.Delete(LFile);
 end;
 
+procedure TDesktopViewTests.Wall_ThemeFlat_OneColourOfTheTheme;
+var
+  S: TRadDeskSettings;
+  X, LMid, LLow: Integer;
+begin
+  UseSkin('WXI');
+  // Right edge, below the seeded groups (all on row 0).
+  X := FView.ClientWidth - 12;
+  LMid := FView.ClientHeight div 2;
+  LLow := FView.ClientHeight - 12;
+  S := FView.Layout.Settings;
+  S.Theme := RAD_DESK_THEME_SKIN;
+  S.BackKind := bkTheme;
+  FView.ApplySettings(S);
+  Assert.IsTrue(ColorGap(AverageAt(FView, X, LMid), AverageAt(FView, X, LLow)) > 8,
+    'the theme wallpaper is a gradient');
+  S.BackKind := bkThemeFlat;
+  FView.ApplySettings(S);
+  Assert.IsTrue(ColorGap(AverageAt(FView, X, LMid), AverageAt(FView, X, LLow)) <= 6, 'flat: one colour');
+  Assert.IsTrue(ColorGap(AverageAt(FView, X, LLow), TRadDeskDraw.ToColor(FView.Theme.WallTop)) <= 9,
+    'the theme''s wallpaper colour');
+end;
+
+procedure TDesktopViewTests.Fonts_SizeScalesText_UnknownFontFallsBack;
+var
+  S: TRadDeskSettings;
+  LBase: Integer;
+begin
+  LBase := TViewAccess(FView).FontPx(12);
+  Assert.AreEqual(FView.Font.Name, TViewAccess(FView).TextFont);
+  S := FView.Layout.Settings;
+  S.FontSize := 24;
+  S.FontName := 'Courier New';
+  FView.ApplySettings(S);
+  Assert.AreEqual(2 * LBase, TViewAccess(FView).FontPx(12), 'every size scales with the caption size');
+  Assert.AreEqual('Courier New', TViewAccess(FView).TextFont);
+  S.FontName := 'Böyle Bir Yazı Tipi Yok';
+  FView.ApplySettings(S);
+  Assert.AreEqual(FView.Font.Name, TViewAccess(FView).TextFont, 'a font missing on this machine falls back');
+end;
+
+procedure TDesktopViewTests.Gallery_SkinColoursInBothRows;
+var
+  LSet: dxCore.TColors;
+  I, J: Integer;
+begin
+  UseSkin('WXI');
+  SetLength(LSet, 20);
+  for I := 0 to High(LSet) do
+    LSet[I] := clNone;
+  TRadDeskSkin.FillGallery(LSet);
+  Assert.AreEqual(Integer(RootLookAndFeel.Painter.DefaultContentColor), Integer(LSet[0]));
+  Assert.AreEqual(Integer($FAFAFA), Integer(LSet[2]), 'the group box caption as painted');
+  Assert.AreEqual(Integer(TRadDeskDraw.ToColor(TRadDeskSkin.ColorOf('@Primary', 0))), Integer(LSet[5]));
+  // WXI's palette has dozens of colours: the standard row is all skin, no near copies.
+  for I := 10 to 19 do
+  begin
+    Assert.AreNotEqual(Integer(clNone), Integer(LSet[I]), 'slot ' + IntToStr(I));
+    for J := 0 to I - 1 do
+      Assert.IsTrue(ColorGap(LSet[I], LSet[J]) >= 24, Format('slots %d and %d are near copies', [J, I]));
+  end;
+end;
+
+procedure TDesktopViewTests.Appearance_FontAndFlatWall_LoadRead;
+var
+  LForm: TRadDeskAppearanceForm;
+  S, R: TRadDeskSettings;
+begin
+  LForm := TRadDeskAppearanceForm.Create(nil);
+  try
+    S := TRadDeskSettings.Default;
+    S.BackKind := bkThemeFlat;
+    S.FontName := 'Tahoma';
+    S.FontSize := 15;
+    S.CaptionBold := True;
+    S.CaptionPlate := True;
+    LForm.Load(S);
+    Assert.AreEqual(4, LForm.cbBack.ItemIndex, '"Tema (düz renk)" is the fifth item');
+    Assert.AreEqual('Tahoma', LForm.cbFont.FontName);
+    Assert.AreEqual(15, Integer(LForm.seFontSize.Value));
+    R := LForm.Read;
+    Assert.IsTrue(R.BackKind = bkThemeFlat);
+    Assert.AreEqual('Tahoma', R.FontName);
+    Assert.AreEqual(15, R.FontSize);
+    Assert.IsTrue(R.CaptionBold);
+    Assert.IsTrue(R.CaptionPlate);
+    LForm.Load(TRadDeskSettings.Default);
+    Assert.AreEqual(12, Integer(LForm.seFontSize.Value), 'the default size is shown as 12');
+    Assert.AreEqual(0, LForm.Read.FontSize, 'and saved as 0');
+  finally
+    LForm.Free;
+  end;
+end;
+
 procedure TDesktopViewTests.Snapshot_WritesPng;
 var
   LFile: string;
@@ -818,12 +968,6 @@ begin
 end;
 
 // The skin tests change the application-wide look; Setup saves it and TearDown restores it.
-procedure UseSkin(const ASkin: string);
-begin
-  RootLookAndFeel.NativeStyle := False;
-  RootLookAndFeel.SkinName := ASkin;
-end;
-
 function Luma(AArgb: Cardinal): Integer;
 begin
   Result := (299 * ((AArgb shr 16) and $FF) + 587 * ((AArgb shr 8) and $FF) + 114 * (AArgb and $FF)) div 1000;

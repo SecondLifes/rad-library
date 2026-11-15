@@ -38,6 +38,9 @@ uses
   cxInplaceContainer,
   cxVGrid,
   dxColorEdit,
+  cxFontNameComboBox,
+  cxSpinEdit,
+  cxCheckBox,
   rad.desktop.core,
   rad.desktop.theme;
 
@@ -72,6 +75,12 @@ type
     cbMode: TcxComboBox;
     lblDim: TcxLabel;
     tbDim: TcxTrackBar;
+    lblFont: TcxLabel;
+    cbFont: TcxFontNameComboBox;
+    lblFontSize: TcxLabel;
+    seFontSize: TcxSpinEdit;
+    chkBold: TcxCheckBox;
+    chkPlate: TcxCheckBox;
     pnlColorTools: TPanel;
     lblPreset: TcxLabel;
     cbPreset: TcxComboBox;
@@ -145,7 +154,6 @@ uses
   mormot.core.base,
   mormot.core.unicode,
   mormot.core.variants,
-  cxSpinEdit,
   dxColorDialog,
   dxColorGallery,
   dxMessageDialog,
@@ -220,6 +228,13 @@ begin
     edtPicture.Text := ASettings.BackPicture;
     cbMode.ItemIndex := Ord(ASettings.PictureMode);
     tbDim.Position := ASettings.Dim;
+    cbFont.FontName := ASettings.FontName;
+    if ASettings.FontSize > 0 then
+      seFontSize.Value := ASettings.FontSize
+    else
+      seFontSize.Value := RAD_DESK_FONT_DEFAULT;
+    chkBold.Checked := ASettings.CaptionBold;
+    chkPlate.Checked := ASettings.CaptionPlate;
     FPalette.FromJson(ASettings.Palette);
     LoadTemplates(ASettings.Templates);
     FillPresets('');
@@ -245,6 +260,13 @@ begin
   Result.BackPicture := Trim(edtPicture.Text);
   Result.PictureMode := TRadDeskPictureMode(Max(0, cbMode.ItemIndex));
   Result.Dim := tbDim.Position;
+  Result.FontName := Trim(cbFont.FontName);
+  // The default size is saved as 0, so a later change of the default reaches the user too.
+  Result.FontSize := EnsureRange(Integer(seFontSize.Value), RAD_DESK_FONT_MIN, RAD_DESK_FONT_MAX);
+  if Result.FontSize = RAD_DESK_FONT_DEFAULT then
+    Result.FontSize := 0;
+  Result.CaptionBold := chkBold.Checked;
+  Result.CaptionPlate := chkPlate.Checked;
   // The palette is kept even when another theme is chosen: switching back to "Özel" finds it again.
   if not FPalette.IsEmpty then
     Result.Palette := FPalette.ToJson;

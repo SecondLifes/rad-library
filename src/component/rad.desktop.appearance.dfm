@@ -3,7 +3,7 @@ object RadDeskAppearanceForm: TRadDeskAppearanceForm
   Top = 0
   BorderStyle = bsDialog
   Caption = 'Masa'#252'st'#252' g'#246'r'#252'n'#252'm'#252
-  ClientHeight = 560
+  ClientHeight = 610
   ClientWidth = 480
   Color = clWindow
   Font.Charset = DEFAULT_CHARSET
@@ -80,7 +80,8 @@ object RadDeskAppearanceForm: TRadDeskAppearanceForm
           'Tema'
           'D'#252'z renk'
           'Renk ge'#231'i'#351'i'
-          'Resim')
+          'Resim'
+          'Tema (d'#252'z renk)')
         Properties.OnChange = SettingChanged
         TabOrder = 2
         Width = 296
@@ -195,6 +196,58 @@ object RadDeskAppearanceForm: TRadDeskAppearanceForm
         Transparent = True
         Height = 32
         Width = 308
+      end
+      object lblFont: TcxLabel
+        Left = 12
+        Top = 368
+        Caption = 'Yaz'#305' tipi'
+        Transparent = True
+      end
+      object cbFont: TcxFontNameComboBox
+        Left = 142
+        Top = 366
+        Properties.FontPreview.Visible = False
+        Properties.OnChange = SettingChanged
+        TabOrder = 10
+        Width = 296
+      end
+      object lblFontSize: TcxLabel
+        Left = 12
+        Top = 408
+        Caption = 'Yaz'#305' boyutu'
+        Transparent = True
+      end
+      object seFontSize: TcxSpinEdit
+        Left = 142
+        Top = 406
+        Hint = 'K'#305'sayol yaz'#305's'#305'n'#305'n boyutu; masa'#252'st'#252'ndeki di'#287'er yaz'#305'lar onunla b'#252'y'#252'r'
+        ParentShowHint = False
+        Properties.MaxValue = 24.000000000000000000
+        Properties.MinValue = 9.000000000000000000
+        Properties.OnChange = SettingChanged
+        ShowHint = True
+        TabOrder = 11
+        Value = 12
+        Width = 80
+      end
+      object chkBold: TcxCheckBox
+        Left = 236
+        Top = 406
+        Caption = 'Kal'#305'n'
+        Properties.OnChange = SettingChanged
+        TabOrder = 12
+        Transparent = True
+      end
+      object chkPlate: TcxCheckBox
+        Left = 142
+        Top = 444
+        Hint = 'Duvar ka'#287#305'd'#305'ndaki k'#305'sayol yaz'#305'lar'#305'n'#305'n arkas'#305'na yumu'#351'ak bir zemin'
+        Caption = 'K'#305'sayol yaz'#305's'#305'na zemin'
+        ParentShowHint = False
+        Properties.OnChange = SettingChanged
+        ShowHint = True
+        TabOrder = 13
+        Transparent = True
       end
     end
     object tsColors: TcxTabSheet

@@ -418,6 +418,14 @@ begin
   Desktop.SaveSnapshot(TPath.Combine(AFolder, '11_tema_wxi.png'));
   RootLookAndFeel.SkinName := 'Office2019Black';
   Desktop.SaveSnapshot(TPath.Combine(AFolder, '12_tema_office_siyah.png'));
+  // Reading aids: flat wallpaper of the theme, larger bold captions on a plate.
+  RootLookAndFeel.SkinName := 'WXI';
+  LSettings.BackKind := bkThemeFlat;
+  LSettings.FontSize := 14;
+  LSettings.CaptionBold := True;
+  LSettings.CaptionPlate := True;
+  Desktop.ApplySettings(LSettings);
+  Desktop.SaveSnapshot(TPath.Combine(AFolder, '17_duz_duvar_yazi.png'));
   RootLookAndFeel.SkinName := CDemoSkin;
   for I := 0 to High(LOldNames) do
     Desktop.Layout.Groups[I].ColorName := LOldNames[I];

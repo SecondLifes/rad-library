@@ -154,7 +154,14 @@ Koddan kullanılan metotlar:
 - Eski sürümün `desktop\user.<kullanıcı>` kaydı bir kez okunur, ilk kayıtta forma taşınır ve silinir.
 - Widget'ların `Fetch`'i ana iş parçacığında çalışır. Hata veren widget yalnız kendi kutucuğunda hata gösterir.
 - Kütüphane `{$Q+}` ve `{$R+}` açık hostlarda test edilir; ERPPlus da böyle derlenir.
-- Kullanıcının görünüm ayarları (tema, arka plan, renkler, şablonlar) düzenle birlikte saklanır ve kullanıcıyı her makineye izler.
+- Kullanıcının görünüm ayarları (tema, arka plan, renkler, şablonlar, yazı) düzenle birlikte saklanır ve kullanıcıyı her makineye izler.
+- Görünüm → Genel, `TRadDeskSettings` alanları:
+  - Arka plan "Tema (düz renk)" (`bkThemeFlat`): temanın duvar kağıdı renginin tek, düz hâli. Geçiş ve parıltı yoktur; skin değişince renk de değişir.
+  - `FontName`: boşsa görünümün `Font.Name`'i kullanılır; makinede kurulu olmayan yazı tipi de görünümün yazı tipine düşer.
+  - `FontSize`: 9-24 arası kısayol yazısı boyutu; 0 varsayılandır (12). Masaüstündeki diğer bütün yazılar bununla aynı oranda büyür.
+  - `CaptionBold`: kısayol yazısı kalın.
+  - `CaptionPlate`: duvar kağıdındaki kısayol yazısının arkasına yumuşak bir zemin. Koyu yazıya açık, açık yazıya koyu zemin çizilir.
+- Duvar kağıdındaki kısayol yazısının gölgesi yazının tersidir: koyu yazıya açık, açık yazıya koyu. Önceden her zaman siyahtı ve açık duvar kağıdında yazıyı çift gösteriyordu.
 - Spesifikasyon: `docs/specs/rad.desktop.md`.
 ### TRadDeskSkin — DevExpress skin renkleri
 
@@ -183,6 +190,7 @@ end;
 | `TryResolve` | `class function TryResolve(const AName: string; out AArgb: Cardinal): Boolean; static;` | `'@Primary'`, `'#RRGGBB'`, `'#AARRGGBB'` ya da `'clRed'` → ARGB. |
 | `ColorOf` | `class function ColorOf(const AName: string; AFallback: Cardinal): Cardinal; static;` | Çözülmezse `AFallback`. |
 | `NameOf` | `class function NameOf(AColor: TColor): string; static;` | Renk o an bir `@` adının gösterdiği renkse o ad, değilse ''. |
+| `FillGallery` | `class procedure FillGallery(var ASet: dxCore.TColors); static;` | DevExpress Office renk galerisine skin renklerini koyar. Tema satırı (açık ve koyu tonlarıyla): içerik, yazı, grup kutusu başlığı, duvar kağıdı, seçim ve beş adlandırılmış renk. Standart satır: aktif paletin birbirinden belirgin farklı renkleri. Masaüstünün bütün renk seçicileri (`OnGetCustomColorSet`) bunu kullanır. |
 | `Theme` | `class function Theme: TRadDeskTheme; overload; static;` | Masaüstünün skin teması. Duvar kağıdı, cxGroupBox gövdesinin çizilen renginden gelir; kutu başlık şeridi ve yazısı başlığın çizilen renginden gelir; kutular içerik renginden. Grup renkleri ve odak halkası tek bir nötr gridir (açık skinde yazı rengi, koyu skinde açılmış içerik rengi); bir gruba renk ancak kullanıcı verirse gelir. Artış/düşüş/bozuk renkleri skinin `@Success`/`@Danger`/`@Warning`'idir. |
 
 **Dikkat:**

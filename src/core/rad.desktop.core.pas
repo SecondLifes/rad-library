@@ -116,10 +116,17 @@ type
 
   TRadDeskGroups = TObjectList<TRadDeskGroup>;
 
-  /// <summary>bkTheme: the theme's own wallpaper.</summary>
-  TRadDeskBackKind = (bkTheme, bkColor, bkGradient, bkPicture);
+  /// <summary>bkTheme: the theme's own wallpaper (a gradient with soft glows). bkThemeFlat: the theme's
+  /// wallpaper colour alone, one flat colour that still follows the skin. Appended last: saved as Ord.</summary>
+  TRadDeskBackKind = (bkTheme, bkColor, bkGradient, bkPicture, bkThemeFlat);
   TRadDeskPictureMode = (pmFill, pmFit, pmStretch, pmCenter, pmTile);
 
+const
+  RAD_DESK_FONT_DEFAULT = 12;
+  RAD_DESK_FONT_MIN = 9;
+  RAD_DESK_FONT_MAX = 24;
+
+type
   /// <summary>The user's look: saved with the layout, so it follows the user to every machine.</summary>
   TRadDeskSettings = record
     /// <summary>Grid cell in 96-DPI pixels; 0 = the view's CellSize.</summary>
@@ -140,6 +147,15 @@ type
     Palette: string;
     /// <summary>The user's saved palettes, compact: {"Mor":[2132,45435,...,216]} (TRadDeskPalette.ToValues).</summary>
     Templates: string;
+    /// <summary>Font of every desktop text; '' = the view's Font.Name.</summary>
+    FontName: string;
+    /// <summary>Shortcut caption size in 96-DPI pixels, 0 = the default (12); every other desktop text
+    /// scales with it. RAD_DESK_FONT_MIN..RAD_DESK_FONT_MAX.</summary>
+    FontSize: Integer;
+    /// <summary>Shortcut captions in bold.</summary>
+    CaptionBold: Boolean;
+    /// <summary>A soft plate behind captions lying on the wallpaper, so they read on any picture.</summary>
+    CaptionPlate: Boolean;
     class function Default: TRadDeskSettings; static;
   end;
 
@@ -150,6 +166,7 @@ type
     FSettings: TRadDeskSettings;
     procedure ReadGroups(const AArr: PDocVariantData);
     procedure ReadSettings(const AObj: PDocVariantData);
+    procedure ReadFontSettings(const AObj: PDocVariantData);
     function SettingsToDoc: Variant;
     function GroupToDoc(AGroup: TRadDeskGroup): Variant;
   public
@@ -600,7 +617,8 @@ begin
   Result := _ObjFast(['cellSize', FSettings.CellSize, 'theme', FSettings.Theme,
     'backKind', Ord(FSettings.BackKind), 'backColor1', Int64(FSettings.BackColor1),
     'backColor2', Int64(FSettings.BackColor2), 'backPicture', FSettings.BackPicture,
-    'pictureMode', Ord(FSettings.PictureMode), 'dim', FSettings.Dim]);
+    'pictureMode', Ord(FSettings.PictureMode), 'dim', FSettings.Dim, 'fontName', FSettings.FontName,
+    'fontSize', FSettings.FontSize, 'captionBold', FSettings.CaptionBold, 'captionPlate', FSettings.CaptionPlate]);
   // Nested JSON, not escaped strings: the saved layout stays readable.
   if FSettings.Palette <> '' then
   begin
@@ -643,6 +661,24 @@ begin
     FSettings.PictureMode := TRadDeskPictureMode(LInt);
   if AObj^.GetAsInteger('dim', LInt) then
     FSettings.Dim := EnsureRange(LInt, 0, 80);
+  ReadFontSettings(AObj);
+end;
+
+procedure TRadDeskLayout.ReadFontSettings(const AObj: PDocVariantData);
+var
+  LInt: Integer;
+  LText: RawUtf8;
+  LBool: Boolean;
+begin
+  if AObj^.GetAsRawUtf8('fontName', LText) then
+    FSettings.FontName := Trim(Utf8ToString(LText));
+  // 0 stays 0 (default); anything else is clamped to a readable range.
+  if AObj^.GetAsInteger('fontSize', LInt) and (LInt <> 0) then
+    FSettings.FontSize := EnsureRange(LInt, RAD_DESK_FONT_MIN, RAD_DESK_FONT_MAX);
+  if AObj^.GetAsBoolean('captionBold', LBool) then
+    FSettings.CaptionBold := LBool;
+  if AObj^.GetAsBoolean('captionPlate', LBool) then
+    FSettings.CaptionPlate := LBool;
 end;
 
 function TRadDeskLayout.GroupToDoc(AGroup: TRadDeskGroup): Variant;

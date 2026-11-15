@@ -24,6 +24,27 @@ that break something else in the kit.
 
 ## [Unreleased]
 
+### Added — masaüstü: düz duvar kağıdı, yazı ayarları, renk seçicide skin renkleri
+
+- `rad.desktop.core`: `TRadDeskBackKind` sonuna `bkThemeFlat` eklendi: temanın duvar kağıdı renginin tek ve düz hâli, geçiş ya da parıltı yok. Sona eklendiği için kayıtlı `Ord` değerleri değişmedi.
+- `TRadDeskSettings` yeni alanlar (layout JSON'unda saklanır; eski kayıtlar varsayılanla yüklenir):
+  - `FontName`, `FontSize`: 9-24, 0 = 12. Diğer bütün yazılar bununla aynı oranda büyür.
+  - `CaptionBold`, `CaptionPlate`.
+  - Sabitler: `RAD_DESK_FONT_DEFAULT`, `RAD_DESK_FONT_MIN`, `RAD_DESK_FONT_MAX`.
+- `rad.desktop.appearance` (DFM): Genel sayfasına "Tema (düz renk)" arka plan seçeneği ile Yazı tipi (`TcxFontNameComboBox`), Yazı boyutu, Kalın ve "Kısayol yazısına zemin" eklendi.
+- `rad.desktop.theme`:
+  - Yeni `TRadDeskDraw.TextBounds` ve `TRadDeskDraw.Luma`.
+  - `TRadDeskSkin.FillGallery` artık galerinin iki satırını da dolduruyor. Tema satırında içerik, yazı, grup kutusu başlığı, duvar kağıdı, seçim ve beş adlandırılmış renk var. Standart satırda aktif paletin birbirinden belirgin farklı renkleri var. Önceden standart satır DevExpress'in sabit renkleriydi.
+
+### Fixed — duvar kağıdındaki kısayol yazısı okunmuyordu
+
+- `rad.desktop.view`: yazının altındaki gölge her zaman siyahtı (`$C0000000`, 1 piksel kaydırılmış). Açık duvar kağıdında koyu gri yazının altında harfleri çift gösteriyordu. Artık gölge yazının tersi: koyu yazıya açık, açık yazıya koyu.
+- İsteğe bağlı zemin (`CaptionPlate`) gölgenin yerine geçer.
+- Testler:
+  - Yeni: `Settings_FontAndFlatWall_RoundTripAndClamped`, `Wall_ThemeFlat_OneColourOfTheTheme`, `Fonts_SizeScalesText_UnknownFontFallsBack`, `Gallery_SkinColoursInBothRows`, `Appearance_FontAndFlatWall_LoadRead`.
+  - Win32 ve Win64'te `RunDesktopTests` 39/39, `RunDesktopVclTests` 74/74.
+  - Demo ekran görüntüsü eklendi: `17_duz_duvar_yazi.png`.
+
 ### Changed — skin temasında grup renkleri ve odak halkası nötr
 
 - `rad.desktop.theme`: kendi rengi olmayan bir grubun kutucukları ve odak halkası artık tek bir nötr gri. Açık skinde bu yazı rengi, koyu skinde içerik renginin açılmış hâli.

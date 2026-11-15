@@ -32,6 +32,7 @@ type
     [Test] procedure MoveItem_WithinAndAcrossGroups;
     [Test] procedure MoveItem_UnknownItem_ReturnsFalse;
     [Test] procedure Settings_RoundTrip_AndClamped;
+    [Test] procedure Settings_FontAndFlatWall_RoundTripAndClamped;
     [Test] procedure IconStyle_RoundTrip_AndTwoByTwo;
     [Test] procedure ColorName_RoundTrip_AndCloned;
     [Test] procedure Settings_Palette_RoundTripAsObject;
@@ -386,6 +387,44 @@ begin
     Assert.IsFalse(LLayout.MoveItem('i1', nil, 0));
   finally
     LLayout.Free;
+  end;
+end;
+
+procedure TDesktopModelTests.Settings_FontAndFlatWall_RoundTripAndClamped;
+var
+  LSrc, LDst: TRadDeskLayout;
+  S: TRadDeskSettings;
+begin
+  LSrc := TRadDeskLayout.Create;
+  LDst := TRadDeskLayout.Create;
+  try
+    Assert.AreEqual('', LSrc.Settings.FontName, 'default: the view''s font');
+    Assert.AreEqual(0, LSrc.Settings.FontSize, 'default: 0 = 12 px');
+    S := LSrc.Settings;
+    S.BackKind := bkThemeFlat;
+    S.FontName := 'Tahoma';
+    S.FontSize := 16;
+    S.CaptionBold := True;
+    S.CaptionPlate := True;
+    LSrc.Settings := S;
+    Assert.IsTrue(LDst.FromJson(LSrc.ToJson));
+    Assert.IsTrue(LDst.Settings.BackKind = bkThemeFlat);
+    Assert.AreEqual('Tahoma', LDst.Settings.FontName);
+    Assert.AreEqual(16, LDst.Settings.FontSize);
+    Assert.IsTrue(LDst.Settings.CaptionBold);
+    Assert.IsTrue(LDst.Settings.CaptionPlate);
+    Assert.IsTrue(LDst.FromJson('{"schema":1,"settings":{"fontSize":200}}'));
+    Assert.AreEqual(RAD_DESK_FONT_MAX, LDst.Settings.FontSize);
+    Assert.IsTrue(LDst.FromJson('{"schema":1,"settings":{"fontSize":2}}'));
+    Assert.AreEqual(RAD_DESK_FONT_MIN, LDst.Settings.FontSize);
+    // A layout saved before these settings existed.
+    Assert.IsTrue(LDst.FromJson('{"schema":1,"settings":{"dim":10}}'));
+    Assert.AreEqual(0, LDst.Settings.FontSize);
+    Assert.IsFalse(LDst.Settings.CaptionBold);
+    Assert.IsFalse(LDst.Settings.CaptionPlate);
+  finally
+    LDst.Free;
+    LSrc.Free;
   end;
 end;
 

@@ -67,6 +67,29 @@ type
   TRadDeskMenuEvent = procedure(Sender: TObject; const AHit: TRadDeskHit; const AScreenPoint: TPoint;
     var AHandled: Boolean) of object;
 
+  TRadDeskFileState = (fsMissing, fsFile, fsFolder, fsRemote);
+
+  /// <summary>The shell side of file shortcuts: state and icon per path, cached so painting never touches
+  /// the disk. A network path is never probed (a lost share would freeze every repaint); the shell
+  /// reports it when it is opened.</summary>
+  TRadDeskFiles = class
+  private
+    FStates: TDictionary<string, TRadDeskFileState>;
+    FIcons: TDictionary<string, HICON>;
+  public
+    constructor Create;
+    destructor Destroy; override;
+    function State(const APath: string): TRadDeskFileState;
+    /// <summary>Shell icon in the largest system size (16, 32, 48) not above AMax; owned by the cache.</summary>
+    function Icon(const APath: string; AMax: Integer; out ASize: Integer): HICON;
+    /// <summary>Drops what is known about APath, so the next paint looks again.</summary>
+    procedure Forget(const APath: string);
+    /// <summary>File name without its extension, as Explorer shows it; a folder keeps its whole name.</summary>
+    class function CaptionOf(const APath: string; AFolder: Boolean): string; static;
+    /// <summary>Opens with the default verb, like a double click in Explorer; the shell shows its own errors.</summary>
+    class function Open(AWnd: HWND; const APath: string): Boolean; static;
+  end;
+
   /// <remarks>Keeps the user's layout as an IRadStateful: list it in the form's TRadPropertiesStore.Items.
   /// The company layer lives in that store's TRadAppStorage under 'desktop\base'.</remarks>
   TRADDesktopView = class(TCustomControl, IRadStateful, IRadStateAlways)
@@ -91,6 +114,8 @@ type
     FLocked: Boolean;
     FEffects: TRadDeskEffects;
     FAllowDashboards: Boolean;
+    FAllowFiles: Boolean;
+    FFiles: TRadDeskFiles;
     FCanEditBase: Boolean;
     FGroups: TArray<TRadDeskGroupView>;
     FTiles: TList<TRadDeskTileView>;
@@ -113,6 +138,7 @@ type
     FPress: TRadDeskHit;
     FPressPoint: TPoint;
     FPressed: Boolean;
+    FPressDouble: Boolean;
     FDragMode: TRadDeskDragMode;
     FDragPoint: TPoint;
     FDragOffset: TPoint;
@@ -194,6 +220,13 @@ type
     function GroupViewOf(AGroup: TRadDeskGroup; out AView: TRadDeskGroupView): Boolean;
     function TileIndexOf(const AItemId: string): Integer;
     function ResolveItem(AItem: TRadDeskItem; out AInfo: TRadDeskCommandInfo): TRadDeskResolve;
+    function ResolveFile(const APath: string; var AInfo: TRadDeskCommandInfo): TRadDeskResolve;
+    function FileIcon(const ATile: TRadDeskTileView; out ASize: Integer): HICON;
+    procedure SetAllowFiles(AValue: Boolean);
+    procedure AcceptFiles;
+    procedure AddItems(AGroup: TRadDeskGroup; AKind: TRadDeskItemKind; const ATargets: TArray<string>);
+    procedure AddLooseItems(AKind: TRadDeskItemKind; const ATargets: TArray<string>; const ACell: TPoint);
+    procedure DropTargets(AKind: TRadDeskItemKind; const ATargets: TArray<string>; const APoint: TPoint);
     function WidgetData(AItem: TRadDeskItem): TRadDeskWidgetData;
     procedure RefreshWidgets(AForce: Boolean);
     procedure SyncTimer;
@@ -211,19 +244,23 @@ type
     procedure DropOnIcon(ASource, ATarget: TRadDeskGroup; const AItemId: string);
     procedure DropOnDesktop(ASource: TRadDeskGroup; const AItemId: string);
     procedure PlaceGroup(AGroup: TRadDeskGroup; const ACell: TPoint);
-    function NewIcon(const ATarget: string; const ACell: TPoint): TRadDeskGroup;
+    function NewIcon(AKind: TRadDeskItemKind; const ATarget: string; const ACell: TPoint): TRadDeskGroup;
     procedure DropGroup(const APoint: TPoint);
     procedure DropResize(const APoint: TPoint);
     function DropIndex(AGroup: TRadDeskGroup; const APoint: TPoint): Integer;
-    procedure ClickHit(const AHit: TRadDeskHit);
+    procedure ClickHit(const AHit: TRadDeskHit; ADouble: Boolean);
     procedure MoveFocus(ADir: TRadDeskDirection);
     procedure FindByText(AChar: Char);
     procedure ScrollBy(ADelta: Integer);
     procedure ShowContextMenu(const AHit: TRadDeskHit; const AScreen: TPoint);
     procedure WMEraseBkgnd(var Message: TWMEraseBkgnd); message WM_ERASEBKGND;
     procedure WMGetDlgCode(var Message: TWMGetDlgCode); message WM_GETDLGCODE;
+    procedure WMDropFiles(var Message: TWMDropFiles); message WM_DROPFILES;
     procedure CMFontChanged(var Message: TMessage); message CM_FONTCHANGED;
   protected
+    procedure CreateWnd; override;
+    /// <summary>Opens a file shortcut through the shell; override to open it some other way.</summary>
+    function OpenFile(const APath: string): Boolean; virtual;
     procedure Paint; override;
     procedure Resize; override;
     procedure MouseDown(Button: TMouseButton; Shift: TShiftState; X, Y: Integer); override;
@@ -273,12 +310,18 @@ type
     function ReducedEffects: Boolean;
     procedure OpenFolder(AGroup: TRadDeskGroup);
     procedure CloseFolder;
-    /// <summary>Runs a shortcut through Commands, a dashboard through OnOpenDashboard.</summary>
+    /// <summary>Runs a shortcut through Commands, a file through the shell, a dashboard through OnOpenDashboard.</summary>
     function ExecuteItem(AItem: TRadDeskItem): Boolean;
     function NewGroup(const ATitle: string; AStyle: TRadDeskGroupStyle; const ACell: TPoint): TRadDeskGroup;
     procedure AddShortcuts(AGroup: TRadDeskGroup; const AIds: TArray<string>);
     /// <summary>Puts each command on the desktop itself (no group), side by side from ACell.</summary>
     procedure AddLooseShortcuts(const AIds: TArray<string>; const ACell: TPoint);
+    /// <summary>Adds files, folders or programs by path; a double click opens them through the shell.</summary>
+    procedure AddFiles(AGroup: TRadDeskGroup; const APaths: TArray<string>);
+    procedure AddLooseFiles(const APaths: TArray<string>; const ACell: TPoint);
+    /// <summary>Files dropped from Explorer: into the group or folder under the point, else on the desktop.
+    /// Ignored when Locked or not AllowFiles.</summary>
+    procedure DropFiles(const APaths: TArray<string>; const APoint: TPoint);
     function AddWidget(AGroup: TRadDeskGroup; const AProviderId: string): TRadDeskItem;
     function AddDashboard(AGroup: TRadDeskGroup; const AName: string): TRadDeskItem;
     procedure ToggleCollapsed(AGroup: TRadDeskGroup);
@@ -341,6 +384,9 @@ type
     /// <summary>deAuto reduces blur and refresh rates in a remote desktop session.</summary>
     property Effects: TRadDeskEffects read FEffects write SetEffects default deAuto;
     property AllowDashboards: Boolean read FAllowDashboards write FAllowDashboards default True;
+    /// <summary>Lets users put files and programs on the desktop (menu and Explorer drop) and open them.
+    /// False also hides the file shortcuts already saved.</summary>
+    property AllowFiles: Boolean read FAllowFiles write SetAllowFiles default True;
     /// <summary>Shows "Save as company default" in the desktop menu.</summary>
     property CanEditBase: Boolean read FCanEditBase write FCanEditBase default False;
     property OnExecute: TRadDeskExecuteEvent read FOnExecute write FOnExecute;
@@ -357,6 +403,8 @@ uses
   System.Math,
   System.StrUtils,
   System.UITypes,
+  Winapi.ShellAPI,
+  Winapi.CommCtrl,
   Vcl.Forms,
   Vcl.Dialogs,
   dxMessageDialog,
@@ -367,6 +415,17 @@ uses
   rad.formstate.component,
   rad.desktop.appearance,
   rad.desktop.dialogs;
+
+const
+  IID_IImageList: TGUID = '{46EB5926-582E-4017-9FDF-E8998DAA0950}';
+  CShellIconSizes: array[0..2] of Integer = (16, 32, 48);
+  CShellIconLists: array[0..2] of Integer = (SHIL_SMALL, SHIL_LARGE, SHIL_EXTRALARGE);
+  MSGFLT_ALLOW = 1;
+  WM_COPYGLOBALDATA = $0049;
+
+// Per window (Winapi.Windows has only the process-wide ChangeWindowMessageFilter).
+function ChangeWindowMessageFilterEx(AWnd: HWND; AMessage: UINT; AAction: DWORD; AFilter: Pointer): BOOL;
+  stdcall; external user32 name 'ChangeWindowMessageFilterEx' delayed;
 
 const
   // Measured in ERPPlus (2026-11-15): a form rewritten without its store lost every layout change silently.
@@ -425,6 +484,126 @@ begin
     Result := ATarget;
 end;
 
+{ TRadDeskFiles }
+
+constructor TRadDeskFiles.Create;
+begin
+  inherited Create;
+  FStates := TDictionary<string, TRadDeskFileState>.Create;
+  FIcons := TDictionary<string, HICON>.Create;
+end;
+
+destructor TRadDeskFiles.Destroy;
+var
+  LIcon: HICON;
+begin
+  for LIcon in FIcons.Values do
+    if LIcon <> 0 then
+      DestroyIcon(LIcon);
+  FIcons.Free;
+  FStates.Free;
+  inherited Destroy;
+end;
+
+function IsNetworkPath(const APath: string): Boolean;
+var
+  LDrive: string;
+begin
+  if APath.StartsWith('\\') then
+    Exit(True);
+  LDrive := ExtractFileDrive(APath);
+  Result := (LDrive <> '') and (GetDriveType(PChar(IncludeTrailingPathDelimiter(LDrive))) = DRIVE_REMOTE);
+end;
+
+function TRadDeskFiles.State(const APath: string): TRadDeskFileState;
+begin
+  if FStates.TryGetValue(APath, Result) then
+    Exit;
+  if IsNetworkPath(APath) then
+    Result := fsRemote
+  else if DirectoryExists(APath) then
+    Result := fsFolder
+  else if FileExists(APath) then
+    Result := fsFile
+  else
+    Result := fsMissing;
+  FStates.Add(APath, Result);
+end;
+
+function TRadDeskFiles.Icon(const APath: string; AMax: Integer; out ASize: Integer): HICON;
+var
+  I: Integer;
+  LKey: string;
+  LInfo: TSHFileInfo;
+  LFlags, LAttr: Cardinal;
+  LList: IUnknown;
+begin
+  I := High(CShellIconSizes);
+  while (I > 0) and (CShellIconSizes[I] > AMax) do
+    Dec(I);
+  ASize := CShellIconSizes[I];
+  LKey := IntToStr(ASize) + '|' + APath;
+  if FIcons.TryGetValue(LKey, Result) then
+    Exit;
+  Result := 0;
+  LFlags := SHGFI_SYSICONINDEX;
+  LAttr := 0;
+  // A missing or network file gets the icon of its type, without touching the disk.
+  if State(APath) in [fsMissing, fsRemote] then
+  begin
+    LFlags := LFlags or SHGFI_USEFILEATTRIBUTES;
+    LAttr := FILE_ATTRIBUTE_NORMAL;
+  end;
+  LInfo := Default(TSHFileInfo);
+  if (SHGetFileInfo(PChar(APath), LAttr, LInfo, SizeOf(LInfo), LFlags) <> 0) and
+    Succeeded(SHGetImageList(CShellIconLists[I], IID_IImageList, Pointer(LList))) then
+    Result := ImageList_GetIcon(HIMAGELIST(NativeUInt(Pointer(LList))), LInfo.iIcon, ILD_TRANSPARENT);
+  FIcons.Add(LKey, Result);
+end;
+
+procedure TRadDeskFiles.Forget(const APath: string);
+var
+  LSize: Integer;
+  LKey: string;
+  LIcon: HICON;
+begin
+  FStates.Remove(APath);
+  for LSize in CShellIconSizes do
+  begin
+    LKey := IntToStr(LSize) + '|' + APath;
+    if FIcons.TryGetValue(LKey, LIcon) then
+    begin
+      if LIcon <> 0 then
+        DestroyIcon(LIcon);
+      FIcons.Remove(LKey);
+    end;
+  end;
+end;
+
+class function TRadDeskFiles.CaptionOf(const APath: string; AFolder: Boolean): string;
+begin
+  Result := ExtractFileName(ExcludeTrailingPathDelimiter(APath));
+  if not AFolder then
+    Result := ChangeFileExt(Result, '');
+  if Result = '' then
+    Result := APath; // a drive root such as 'D:\'
+end;
+
+class function TRadDeskFiles.Open(AWnd: HWND; const APath: string): Boolean;
+var
+  LInfo: TShellExecuteInfo;
+  LDir: string;
+begin
+  LDir := ExtractFileDir(APath);
+  LInfo := Default(TShellExecuteInfo);
+  LInfo.cbSize := SizeOf(LInfo);
+  LInfo.Wnd := AWnd;
+  LInfo.lpFile := PChar(APath);
+  LInfo.lpDirectory := PChar(LDir);
+  LInfo.nShow := SW_SHOWNORMAL;
+  Result := ShellExecuteEx(@LInfo);
+end;
+
 { TRADDesktopView }
 
 constructor TRADDesktopView.Create(AOwner: TComponent);
@@ -455,6 +634,8 @@ begin
   FTimer.OnTimer := TimerTick;
   FCellSize := 48;
   FAllowDashboards := True;
+  FAllowFiles := True;
+  FFiles := TRadDeskFiles.Create;
   FThemeKind := tkSkin;
   FTheme := TRadDeskTheme.ForKind(FThemeKind);
   Font.Name := 'Segoe UI';
@@ -493,6 +674,7 @@ begin
   FTiles.Free;
   FLayout.Free;
   FOwnWidgets.Free;
+  FFiles.Free;
   inherited Destroy;
 end;
 
@@ -509,6 +691,58 @@ begin
     FCommands := nil;
     Rebuild;
   end;
+end;
+
+procedure TRADDesktopView.CreateWnd;
+begin
+  inherited CreateWnd;
+  AcceptFiles;
+end;
+
+procedure TRADDesktopView.AcceptFiles;
+var
+  LAccept: Boolean;
+begin
+  if not HandleAllocated then
+    Exit;
+  LAccept := FAllowFiles and not (csDesigning in ComponentState);
+  DragAcceptFiles(Handle, LAccept);
+  if not LAccept then
+    Exit;
+  // An ERP run as administrator would otherwise refuse drops from a normal Explorer (UIPI).
+  ChangeWindowMessageFilterEx(Handle, WM_DROPFILES, MSGFLT_ALLOW, nil);
+  ChangeWindowMessageFilterEx(Handle, WM_COPYDATA, MSGFLT_ALLOW, nil);
+  ChangeWindowMessageFilterEx(Handle, WM_COPYGLOBALDATA, MSGFLT_ALLOW, nil);
+end;
+
+procedure TRADDesktopView.SetAllowFiles(AValue: Boolean);
+begin
+  if FAllowFiles = AValue then
+    Exit;
+  FAllowFiles := AValue;
+  AcceptFiles;
+  Rebuild;
+end;
+
+procedure TRADDesktopView.WMDropFiles(var Message: TWMDropFiles);
+var
+  LPaths: TArray<string>;
+  LPoint: TPoint;
+  I: Integer;
+begin
+  try
+    SetLength(LPaths, DragQueryFile(Message.Drop, $FFFFFFFF, nil, 0));
+    for I := 0 to High(LPaths) do
+    begin
+      SetLength(LPaths[I], DragQueryFile(Message.Drop, I, nil, 0));
+      DragQueryFile(Message.Drop, I, PChar(LPaths[I]), Length(LPaths[I]) + 1);
+    end;
+    DragQueryPoint(Message.Drop, LPoint);
+  finally
+    DragFinish(Message.Drop);
+  end;
+  Message.Result := 0;
+  DropFiles(LPaths, LPoint);
 end;
 
 procedure TRADDesktopView.SetImages(AValue: TCustomImageList);
@@ -796,6 +1030,8 @@ begin
         else
           Result := crMissing;
       end;
+    dkFile:
+      Result := ResolveFile(AItem.Target, AInfo);
   else
     if FAllowDashboards then
       Result := crOk
@@ -806,6 +1042,20 @@ begin
     AInfo.Caption := AItem.Caption;
   if AInfo.Caption = '' then
     AInfo.Caption := MissingCaption(AItem.Target);
+end;
+
+function TRADDesktopView.ResolveFile(const APath: string; var AInfo: TRadDeskCommandInfo): TRadDeskResolve;
+var
+  LState: TRadDeskFileState;
+begin
+  if not FAllowFiles then
+    Exit(crHidden);
+  LState := FFiles.State(APath);
+  AInfo.Caption := TRadDeskFiles.CaptionOf(APath, LState = fsFolder);
+  if LState = fsMissing then
+    Result := crMissing
+  else
+    Result := crOk;
 end;
 
 function TRADDesktopView.WidgetData(AItem: TRadDeskItem): TRadDeskWidgetData;
@@ -1427,12 +1677,14 @@ var
   LIcon: TRect;
   LColor, LText: Cardinal;
   LBadge: TGPRectF;
+  LSize: Integer;
 begin
   LIcon := TileIconRect(ATile);
   LText := FTheme.Text;
   if not ATile.Enabled then
     LText := FTheme.SubText;
-  if not (Assigned(FImages) and (ATile.ImageIndex >= 0) and (ATile.ImageIndex < FImages.Count)) then
+  if not (Assigned(FImages) and (ATile.ImageIndex >= 0) and (ATile.ImageIndex < FImages.Count)) and
+    (FileIcon(ATile, LSize) = 0) then
   begin
     LColor := AAccent;
     if ATile.State <> crOk then
@@ -1590,15 +1842,29 @@ procedure TRADDesktopView.PaintIcons;
 var
   LTile: TRadDeskTileView;
   LIcon: TRect;
+  LHandle: HICON;
+  LSize: Integer;
 begin
-  if not Assigned(FImages) then
-    Exit;
   for LTile in FTiles do
-    if (LTile.Item.Kind = dkShortcut) and (LTile.ImageIndex >= 0) and (LTile.ImageIndex < FImages.Count) then
-    begin
-      LIcon := TileIconRect(LTile);
+  begin
+    LIcon := TileIconRect(LTile);
+    LHandle := FileIcon(LTile, LSize);
+    // Drawn at its own size, centred: a system icon stretched by DrawIconEx looks blurred.
+    if LHandle <> 0 then
+      DrawIconEx(FScene.Canvas.Handle, LIcon.Left + (LIcon.Width - LSize) div 2,
+        LIcon.Top + (LIcon.Height - LSize) div 2, LHandle, LSize, LSize, 0, 0, DI_NORMAL)
+    else if Assigned(FImages) and (LTile.Item.Kind = dkShortcut) and (LTile.ImageIndex >= 0) and
+      (LTile.ImageIndex < FImages.Count) then
       FImages.Draw(FScene.Canvas, LIcon.Left, LIcon.Top, LTile.ImageIndex, LTile.Enabled);
-    end;
+  end;
+end;
+
+function TRADDesktopView.FileIcon(const ATile: TRadDeskTileView; out ASize: Integer): HICON;
+begin
+  ASize := 0;
+  if ATile.Item.Kind <> dkFile then
+    Exit(0);
+  Result := FFiles.Icon(ATile.Item.Target, Min(Px(CMonogram), ATile.Rect.Width - Px(16)), ASize);
 end;
 
 procedure TRADDesktopView.PaintEmptyHint(G: TGPGraphics);
@@ -1863,17 +2129,32 @@ end;
 procedure TRADDesktopView.DragDrop(Source: TObject; X, Y: Integer);
 var
   LId: string;
-  LHit: TRadDeskHit;
 begin
   inherited DragDrop(Source, X, Y);
   LId := DroppedCommand(Source);
-  if LId = '' then
+  if LId <> '' then
+    DropTargets(dkShortcut, [LId], Point(X, Y));
+end;
+
+procedure TRADDesktopView.DropFiles(const APaths: TArray<string>; const APoint: TPoint);
+begin
+  if FLocked or not FAllowFiles then
     Exit;
-  LHit := HitTest(Point(X, Y));
+  DropTargets(dkFile, APaths, APoint);
+end;
+
+procedure TRADDesktopView.DropTargets(AKind: TRadDeskItemKind; const ATargets: TArray<string>;
+  const APoint: TPoint);
+var
+  LHit: TRadDeskHit;
+begin
+  if Length(ATargets) = 0 then
+    Exit;
+  LHit := HitTest(APoint);
   if Assigned(LHit.Group) and (LHit.Group.Style <> gsIcon) then
-    AddShortcuts(LHit.Group, [LId])
+    AddItems(LHit.Group, AKind, ATargets)
   else
-    AddLooseShortcuts([LId], CellAt(Point(X, Y)));
+    AddLooseItems(AKind, ATargets, CellAt(APoint));
 end;
 
 function TRADDesktopView.CellAt(const APoint: TPoint): TPoint;
@@ -1906,6 +2187,8 @@ begin
     I := TileIndexOf(FHot.Item.Id);
     if I >= 0 then
       LHint := FTiles[I].Caption;
+    if FHot.Item.Kind = dkFile then
+      LHint := LHint + sLineBreak + FHot.Item.Target;
   end
   else if (FHot.Kind in [hkFolder, hkGroupTitle]) and Assigned(FHot.Group) then
     LHint := FHot.Group.Title;
@@ -1953,6 +2236,7 @@ begin
   FPress := HitTest(Point(X, Y));
   FPressPoint := Point(X, Y);
   FPressed := True;
+  FPressDouble := ssDouble in Shift;
   if (FPress.Kind = hkItem) then
     FFocusId := FPress.Item.Id;
   Invalidate;
@@ -2065,7 +2349,7 @@ begin
       dmResize: DropResize(Point(X, Y));
     else
       if SameHit(HitTest(Point(X, Y)), FPress) then
-        ClickHit(FPress);
+        ClickHit(FPress, FPressDouble);
     end;
   finally
     EndDrag;
@@ -2082,15 +2366,25 @@ begin
   Invalidate;
 end;
 
-procedure TRADDesktopView.ClickHit(const AHit: TRadDeskHit);
+// Opens on the second press of a double click (Windows desktop), or on the first with SingleClick; the
+// second press in SingleClick mode does nothing, so a habitual double click does not open a form twice.
+procedure TRADDesktopView.ClickHit(const AHit: TRadDeskHit; ADouble: Boolean);
+var
+  LOpen: Boolean;
 begin
+  LOpen := FLayout.Settings.SingleClick <> ADouble;
   case AHit.Kind of
-    hkItem: ExecuteItem(AHit.Item);
+    hkItem:
+      if LOpen then
+        ExecuteItem(AHit.Item);
     hkFolder:
-      if FPanelGroup = AHit.Group then
-        CloseFolder
-      else
-        OpenFolder(AHit.Group);
+      if LOpen then
+      begin
+        if FPanelGroup = AHit.Group then
+          CloseFolder
+        else
+          OpenFolder(AHit.Group);
+      end;
     hkPanel: ;
   else
     CloseFolder;
@@ -2281,6 +2575,8 @@ begin
   case AItem.Kind of
     dkShortcut:
       Result := Assigned(FCommands) and FCommands.Execute(AItem.Target);
+    dkFile:
+      Result := FAllowFiles and OpenFile(AItem.Target);
     dkDashboard:
       if FAllowDashboards and Assigned(FOnOpenDashboard) then
       begin
@@ -2294,6 +2590,14 @@ begin
         Result := True;
       end;
   end;
+end;
+
+function TRADDesktopView.OpenFile(const APath: string): Boolean;
+begin
+  Result := TRadDeskFiles.Open(Handle, APath);
+  // The file may have come back (a USB stick) or gone: look again on the next paint.
+  FFiles.Forget(APath);
+  Rebuild;
 end;
 
 procedure TRADDesktopView.PlaceGroup(AGroup: TRadDeskGroup; const ACell: TPoint);
@@ -2330,33 +2634,58 @@ begin
   Changed;
 end;
 
-function TRADDesktopView.NewIcon(const ATarget: string; const ACell: TPoint): TRadDeskGroup;
+function TRADDesktopView.NewIcon(AKind: TRadDeskItemKind; const ATarget: string;
+  const ACell: TPoint): TRadDeskGroup;
 begin
   Result := FLayout.AddGroup('', gsIcon);
-  Result.Items.Add(TRadDeskItem.Create(dkShortcut, ATarget));
+  Result.Items.Add(TRadDeskItem.Create(AKind, ATarget));
   Result.Col := ACell.X;
   Result.Row := ACell.Y;
   PlaceGroup(Result, ACell);
 end;
 
-procedure TRADDesktopView.AddLooseShortcuts(const AIds: TArray<string>; const ACell: TPoint);
+procedure TRADDesktopView.AddLooseItems(AKind: TRadDeskItemKind; const ATargets: TArray<string>;
+  const ACell: TPoint);
 var
   I: Integer;
 begin
-  for I := 0 to High(AIds) do
-    NewIcon(AIds[I], Point(ACell.X + I * RAD_DESK_TILE_CELLS, ACell.Y));
+  if Length(ATargets) = 0 then
+    Exit;
+  for I := 0 to High(ATargets) do
+    NewIcon(AKind, ATargets[I], Point(ACell.X + I * RAD_DESK_TILE_CELLS, ACell.Y));
   Changed;
 end;
 
-procedure TRADDesktopView.AddShortcuts(AGroup: TRadDeskGroup; const AIds: TArray<string>);
+procedure TRADDesktopView.AddItems(AGroup: TRadDeskGroup; AKind: TRadDeskItemKind;
+  const ATargets: TArray<string>);
 var
-  LId: string;
+  LTarget: string;
 begin
-  if not Assigned(AGroup) or (Length(AIds) = 0) then
+  if not Assigned(AGroup) or (Length(ATargets) = 0) then
     Exit;
-  for LId in AIds do
-    AGroup.Items.Add(TRadDeskItem.Create(dkShortcut, LId));
+  for LTarget in ATargets do
+    AGroup.Items.Add(TRadDeskItem.Create(AKind, LTarget));
   Changed;
+end;
+
+procedure TRADDesktopView.AddLooseShortcuts(const AIds: TArray<string>; const ACell: TPoint);
+begin
+  AddLooseItems(dkShortcut, AIds, ACell);
+end;
+
+procedure TRADDesktopView.AddShortcuts(AGroup: TRadDeskGroup; const AIds: TArray<string>);
+begin
+  AddItems(AGroup, dkShortcut, AIds);
+end;
+
+procedure TRADDesktopView.AddLooseFiles(const APaths: TArray<string>; const ACell: TPoint);
+begin
+  AddLooseItems(dkFile, APaths, ACell);
+end;
+
+procedure TRADDesktopView.AddFiles(AGroup: TRadDeskGroup; const APaths: TArray<string>);
+begin
+  AddItems(AGroup, dkFile, APaths);
 end;
 
 function TRADDesktopView.AddWidget(AGroup: TRadDeskGroup; const AProviderId: string): TRadDeskItem;

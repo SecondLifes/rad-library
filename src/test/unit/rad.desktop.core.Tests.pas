@@ -33,6 +33,7 @@ type
     [Test] procedure MoveItem_UnknownItem_ReturnsFalse;
     [Test] procedure Settings_RoundTrip_AndClamped;
     [Test] procedure Settings_FontAndFlatWall_RoundTripAndClamped;
+    [Test] procedure FileItem_And_SingleClick_RoundTrip;
     [Test] procedure IconStyle_RoundTrip_AndTwoByTwo;
     [Test] procedure ColorName_RoundTrip_AndCloned;
     [Test] procedure Settings_Palette_RoundTripAsObject;
@@ -908,6 +909,37 @@ begin
   finally
     B.Free;
     A.Free;
+  end;
+end;
+
+procedure TDesktopModelTests.FileItem_And_SingleClick_RoundTrip;
+var
+  LSrc, LDst: TRadDeskLayout;
+  S: TRadDeskSettings;
+  LItem: TRadDeskItem;
+begin
+  LSrc := TRadDeskLayout.Create;
+  LDst := TRadDeskLayout.Create;
+  try
+    Assert.IsFalse(LSrc.Settings.SingleClick, 'default: double click, as on the Windows desktop');
+    LItem := TRadDeskItem.Create(dkFile, 'C:\Rapor\Satış 2026.xlsx', 'f1');
+    LSrc.AddGroup('Dosyalar').Items.Add(LItem);
+    Assert.AreEqual(1, LItem.TileSpan.X, 'a file is one tile, like a shortcut');
+    Assert.AreEqual(1, LItem.TileSpan.Y);
+    S := LSrc.Settings;
+    S.SingleClick := True;
+    LSrc.Settings := S;
+    Assert.IsTrue(LDst.FromJson(LSrc.ToJson));
+    LItem := LDst.Groups[0].FindItem('f1');
+    Assert.IsNotNull(LItem);
+    Assert.IsTrue(LItem.Kind = dkFile);
+    Assert.AreEqual('C:\Rapor\Satış 2026.xlsx', LItem.Target);
+    Assert.IsTrue(LDst.Settings.SingleClick);
+    Assert.IsTrue(LDst.FromJson('{"schema":1,"settings":{"dim":10}}'));
+    Assert.IsFalse(LDst.Settings.SingleClick, 'a layout saved before the setting opens on double click');
+  finally
+    LDst.Free;
+    LSrc.Free;
   end;
 end;
 

@@ -68,16 +68,18 @@ kutucuklar (widget) ve DevExpress BI Dashboard'larına açılan kutucuklar da ol
    "kırık" olarak çizer; tıklandığında çalıştırmaz.
 2. **WHEN** kullanıcının komuta yetkisi yoksa **THE SYSTEM SHALL** kısayolu çizimde gizler. Yetki her
    çizimde çözülür, kayıt anında değil.
-3. **WHEN** bir kısayola tıklanırsa ya da odaktayken Enter'a basılırsa **THE SYSTEM SHALL** komutu
-   kaynağı üzerinden çalıştırır (`TAction.Execute`, `TMenuItem.Click`, `ICmds.Execute`).
+3. **WHEN** bir kısayola çift tıklanırsa ya da odaktayken Enter'a basılırsa **THE SYSTEM SHALL** komutu
+   kaynağı üzerinden çalıştırır (`TAction.Execute`, `TMenuItem.Click`, `ICmds.Execute`). Tek tıklama
+   yalnız seçer. Kullanıcı "Tek tıklamayla aç"ı (`SingleClick`) seçtiyse tek tıklama açar ve çift
+   tıklamanın ikinci basışı yok sayılır (2026-11-15, kullanıcı kararı).
 4. **WHEN** bir grup bırakılırsa **THE SYSTEM SHALL** onu en yakın boş hücreye oturtur. Çakışan grupları
    aşağı iter.
 5. **WHEN** pencere boyutu ya da DPI değişirse **THE SYSTEM SHALL** grupları kaybetmez. Sığmayan grup en
    yakın görünür hücreye taşınır; kayıttaki hücre değişmez.
 6. **WHEN** bir kutu grubunun başlığına çift tıklanırsa **THE SYSTEM SHALL** grubu katlar ya da açar.
    Durum kalıcıdır.
-7. **WHEN** bir klasör grubuna tıklanırsa **THE SYSTEM SHALL** öğelerini grubun yanında bir panelde
-   açar. Dışarı tıklanınca ya da Esc'ye basılınca panel kapanır.
+7. **WHEN** bir klasör grubu açılırsa (çift tıklama; `SingleClick` ile tek tıklama) **THE SYSTEM SHALL**
+   öğelerini grubun yanında bir panelde açar. Dışarı tıklanınca ya da Esc'ye basılınca panel kapanır.
 8. **WHEN** kullanıcı harf yazarsa **THE SYSTEM SHALL** başlığı Türkçe büyük/küçük harf duyarsız eşleşen
    ilk görünür kısayola odaklanır. Yazım 1 saniye susunca sıfırlanır.
 9. **WHEN** ok tuşuna basılırsa **THE SYSTEM SHALL** o yöndeki en yakın kısayola odaklanır.
@@ -91,6 +93,10 @@ kutucuklar (widget) ve DevExpress BI Dashboard'larına açılan kutucuklar da ol
     sağlayıcının hatası yalnız o widget'ta "hata" olarak çizilir, masaüstünü düşürmez.
 14. **WHEN** uygulama uzak masaüstü oturumunda çalışırsa **THE SYSTEM SHALL** animasyonları ve blur'u
     kapatır.
+15. **WHEN** Gezgin'den dosya bırakılırsa ya da "Dosya ekle..." ile seçilirse **THE SYSTEM SHALL** her
+    yol için bir `dkFile` öğesi ekler; açılınca dosyayı Windows'un varsayılan programıyla açar.
+    Bulunamayan dosya silinmez, "kırık" çizilir. Ağ yolu çizim sırasında diskte aranmaz.
+    `AllowFiles = False` bu öğeleri gizler ve eklemeyi kapatır.
 
 ## Fonksiyonel olmayan gereksinimler
 
@@ -106,8 +112,8 @@ kutucuklar (widget) ve DevExpress BI Dashboard'larına açılan kutucuklar da ol
 
 - `TRadDeskItem`:
   - `Id`
-  - `Kind`: `dkShortcut`, `dkWidget` ya da `dkDashboard`
-  - `Target`: komut kimliği, widget sağlayıcı kimliği ya da dashboard adı
+  - `Kind`: `dkShortcut`, `dkWidget`, `dkDashboard` ya da `dkFile` (JSON `"file"`)
+  - `Target`: komut kimliği, widget sağlayıcı kimliği, dashboard adı ya da dosya yolu
   - `Caption`: boşsa kaynaktan gelir
   - `Size`: widget için `dsSmall`, `dsWide` ya da `dsLarge`
   - `Settings`: JSON metni
@@ -260,6 +266,13 @@ bileşeni ve `TRadCommandSource`. Masaüstü komutlarını `TRADDesktopView.Comm
   - Hazır sağlayıcı: `clock`.
 - `src/vendor/tms/rad.desktop.script.pas`: script sağlayıcı. Bir paket script'indeki
   `<Kod>_Yenile(W)` yordamı veriyi doldurur. Script dili TMS'in desteklediği herhangi biri olabilir.
+
+## Dosya kısayolu
+
+`dkFile` öğesi bir dosya, klasör ya da programdır; `Target` tam yoldur. Kabuk tarafı
+`TRadDeskFiles`'tadır (`rad.desktop.view`): durum ve ikon yol başına önbelleklenir, açma
+`ShellExecuteEx` ile varsayılan fiildir. `OpenFile` sanaldır; test ve host başka türlü açabilir.
+Eski bir sürüm `"file"` türünü tanımaz ve o öğeyi yüklemez; o sürüm düzeni kaydederse öğe kaybolur.
 
 ## Dashboard
 

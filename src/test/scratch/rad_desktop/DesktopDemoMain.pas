@@ -426,6 +426,14 @@ begin
   LSettings.CaptionPlate := True;
   Desktop.ApplySettings(LSettings);
   Desktop.SaveSnapshot(TPath.Combine(AFolder, '17_duz_duvar_yazi.png'));
+  // File shortcuts: a program, a folder and a file that is gone (type icon + badge).
+  I := Desktop.Layout.Groups.Count;
+  Desktop.AddLooseFiles([ParamStr(0), ExtractFileDir(ParamStr(0)), TPath.Combine(ExtractFileDir(ParamStr(0)),
+    'Satis raporu.xlsx')], Desktop.CellAt(Point(Desktop.ClientWidth - 420, Desktop.ClientHeight - 170)));
+  Desktop.SaveSnapshot(TPath.Combine(AFolder, '18_dosya_kisayollari.png'));
+  while Desktop.Layout.Groups.Count > I do
+    Desktop.Layout.Groups.Delete(Desktop.Layout.Groups.Count - 1);
+  Desktop.Changed;
   RootLookAndFeel.SkinName := CDemoSkin;
   for I := 0 to High(LOldNames) do
     Desktop.Layout.Groups[I].ColorName := LOldNames[I];

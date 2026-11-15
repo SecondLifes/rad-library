@@ -3,7 +3,7 @@ object RadDeskAppearanceForm: TRadDeskAppearanceForm
   Top = 0
   BorderStyle = bsDialog
   Caption = 'Masa'#252'st'#252' g'#246'r'#252'n'#252'm'#252
-  ClientHeight = 610
+  ClientHeight = 640
   ClientWidth = 480
   Color = clWindow
   Font.Charset = DEFAULT_CHARSET
@@ -18,7 +18,7 @@ object RadDeskAppearanceForm: TRadDeskAppearanceForm
     Left = 10
     Top = 10
     Width = 460
-    Height = 494
+    Height = 524
     Margins.Left = 10
     Margins.Top = 10
     Margins.Right = 10
@@ -249,6 +249,17 @@ object RadDeskAppearanceForm: TRadDeskAppearanceForm
         TabOrder = 13
         Transparent = True
       end
+      object chkSingleClick: TcxCheckBox
+        Left = 142
+        Top = 474
+        Hint = 'Kapal'#305'yken k'#305'sayollar Windows masa'#252'st'#252'ndeki gibi '#231'ift t'#305'klamayla a'#231#305'l'#305'r'
+        Caption = 'Tek t'#305'klamayla a'#231
+        ParentShowHint = False
+        Properties.OnChange = SettingChanged
+        ShowHint = True
+        TabOrder = 14
+        Transparent = True
+      end
     end
     object tsColors: TcxTabSheet
       Caption = 'Renkler'
@@ -329,7 +340,7 @@ object RadDeskAppearanceForm: TRadDeskAppearanceForm
   end
   object pnlButtons: TPanel
     Left = 0
-    Top = 512
+    Top = 542
     Width = 480
     Height = 48
     Align = alBottom

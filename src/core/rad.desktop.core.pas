@@ -44,7 +44,8 @@ const
 type
   ERadDesktop = class(Exception);
 
-  TRadDeskItemKind = (dkShortcut, dkWidget, dkDashboard);
+  /// <summary>dkFile: a file, folder or program on disk, opened by the shell (Target is its path).</summary>
+  TRadDeskItemKind = (dkShortcut, dkWidget, dkDashboard, dkFile);
   /// <summary>gsIcon: one shortcut lying on the desktop itself, no frame (2x2 cells).</summary>
   TRadDeskGroupStyle = (gsBox, gsFolder, gsIcon);
   /// <summary>Widget size in tiles: 1x1, 2x1, 2x2.</summary>
@@ -63,11 +64,11 @@ type
     /// <summary>An empty AId gets a new unique id.</summary>
     constructor Create(AKind: TRadDeskItemKind; const ATarget: string; const AId: string = '');
     function Clone: TRadDeskItem;
-    /// <summary>Width and height in tiles; a shortcut is always 1x1.</summary>
+    /// <summary>Width and height in tiles; a shortcut or a file is always 1x1.</summary>
     function TileSpan: TPoint;
     property Id: string read FId;
     property Kind: TRadDeskItemKind read FKind write FKind;
-    /// <summary>Command id ('act:actFatura'), widget provider id or dashboard name.</summary>
+    /// <summary>Command id ('act:actFatura'), widget provider id, dashboard name or file path.</summary>
     property Target: string read FTarget write FTarget;
     /// <summary>Empty: the caption comes from the command or the provider.</summary>
     property Caption: string read FCaption write FCaption;
@@ -156,6 +157,8 @@ type
     CaptionBold: Boolean;
     /// <summary>A soft plate behind captions lying on the wallpaper, so they read on any picture.</summary>
     CaptionPlate: Boolean;
+    /// <summary>Open items with one click; False (default) = double click, as on the Windows desktop.</summary>
+    SingleClick: Boolean;
     class function Default: TRadDeskSettings; static;
   end;
 
@@ -166,7 +169,7 @@ type
     FSettings: TRadDeskSettings;
     procedure ReadGroups(const AArr: PDocVariantData);
     procedure ReadSettings(const AObj: PDocVariantData);
-    procedure ReadFontSettings(const AObj: PDocVariantData);
+    procedure ReadViewSettings(const AObj: PDocVariantData);
     function SettingsToDoc: Variant;
     function GroupToDoc(AGroup: TRadDeskGroup): Variant;
   public
@@ -401,7 +404,7 @@ uses
 // ===== rad.desktop.core =====
 
 const
-  CKindCodes: array[TRadDeskItemKind] of RawUtf8 = ('shortcut', 'widget', 'dashboard');
+  CKindCodes: array[TRadDeskItemKind] of RawUtf8 = ('shortcut', 'widget', 'dashboard', 'file');
   CStyleCodes: array[TRadDeskGroupStyle] of RawUtf8 = ('box', 'folder', 'icon');
   CSizeCodes: array[TRadDeskSize] of RawUtf8 = ('small', 'wide', 'large');
   CMaxResolvePasses = 1000;
@@ -497,7 +500,7 @@ end;
 
 function TRadDeskItem.TileSpan: TPoint;
 begin
-  if FKind = dkShortcut then
+  if FKind in [dkShortcut, dkFile] then
     Exit(Point(1, 1));
   case FSize of
     dsWide: Result := Point(2, 1);
@@ -618,7 +621,8 @@ begin
     'backKind', Ord(FSettings.BackKind), 'backColor1', Int64(FSettings.BackColor1),
     'backColor2', Int64(FSettings.BackColor2), 'backPicture', FSettings.BackPicture,
     'pictureMode', Ord(FSettings.PictureMode), 'dim', FSettings.Dim, 'fontName', FSettings.FontName,
-    'fontSize', FSettings.FontSize, 'captionBold', FSettings.CaptionBold, 'captionPlate', FSettings.CaptionPlate]);
+    'fontSize', FSettings.FontSize, 'captionBold', FSettings.CaptionBold, 'captionPlate', FSettings.CaptionPlate,
+    'singleClick', FSettings.SingleClick]);
   // Nested JSON, not escaped strings: the saved layout stays readable.
   if FSettings.Palette <> '' then
   begin
@@ -661,10 +665,10 @@ begin
     FSettings.PictureMode := TRadDeskPictureMode(LInt);
   if AObj^.GetAsInteger('dim', LInt) then
     FSettings.Dim := EnsureRange(LInt, 0, 80);
-  ReadFontSettings(AObj);
+  ReadViewSettings(AObj);
 end;
 
-procedure TRadDeskLayout.ReadFontSettings(const AObj: PDocVariantData);
+procedure TRadDeskLayout.ReadViewSettings(const AObj: PDocVariantData);
 var
   LInt: Integer;
   LText: RawUtf8;
@@ -679,6 +683,8 @@ begin
     FSettings.CaptionBold := LBool;
   if AObj^.GetAsBoolean('captionPlate', LBool) then
     FSettings.CaptionPlate := LBool;
+  if AObj^.GetAsBoolean('singleClick', LBool) then
+    FSettings.SingleClick := LBool;
 end;
 
 function TRadDeskLayout.GroupToDoc(AGroup: TRadDeskGroup): Variant;

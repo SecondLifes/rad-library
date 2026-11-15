@@ -11,6 +11,7 @@ uses
   System.Classes,
   System.Types,
   Vcl.Menus,
+  Vcl.Dialogs,
   Vcl.Graphics;
 
 type
@@ -20,12 +21,14 @@ type
     miNewFolder: TMenuItem;
     miDeskSep1: TMenuItem;
     miAddLoose: TMenuItem;
+    miAddFile: TMenuItem;
     miTheme: TMenuItem;
     miDeskSep2: TMenuItem;
     miReset: TMenuItem;
     miSaveBase: TMenuItem;
     pmGroup: TPopupMenu;
     miGroupAdd: TMenuItem;
+    miGroupFile: TMenuItem;
     miGroupWidget: TMenuItem;
     miGroupDashboard: TMenuItem;
     miGroupSep1: TMenuItem;
@@ -44,13 +47,16 @@ type
     miSizeLarge: TMenuItem;
     miItemSep1: TMenuItem;
     miItemRemove: TMenuItem;
+    odFiles: TFileOpenDialog;
     procedure miNewGroupClick(Sender: TObject);
     procedure miNewFolderClick(Sender: TObject);
     procedure miAddLooseClick(Sender: TObject);
+    procedure miAddFileClick(Sender: TObject);
     procedure miThemeClick(Sender: TObject);
     procedure miResetClick(Sender: TObject);
     procedure miSaveBaseClick(Sender: TObject);
     procedure miGroupAddClick(Sender: TObject);
+    procedure miGroupFileClick(Sender: TObject);
     procedure miGroupDashboardClick(Sender: TObject);
     procedure miGroupRenameClick(Sender: TObject);
     procedure miGroupColorClick(Sender: TObject);
@@ -68,6 +74,7 @@ type
     FItemId: string;
     FCell: TPoint;
     procedure BuildWidgets;
+    function PickFiles(out APaths: TArray<string>): Boolean;
     procedure WidgetClick(Sender: TObject);
     procedure PrepareDesktop;
     procedure PrepareGroup;
@@ -159,6 +166,7 @@ begin
   miNewFolder.Visible := not LLocked;
   miDeskSep1.Visible := not LLocked;
   miAddLoose.Visible := not LLocked and Assigned(View(Self).Commands);
+  miAddFile.Visible := not LLocked and View(Self).AllowFiles;
   miReset.Visible := not LLocked;
   miSaveBase.Visible := View(Self).CanEditBase;
 end;
@@ -172,6 +180,7 @@ begin
     Exit;
   BuildWidgets;
   miGroupDashboard.Visible := View(Self).AllowDashboards;
+  miGroupFile.Visible := View(Self).AllowFiles;
   if LGroup.Style = gsFolder then
     miGroupStyle.Caption := 'Kutuya dönüştür'
   else
@@ -195,7 +204,7 @@ begin
   miItemRename.Visible := LEdit;
   miItemRemove.Visible := LEdit;
   miItemSep1.Visible := LEdit;
-  miItemSize.Visible := LEdit and (LItem.Kind <> dkShortcut);
+  miItemSize.Visible := LEdit and not (LItem.Kind in [dkShortcut, dkFile]);
   miSizeSmall.Checked := LItem.Size = dsSmall;
   miSizeWide.Checked := LItem.Size = dsWide;
   miSizeLarge.Checked := LItem.Size = dsLarge;
@@ -266,6 +275,30 @@ var
 begin
   if TRadDeskPickerForm.Execute(View(Self).Commands.All, LIds) then
     View(Self).AddLooseShortcuts(LIds, FCell);
+end;
+
+procedure TRadDeskMenus.miAddFileClick(Sender: TObject);
+var
+  LPaths: TArray<string>;
+begin
+  if PickFiles(LPaths) then
+    View(Self).AddLooseFiles(LPaths, FCell);
+end;
+
+procedure TRadDeskMenus.miGroupFileClick(Sender: TObject);
+var
+  LPaths: TArray<string>;
+begin
+  if PickFiles(LPaths) then
+    View(Self).AddFiles(CurrentGroup(Self), LPaths);
+end;
+
+function TRadDeskMenus.PickFiles(out APaths: TArray<string>): Boolean;
+begin
+  APaths := nil;
+  Result := odFiles.Execute and (odFiles.Files.Count > 0);
+  if Result then
+    APaths := odFiles.Files.ToStringArray;
 end;
 
 procedure TRadDeskMenus.miThemeClick(Sender: TObject);

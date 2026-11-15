@@ -81,6 +81,7 @@ type
     seFontSize: TcxSpinEdit;
     chkBold: TcxCheckBox;
     chkPlate: TcxCheckBox;
+    chkSingleClick: TcxCheckBox;
     pnlColorTools: TPanel;
     lblPreset: TcxLabel;
     cbPreset: TcxComboBox;
@@ -235,6 +236,7 @@ begin
       seFontSize.Value := RAD_DESK_FONT_DEFAULT;
     chkBold.Checked := ASettings.CaptionBold;
     chkPlate.Checked := ASettings.CaptionPlate;
+    chkSingleClick.Checked := ASettings.SingleClick;
     FPalette.FromJson(ASettings.Palette);
     LoadTemplates(ASettings.Templates);
     FillPresets('');
@@ -267,6 +269,7 @@ begin
     Result.FontSize := 0;
   Result.CaptionBold := chkBold.Checked;
   Result.CaptionPlate := chkPlate.Checked;
+  Result.SingleClick := chkSingleClick.Checked;
   // The palette is kept even when another theme is chosen: switching back to "Özel" finds it again.
   if not FPalette.IsEmpty then
     Result.Palette := FPalette.ToJson;

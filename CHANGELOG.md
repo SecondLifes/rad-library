@@ -24,6 +24,24 @@ that break something else in the kit.
 
 ## [Unreleased]
 
+### Added — masaüstü: dosya kısayolları, çift tıklamayla açma
+
+- `rad.desktop.core`: `TRadDeskItemKind` sonuna `dkFile` eklendi (JSON `"file"`, `Target` = yol, 1x1 kutucuk). `TRadDeskSettings.SingleClick` (JSON `singleClick`, varsayılan False).
+- `rad.desktop.view`:
+  - Yeni `TRadDeskFiles`: dosya durumu ve Windows ikonu önbelleği, `CaptionOf`, `Open` (`ShellExecuteEx`). Ağ yolları diskte aranmaz.
+  - `TRADDesktopView`: `AllowFiles` (published, True), `AddFiles`, `AddLooseFiles`, `DropFiles`, sanal `OpenFile`.
+  - Gezgin'den sürükle-bırak (`WM_DROPFILES`). Yönetici olarak çalışan uygulamaya da bırakılabilsin diye pencereye `ChangeWindowMessageFilterEx` izni verilir.
+  - İpucu, dosya kısayolunun tam yolunu da gösterir.
+  - `AddShortcuts`/`AddLooseShortcuts` ve dosya karşılıkları ortak `AddItems`/`AddLooseItems` çekirdeğini kullanır. Menü ağacından ve Gezgin'den bırakma ortak `DropTargets`'tan geçer.
+- `rad.desktop.dialogs` (DFM): masaüstü menüsünde "Masaüstüne dosya ekle...", grup menüsünde "Dosya ekle...", `TFileOpenDialog` (çoklu seçim). Dosya kısayolunda "Boyut" menüsü görünmez.
+- `rad.desktop.appearance` (DFM): Genel sayfasına "Tek tıklamayla aç".
+- `rad.desktop`: `dkFile` ve `TRadDeskFiles` dışa verildi.
+
+### Changed — masaüstü öğeleri çift tıklamayla açılır
+
+- Kısayol, dosya, widget ve klasör grubu artık Windows masaüstündeki gibi çift tıklamayla açılır; tek tıklama yalnız seçer. Eski davranış için Görünüm → "Tek tıklamayla aç".
+- Düzeltme: tek tıklama kipinde alışkanlıkla yapılan çift tıklama komutu iki kez çalıştırıyordu (test eski kodda `1` yerine `2` çalıştırma ölçtü). Artık ikinci basış yok sayılır.
+
 ### Added — masaüstü: düz duvar kağıdı, yazı ayarları, renk seçicide skin renkleri
 
 - `rad.desktop.core`: `TRadDeskBackKind` sonuna `bkThemeFlat` eklendi: temanın duvar kağıdı renginin tek ve düz hâli, geçiş ya da parıltı yok. Sona eklendiği için kayıtlı `Ord` değerleri değişmedi.

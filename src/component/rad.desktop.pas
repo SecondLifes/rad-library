@@ -60,11 +60,13 @@ type
   TRadDeskPalette = rad.desktop.theme.TRadDeskPalette;
   TRadDeskPaletteRole = rad.desktop.theme.TRadDeskPaletteRole;
   TRadDeskStore = rad.desktop.core.TRadDeskStore;
+  TRadDeskFiles = rad.desktop.view.TRadDeskFiles;
 
 const
   dkShortcut = rad.desktop.core.dkShortcut;
   dkWidget = rad.desktop.core.dkWidget;
   dkDashboard = rad.desktop.core.dkDashboard;
+  dkFile = rad.desktop.core.dkFile;
   gsBox = rad.desktop.core.gsBox;
   gsFolder = rad.desktop.core.gsFolder;
   dsSmall = rad.desktop.core.dsSmall;

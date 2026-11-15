@@ -17,6 +17,11 @@ object RadDeskMenus: TRadDeskMenus
       Caption = 'Masa'#252'st'#252'ne k'#305'sayol ekle...'
       OnClick = miAddLooseClick
     end
+    object miAddFile: TMenuItem
+      Caption = 'Masa'#252'st'#252'ne dosya ekle...'
+      Hint = 'Excel, PDF, program...: '#231'ift t'#305'klay'#305'nca Windows a'#231'ar'
+      OnClick = miAddFileClick
+    end
     object miDeskSep1: TMenuItem
       Caption = '-'
     end
@@ -42,6 +47,11 @@ object RadDeskMenus: TRadDeskMenus
     object miGroupAdd: TMenuItem
       Caption = 'K'#305'sayol ekle...'
       OnClick = miGroupAddClick
+    end
+    object miGroupFile: TMenuItem
+      Caption = 'Dosya ekle...'
+      Hint = 'Excel, PDF, program...: '#231'ift t'#305'klay'#305'nca Windows a'#231'ar'
+      OnClick = miGroupFileClick
     end
     object miGroupWidget: TMenuItem
       Caption = 'Widget ekle'
@@ -116,5 +126,17 @@ object RadDeskMenus: TRadDeskMenus
       Caption = 'Kald'#305'r'
       OnClick = miItemRemoveClick
     end
+  end
+  object odFiles: TFileOpenDialog
+    FavoriteLinks = <>
+    FileTypes = <
+      item
+        DisplayName = 'T'#252'm dosyalar'
+        FileMask = '*.*'
+      end>
+    Options = [fdoAllowMultiSelect, fdoPathMustExist, fdoFileMustExist]
+    Title = 'Masa'#252'st'#252'ne eklenecek dosyalar'
+    Left = 40
+    Top = 168
   end
 end

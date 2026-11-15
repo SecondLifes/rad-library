@@ -6,6 +6,8 @@ uses
   DUnitX.TestFramework,
   Winapi.Windows,
   Winapi.Messages,
+  Winapi.ShellAPI,
+  Winapi.ShlObj,
   System.SysUtils,
   System.Classes,
   System.Types,
@@ -15,6 +17,7 @@ uses
   Vcl.Forms,
   Vcl.Controls,
   Vcl.Menus,
+  Vcl.Dialogs,
   mormot.core.base,
   mormot.core.variants,
   rad.formstate.core,
@@ -35,6 +38,7 @@ uses
   rad.desktop.picker,
   rad.desktop.appearance,
   rad.desktop.color,
+  rad.desktop.dialogs,
   rad.desktop;
 
 type
@@ -68,6 +72,7 @@ type
     procedure Seed;
     function TileOf(const ATarget: string): TRadDeskTileView;
     procedure Click(const P: TPoint);
+    procedure DoubleClick(const P: TPoint);
     procedure Drag(const AFrom, ATo: TPoint);
   public
     [Setup] procedure Setup;
@@ -75,6 +80,10 @@ type
     [Test] procedure Arrange_GroupsDoNotOverlap_TilesInsideGroups;
     [Test] procedure HitTest_TileTitleBodyDesktop;
     [Test] procedure Click_ExecutesCommand;
+    [Test] procedure Click_DoubleByDefault_SingleClickSetting;
+    [Test] procedure Files_CaptionStateIconOpen;
+    [Test] procedure DropFiles_FromExplorer_GroupDesktopLocked;
+    [Test] procedure Menus_FileEntries_StreamFromDfm;
     [Test] procedure Denied_Hidden_Missing_Broken;
     [Test] procedure DragItem_ToOtherGroup_Moves;
     [Test] procedure DropMenuItem_OnGroupAndDesktop_AddsShortcut;
@@ -366,10 +375,28 @@ begin
   raise EAssertionFailed.Create('tile not found: ' + ATarget);
 end;
 
+procedure ClickAt(AView: TControl; const P: TPoint);
+begin
+  AView.Perform(WM_LBUTTONDOWN, MK_LBUTTON, MakeLParam(P.X, P.Y));
+  AView.Perform(WM_LBUTTONUP, 0, MakeLParam(P.X, P.Y));
+end;
+
+// What Windows sends for a double click: down, up, double-click down, up.
+procedure DoubleClickAt(AView: TControl; const P: TPoint);
+begin
+  ClickAt(AView, P);
+  AView.Perform(WM_LBUTTONDBLCLK, MK_LBUTTON, MakeLParam(P.X, P.Y));
+  AView.Perform(WM_LBUTTONUP, 0, MakeLParam(P.X, P.Y));
+end;
+
 procedure TDesktopViewTests.Click(const P: TPoint);
 begin
-  FView.Perform(WM_LBUTTONDOWN, MK_LBUTTON, MakeLParam(P.X, P.Y));
-  FView.Perform(WM_LBUTTONUP, 0, MakeLParam(P.X, P.Y));
+  ClickAt(FView, P);
+end;
+
+procedure TDesktopViewTests.DoubleClick(const P: TPoint);
+begin
+  DoubleClickAt(FView, P);
 end;
 
 procedure TDesktopViewTests.Drag(const AFrom, ATo: TPoint);
@@ -412,9 +439,176 @@ begin
   Assert.IsTrue(FView.HitTest(FView.GroupViews[2].Rect.CenterPoint).Kind = hkFolder);
 end;
 
-procedure TDesktopViewTests.Click_ExecutesCommand;
+type
+  TOpenRecorder = class(TRADDesktopView)
+  protected
+    function OpenFile(const APath: string): Boolean; override;
+  public
+    Opened: TArray<string>;
+  end;
+
+function TOpenRecorder.OpenFile(const APath: string): Boolean;
+begin
+  Opened := Opened + [APath];
+  Result := True;
+end;
+
+function NewTempDir: string;
+begin
+  Result := TPath.Combine(TPath.GetTempPath, 'rad_desk_files_' + TPath.GetGUIDFileName);
+  ForceDirectories(Result);
+end;
+
+function FileTile(AView: TRADDesktopView; const APath: string): TRadDeskTileView;
+var
+  LTile: TRadDeskTileView;
+begin
+  AView.HitTest(Point(0, 0));
+  for LTile in AView.Tiles do
+    if LTile.Item.Target = APath then
+      Exit(LTile);
+  raise EAssertionFailed.Create('file tile not found: ' + APath);
+end;
+
+// An HDROP as Explorer builds it: DROPFILES header, then the wide paths, double #0 at the end.
+function MakeHDrop(const APaths: array of string; const APoint: TPoint): HDROP;
+var
+  LList, LPath: string;
+  LMem: HGLOBAL;
+  LDrop: PDropFiles;
+begin
+  LList := '';
+  for LPath in APaths do
+    LList := LList + LPath + #0;
+  LList := LList + #0;
+  LMem := GlobalAlloc(GMEM_MOVEABLE or GMEM_ZEROINIT, SizeOf(TDropFiles) + Length(LList) * SizeOf(Char));
+  LDrop := GlobalLock(LMem);
+  try
+    LDrop^.pFiles := SizeOf(TDropFiles);
+    LDrop^.pt := APoint;
+    LDrop^.fWide := True;
+    Move(PChar(LList)^, (PByte(LDrop) + SizeOf(TDropFiles))^, Length(LList) * SizeOf(Char));
+  finally
+    GlobalUnlock(LMem);
+  end;
+  Result := HDROP(LMem);
+end;
+
+procedure TDesktopViewTests.Click_DoubleByDefault_SingleClickSetting;
+var
+  S: TRadDeskSettings;
 begin
   Click(TileOf('t:Kasa').Rect.CenterPoint);
+  Assert.AreEqual(0, FRan.Ran.Count, 'one click only selects, as on the Windows desktop');
+  Assert.AreEqual('t:Kasa', FView.FocusedItem.Target);
+  DoubleClick(TileOf('t:Kasa').Rect.CenterPoint);
+  Assert.AreEqual(1, FRan.Ran.Count, 'a double click opens it once');
+  S := FView.Layout.Settings;
+  S.SingleClick := True;
+  FView.ApplySettings(S);
+  Click(TileOf('t:Fatura').Rect.CenterPoint);
+  Assert.AreEqual(2, FRan.Ran.Count, 'SingleClick: one click opens');
+  DoubleClick(TileOf('t:Fatura').Rect.CenterPoint);
+  Assert.AreEqual(3, FRan.Ran.Count, 'SingleClick: the second press of a double click does not open it again');
+end;
+
+procedure TDesktopViewTests.Files_CaptionStateIconOpen;
+var
+  LDir, LFile, LFolder, LGone: string;
+  LView: TOpenRecorder;
+  LTile: TRadDeskTileView;
+  LFiles: TRadDeskFiles;
+  LSize: Integer;
+begin
+  LDir := NewTempDir;
+  try
+    LFile := TPath.Combine(LDir, 'Rapor 2026.txt');
+    TFile.WriteAllText(LFile, 'x');
+    LFolder := TPath.Combine(LDir, 'Arsiv v1.2');
+    ForceDirectories(LFolder);
+    LGone := TPath.Combine(LDir, 'Yok.pdf');
+    LView := TOpenRecorder.Create(FForm);
+    try
+      LView.Parent := FForm;
+      LView.Align := alClient;
+      LView.AddLooseFiles([LFile, LFolder, LGone], Point(0, 0));
+      Assert.AreEqual(3, LView.Layout.Groups.Count, 'loose files are icon groups');
+      LTile := FileTile(LView, LFile);
+      Assert.AreEqual('Rapor 2026', LTile.Caption, 'the extension is hidden, as in Explorer');
+      Assert.IsTrue(LTile.State = crOk);
+      Assert.IsTrue(LTile.Group.Style = gsIcon);
+      Assert.AreEqual('Arsiv v1.2', FileTile(LView, LFolder).Caption, 'a folder keeps its whole name');
+      Assert.IsTrue(FileTile(LView, LGone).State = crMissing);
+      ClickAt(LView, LTile.Rect.CenterPoint);
+      Assert.AreEqual(0, Integer(Length(LView.Opened)));
+      DoubleClickAt(LView, FileTile(LView, LFile).Rect.CenterPoint);
+      Assert.AreEqual(1, Integer(Length(LView.Opened)));
+      Assert.AreEqual(LFile, LView.Opened[0]);
+      LView.AllowFiles := False;
+      LView.HitTest(Point(0, 0));
+      Assert.AreEqual(0, LView.Tiles.Count, 'AllowFiles False hides every file tile');
+    finally
+      LView.Free;
+    end;
+    LFiles := TRadDeskFiles.Create;
+    try
+      Assert.IsTrue(LFiles.Icon(LFile, 48, LSize) <> 0, 'the shell icon of the file');
+      Assert.AreEqual(48, LSize);
+      Assert.IsTrue(LFiles.Icon(LGone, 40, LSize) <> 0, 'a missing file still gets the icon of its type');
+      Assert.AreEqual(32, LSize, 'the largest system size that fits, never stretched');
+    finally
+      LFiles.Free;
+    end;
+  finally
+    TDirectory.Delete(LDir, True);
+  end;
+end;
+
+procedure TDesktopViewTests.DropFiles_FromExplorer_GroupDesktopLocked;
+var
+  LDir, LFile: string;
+  LGroups: Integer;
+  LFree: TPoint;
+begin
+  LDir := NewTempDir;
+  try
+    LFile := TPath.Combine(LDir, 'Teklif.txt');
+    TFile.WriteAllText(LFile, 'x');
+    FView.HitTest(Point(0, 0));
+    FView.Perform(WM_DROPFILES, WPARAM(MakeHDrop([LFile], FView.GroupViews[0].Rect.CenterPoint)), 0);
+    Assert.IsTrue(FView.Layout.Groups[0].Items.Last.Kind = dkFile, 'dropped on a group: into the group');
+    Assert.AreEqual(LFile, FView.Layout.Groups[0].Items.Last.Target);
+    LGroups := FView.Layout.Groups.Count;
+    LFree := Point(FView.ClientWidth - 300, FView.ClientHeight - 200);
+    Assert.IsTrue(FView.HitTest(LFree).Kind = hkDesktop);
+    FView.Perform(WM_DROPFILES, WPARAM(MakeHDrop([LFile, LFile], LFree)), 0);
+    Assert.AreEqual(LGroups + 2, FView.Layout.Groups.Count, 'dropped on the desktop: one icon each');
+    FView.Locked := True;
+    FView.DropFiles([LFile], LFree);
+    Assert.AreEqual(LGroups + 2, FView.Layout.Groups.Count, 'a locked desktop takes nothing');
+  finally
+    TDirectory.Delete(LDir, True);
+  end;
+end;
+
+procedure TDesktopViewTests.Menus_FileEntries_StreamFromDfm;
+var
+  LMenus: TRadDeskMenus;
+begin
+  LMenus := TRadDeskMenus.Create(nil);
+  try
+    Assert.IsNotNull(LMenus.odFiles);
+    Assert.IsTrue(fdoAllowMultiSelect in LMenus.odFiles.Options);
+    Assert.IsTrue(LMenus.pmDesktop.Items.IndexOf(LMenus.miAddFile) >= 0);
+    Assert.IsTrue(LMenus.pmGroup.Items.IndexOf(LMenus.miGroupFile) >= 0);
+  finally
+    LMenus.Free;
+  end;
+end;
+
+procedure TDesktopViewTests.Click_ExecutesCommand;
+begin
+  DoubleClick(TileOf('t:Kasa').Rect.CenterPoint);
   Assert.AreEqual(1, FRan.Ran.Count);
   Assert.AreEqual('Kasa', FRan.Ran[0]);
   Assert.AreEqual(0, FChanges, 'a click does not change the layout');
@@ -425,7 +619,7 @@ var
   LTile: TRadDeskTileView;
 begin
   Assert.IsTrue(TileOf('t:Yok').State = crMissing);
-  Click(TileOf('t:Yok').Rect.CenterPoint);
+  DoubleClick(TileOf('t:Yok').Rect.CenterPoint);
   Assert.AreEqual(0, FRan.Ran.Count, 'a broken shortcut never runs');
   FDenied := 't:Banka';
   FCmds.Invalidate;   // the view listens; no Rebuild call here
@@ -573,10 +767,12 @@ procedure TDesktopViewTests.Folder_ClickOpens_EscCloses;
 begin
   FView.HitTest(Point(0, 0));
   Click(FView.GroupViews[2].Rect.CenterPoint);
+  Assert.IsNull(FView.PanelGroup, 'one click does not open a folder');
+  DoubleClick(FView.GroupViews[2].Rect.CenterPoint);
   Assert.IsTrue(FView.PanelGroup = FView.Layout.Groups[2]);
   Assert.IsFalse(FView.PanelRect.IsEmpty);
   Assert.IsTrue(TileOf('t:Cek').InPanel);
-  Click(TileOf('t:Cek').Rect.CenterPoint);
+  DoubleClick(TileOf('t:Cek').Rect.CenterPoint);
   Assert.AreEqual('Cek', FRan.Ran[0]);
   FView.Perform(WM_KEYDOWN, VK_ESCAPE, 0);
   Assert.IsNull(FView.PanelGroup);
@@ -690,7 +886,9 @@ begin
     S.FontSize := 15;
     S.CaptionBold := True;
     S.CaptionPlate := True;
+    S.SingleClick := True;
     LForm.Load(S);
+    Assert.IsTrue(LForm.chkSingleClick.Checked);
     Assert.AreEqual(4, LForm.cbBack.ItemIndex, '"Tema (düz renk)" is the fifth item');
     Assert.AreEqual('Tahoma', LForm.cbFont.FontName);
     Assert.AreEqual(15, Integer(LForm.seFontSize.Value));
@@ -700,7 +898,9 @@ begin
     Assert.AreEqual(15, R.FontSize);
     Assert.IsTrue(R.CaptionBold);
     Assert.IsTrue(R.CaptionPlate);
+    Assert.IsTrue(R.SingleClick);
     LForm.Load(TRadDeskSettings.Default);
+    Assert.IsFalse(LForm.Read.SingleClick, 'default: double click');
     Assert.AreEqual(12, Integer(LForm.seFontSize.Value), 'the default size is shown as 12');
     Assert.AreEqual(0, LForm.Read.FontSize, 'and saved as 0');
   finally
@@ -819,7 +1019,7 @@ begin
   Assert.AreEqual(1, FChanges);
   Assert.IsTrue(TileOf('t:Senet').Group.Style = gsIcon);
   Assert.IsTrue(TileOf('t:Senet').Rect.Width > 60, 'an icon tile is a whole tile wide, not a quarter');
-  Click(TileOf('t:Senet').Rect.CenterPoint);
+  DoubleClick(TileOf('t:Senet').Rect.CenterPoint);
   Assert.AreEqual('Senet', FRan.Ran[0]);
 end;
 

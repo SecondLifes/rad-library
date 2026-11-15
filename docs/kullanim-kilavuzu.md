@@ -137,13 +137,15 @@ Desktop1.RegisterWidget(TRadDeskFuncWidget.Create('ciro', 'Günlük ciro', dsWid
 | `Locked` | False | Sürükleme ve düzen menüsü kapanır. |
 | `Effects` | `deAuto` | Uzak masaüstü oturumunda bulanıklığı kapatır ve yenilemeyi seyrekleştirir. |
 | `AllowDashboards` | True | Dashboard kutucukları eklenebilir. |
+| `AllowFiles` | True | Kullanıcı masaüstüne dosya, klasör ve program ekleyebilir. False kayıtlı dosya kısayollarını da gizler ve Gezgin'den bırakmayı kapatır. |
 | `CanEditBase` | False | Menüde "Şirket varsayılanı yap" görünür (yöneticiler için). |
-| `OnExecute(Sender, Item, var Handled)` | | Kısayolu kendiniz çalıştırmak için. |
+| `OnExecute(Sender, Item, var Handled)` | | Kısayolu (dosya kısayolu dahil) kendiniz çalıştırmak için. |
 | `OnOpenDashboard(Sender, Item)` | | Dashboard kutucuğu açılınca. |
 | `OnChange`, `OnConfirm`, `OnContextMenu` | | Düzen değişince, onay sorulacakken, sağ tıkta. |
 
 Koddan kullanılan metotlar:
-- Grup ve kutucuk ekleme: `NewGroup`, `AddShortcuts(Grup, Kimlikler)`, `AddLooseShortcuts`, `AddWidget`, `AddDashboard`.
+- Grup ve kutucuk ekleme: `NewGroup`, `AddShortcuts(Grup, Kimlikler)`, `AddLooseShortcuts`, `AddFiles(Grup, Yollar)`, `AddLooseFiles(Yollar, Hücre)`, `AddWidget`, `AddDashboard`.
+- `DropFiles(Yollar, Nokta)`: Gezgin'den bırakılan dosyaları ekler; `Locked` ya da `AllowFiles = False` iken bir şey yapmaz.
 - Diğerleri: `RemoveGroup`, `RemoveItem`, `RefreshAllWidgets`, `EditAppearance` (Görünüm penceresi), `ApplySettings(TRadDeskSettings)`, `SaveSnapshot(PngDosyası)`.
 - Düzeni kodla değiştirdiyseniz `Changed` çağırın (`OnChange` tetiklenir, kayıt zamanlanır). Yalnız veri ya da yetki değiştiyse `Rebuild` yeter.
 
@@ -162,6 +164,16 @@ Koddan kullanılan metotlar:
   - `CaptionBold`: kısayol yazısı kalın.
   - `CaptionPlate`: duvar kağıdındaki kısayol yazısının arkasına yumuşak bir zemin. Koyu yazıya açık, açık yazıya koyu zemin çizilir.
 - Duvar kağıdındaki kısayol yazısının gölgesi yazının tersidir: koyu yazıya açık, açık yazıya koyu. Önceden her zaman siyahtı ve açık duvar kağıdında yazıyı çift gösteriyordu.
+- **Açma: çift tıklama.** Kısayol, dosya, widget ve klasör grubu Windows masaüstündeki gibi çift tıklamayla açılır; tek tıklama yalnız seçer. Görünüm → Genel → "Tek tıklamayla aç" (`TRadDeskSettings.SingleClick`) tek tıklamaya döndürür. O kipte çift tıklamanın ikinci basışı bir şey yapmaz, form iki kez açılmaz. Enter her iki kipte de açar.
+- **Dosya kısayolları** (`dkFile`, `Target` = tam yol):
+  - Eklemek için masaüstünde ya da bir grupta sağ tık → "Dosya ekle..." (çoklu seçim) ya da Gezgin'den sürükleyip bırakın. Gruba bırakılan gruba, boş yere bırakılan tek başına ikon olur.
+  - Çift tıklama dosyayı Windows'un varsayılan programıyla açar (`ShellExecuteEx`, varsayılan fiil): Excel, PDF, klasör, `.exe`, `.lnk`. Açılamazsa hatayı Windows gösterir.
+  - Başlık uzantısız dosya adıdır; klasör adının tamamı kalır. Yeniden adlandırılabilir. İpucunda tam yol görünür.
+  - İkon Windows'un ikonudur, sistem boyutlarından (16/32/48) kutucuğa sığan en büyüğü, büyütülmeden çizilir.
+  - Bulunamayan dosya türünün ikonuyla, soluk ve "!" işaretiyle çizilir; silinmez (USB bellek geri takılabilir).
+  - Ağ yolları (`\\sunucu\...`, ağ sürücüsü) diskte aranmaz, her zaman var sayılır. Kopan bir paylaşım her çizimde arayüzü dondurmasın diye.
+  - Durum ve ikon önbelleklenir; dosya açılınca o yol yeniden kontrol edilir.
+  - Yönetici olarak çalışan ERP'ye normal Gezgin'den bırakma da çalışır (UIPI için `WM_DROPFILES` izni pencereye verilir).
 - Spesifikasyon: `docs/specs/rad.desktop.md`.
 ### TRadDeskSkin — DevExpress skin renkleri
 

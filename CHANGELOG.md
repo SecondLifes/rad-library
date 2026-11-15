@@ -24,6 +24,16 @@ that break something else in the kit.
 
 ## [Unreleased]
 
+### Changed — skin temasında grup renkleri ve odak halkası nötr
+
+- `rad.desktop.theme`: kendi rengi olmayan bir grubun kutucukları ve odak halkası artık tek bir nötr gri. Açık skinde bu yazı rengi, koyu skinde içerik renginin açılmış hâli.
+  - Etkilenenler: widget zemini, dashboard dolgusu, simgesi olmayan kısayolun baş harfi ve grup çubuğu.
+  - Önceden ilk grup rengi ve odak halkası `@Primary`'ydi; "Blackberry Shake" paletinde kutucuklar pembe görünüyordu (kullanıcı kararı).
+- Kullanıcının bir gruba verdiği renk korunuyor. Artış, düşüş ve bozuk renkleri skinin `@Success`/`@Danger`/`@Warning` renkleri olarak kalıyor.
+- Test: `SkinTheme_SurfacesAreTheSkinsOwn_NoAccentTint` artık grup renklerini ve odak halkasını da kontrol ediyor.
+  - Eski kodda kalıyor: WXI'de odak `FF0067C0`.
+  - `RunDesktopVclTests` Win32 ve Win64'te 70/70.
+
 ### Added — menü ağacından masaüstüne sürükle-bırak; store'suz masaüstü için uyarı
 
 - `rad.desktop.menutree`: adı olan, etkin bir komut düğümü sürüklenebilir. `Bagla` ağacın `DragMode`'unu `dmAutomatic` yapar ve `OnBeginDragNode`/`OnStartDrag`'ı zincirler; `Coz` geri verir.

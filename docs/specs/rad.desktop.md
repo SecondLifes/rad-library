@@ -241,8 +241,9 @@ bileşeni ve `TRadCommandSource`. Masaüstü komutlarını `TRADDesktopView.Comm
   listesi kaldırıldı (kullanıcı kararı 2026-11-15): masaüstü programın skinini izler.
   "Uygula" paleti doldurur; birkaç düzeltmeyle yeni palet olur.
 - Skin teması (`TRadDeskSkin.Theme`) yüzeyleri skinin kendi çiziminden alır: duvar kağıdı cxGroupBox
-  gövdesi, kutu başlık şeridi cxGroupBox başlığı, kutular içerik rengi. `@Primary` yalnız odak ve
-  grup rengidir. Önceden duvar kağıdına karıştırılıyordu; TheBezier "Blackberry Shake" paletinde
+  gövdesi, kutu başlık şeridi cxGroupBox başlığı, kutular içerik rengi. Grup renkleri ve odak halkası
+  tek bir nötr gri (kullanıcı kararı 2026-11-15: varsayılanda vurgu rengi yok); bir gruba renk ancak
+  kullanıcı verirse gelir. Önceden duvar kağıdına karıştırılıyordu; TheBezier "Blackberry Shake" paletinde
   (`@Primary` = `$F95959`) masaüstü pembe oluyordu.
 - Şablonlar kullanıcıya özel, layout'la birlikte saklanır (`Settings.Templates`), en sade biçimde:
   `{"Mor":[2132,45435,...,216]}`; rol sırasıyla birer `TColor`, sonda kutu opaklığı, -1 "temaya bırak".

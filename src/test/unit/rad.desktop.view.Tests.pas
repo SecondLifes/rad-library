@@ -902,6 +902,7 @@ const
 var
   T: TRadDeskTheme;
   LSkin: string;
+  I: Integer;
 begin
   // The old theme mixed @Primary into the wallpaper: pink under TheBezier "Blackberry Shake", blue
   // here ($FFEBF3FA). WXI and Office2019Black paint neutral greys, so the desktop must be grey too.
@@ -915,6 +916,11 @@ begin
     Assert.IsTrue(Tint(T.WallGlow2) <= CGrey, LSkin + ' glow 2 ' + IntToHex(T.WallGlow2, 8));
     Assert.IsTrue(Tint(T.Hover) <= CGrey, LSkin + ' hover ' + IntToHex(T.Hover, 8));
     Assert.IsTrue(Tint(T.TitleBand) <= CGrey, LSkin + ' title strip ' + IntToHex(T.TitleBand, 8));
+    // User decision: no accent by default; tiles of an uncoloured group are grey, so is the focus ring.
+    Assert.IsTrue(Tint(T.Focus) <= CGrey, LSkin + ' focus ' + IntToHex(T.Focus, 8));
+    for I := 0 to High(T.Accents) do
+      Assert.IsTrue(Tint(T.Accents[I]) <= CGrey, LSkin + ' group colour ' + IntToHex(T.Accents[I], 8));
+    Assert.IsTrue(Tint(T.Accent(0, 3)) <= CGrey, LSkin + ' uncoloured group');
   end;
   UseSkin('WXI');
   T := TRadDeskSkin.Theme;

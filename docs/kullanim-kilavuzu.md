@@ -183,7 +183,7 @@ end;
 | `TryResolve` | `class function TryResolve(const AName: string; out AArgb: Cardinal): Boolean; static;` | `'@Primary'`, `'#RRGGBB'`, `'#AARRGGBB'` ya da `'clRed'` → ARGB. |
 | `ColorOf` | `class function ColorOf(const AName: string; AFallback: Cardinal): Cardinal; static;` | Çözülmezse `AFallback`. |
 | `NameOf` | `class function NameOf(AColor: TColor): string; static;` | Renk o an bir `@` adının gösterdiği renkse o ad, değilse ''. |
-| `Theme` | `class function Theme: TRadDeskTheme; overload; static;` | Masaüstünün skin teması. Duvar kağıdı, cxGroupBox gövdesinin çizilen renginden gelir; kutu başlık şeridi ve yazısı başlığın çizilen renginden gelir; kutular içerik renginden. `@Primary` yalnız odak ve ilk grup rengidir, hiçbir yüzeye karışmaz. |
+| `Theme` | `class function Theme: TRadDeskTheme; overload; static;` | Masaüstünün skin teması. Duvar kağıdı, cxGroupBox gövdesinin çizilen renginden gelir; kutu başlık şeridi ve yazısı başlığın çizilen renginden gelir; kutular içerik renginden. Grup renkleri ve odak halkası tek bir nötr gridir (açık skinde yazı rengi, koyu skinde açılmış içerik rengi); bir gruba renk ancak kullanıcı verirse gelir. Artış/düşüş/bozuk renkleri skinin `@Success`/`@Danger`/`@Warning`'idir. |
 
 **Dikkat:**
 - Palet yalnız vektör skin'lerde vardır (WXI, Basic, Office2019*, TheBezier). Skin yoksa ya da raster skin'de `PaletteColors` boş dizi döner.

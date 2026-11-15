@@ -146,8 +146,8 @@ type
     /// <summary>ARGB of AName, or AFallback when it does not resolve.</summary>
     class function ColorOf(const AName: string; AFallback: Cardinal): Cardinal; static;
     /// <summary>Theme from the active skin and palette: wallpaper and title strip as its cxGroupBox
-    /// paints body and caption, boxes and text from its content colours; @Primary only for focus and
-    /// group colours. Without a skin, from the standard painter.</summary>
+    /// paints body and caption, boxes and text from its content colours, groups and focus in one neutral
+    /// grey (no accent). Without a skin, from the standard painter.</summary>
     class function Theme: TRadDeskTheme; overload; static;
     /// <summary>The same from a given painter.</summary>
     class function Theme(APainter: TcxCustomLookAndFeelPainter): TRadDeskTheme; overload; static;
@@ -1004,6 +1004,8 @@ end;
 
 const
   CDarkLuma = 128;
+  // As many group colours as the palette has rows (CAccentCount further down).
+  CSkinGroupColors = 8;
   CGlow1Alpha = $44;
   CGlow2Alpha = $2C;
   CHexRgb = 6;
@@ -1187,19 +1189,27 @@ begin
   end;
 end;
 
-// The skin's own state colours: @Primary only marks the focused tile and the first group colour.
-procedure SkinStates(var ATheme: TRadDeskTheme; APainter: TcxCustomLookAndFeelPainter);
+// Group colour and focus ring of the skin theme: one neutral grey, the text colour on a light skin and a
+// lightened content colour on a dark one (dark text would vanish there). User decision 2026-11-15: no
+// accent on the desktop by default; @Primary tinted tiles pink under "Blackberry Shake". A group gets a
+// colour only when the user gives it one; the trend colours keep their meaning.
+procedure SkinStates(var ATheme: TRadDeskTheme; APainter: TcxCustomLookAndFeelPainter;
+  AContent, AText: Cardinal; ADark: Boolean);
 var
-  LBase: TArray<Cardinal>;
+  LNeutral: Cardinal;
+  I: Integer;
 begin
-  LBase := ATheme.Accents;
-  ATheme.Focus := NamedIn(APainter, '@Primary', ATheme.Focus);
+  if ADark then
+    LNeutral := TRadDeskDraw.Shade(AContent, 0.35)
+  else
+    LNeutral := AText;
+  ATheme.Focus := LNeutral;
   ATheme.Up := NamedIn(APainter, '@Success', ATheme.Up);
   ATheme.Down := NamedIn(APainter, '@Danger', ATheme.Down);
   ATheme.Broken := NamedIn(APainter, '@Warning', ATheme.Broken);
-  // Skin colors first; the theme's purple, pink, teal and gray keep many groups apart.
-  ATheme.Accents := [ATheme.Focus, ATheme.Up, ATheme.Broken, ATheme.Down,
-    NamedIn(APainter, '@Question', LBase[0]), LBase[4], LBase[5], LBase[6], LBase[7]];
+  SetLength(ATheme.Accents, CSkinGroupColors);
+  for I := 0 to CSkinGroupColors - 1 do
+    ATheme.Accents[I] := LNeutral;
 end;
 
 class function TRadDeskSkin.Theme(APainter: TcxCustomLookAndFeelPainter): TRadDeskTheme;
@@ -1228,7 +1238,7 @@ begin
   Result.Title := LText;
   Result.Text := LText;
   Result.SubText := TRadDeskDraw.WithAlpha(LText, $B0);
-  SkinStates(Result, APainter);
+  SkinStates(Result, APainter, LContent, LText, LDark);
 end;
 
 class procedure TRadDeskSkin.FillGallery(var ASet: dxCore.TColors);

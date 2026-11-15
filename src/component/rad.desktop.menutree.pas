@@ -9,7 +9,8 @@
    Görünürlük kuralı menü aramasıyla aynıdır (TRadCommandSource.IsShown/IsCommand). Tıklama ya da
    Enter öğenin Click'ini çağırır, eylemi varsa eylem çalışır; uygulamanın OnActionExecute sayacı
    bunu da sayar. Ağaç menü öğelerine işaret eder ama sahiplenmez: serbest kalan öğenin düğümü
-   silinir, MDI birleştirmesi gibi menü değişikliklerinden sonra Doldur yeniden çağrılır. *)
+   silinir, MDI birleştirmesi gibi menü değişikliklerinden sonra Doldur yeniden çağrılır.
+   Komut düğümü sürüklenebilir: TRADCommandDragObject taşır, TRADDesktopView bırakılınca kısayol yapar. *)
 
 interface
 
@@ -20,7 +21,8 @@ uses
   Vcl.Controls,
   Vcl.Menus,
   Vcl.ImgList,
-  cxTL;
+  cxTL,
+  rad.commands;
 
 type
   TRadDeskMenuTree = class(TComponent)
@@ -34,6 +36,9 @@ type
     FPending: TMenuItem;
     FOldDblClick: TNotifyEvent;
     FOldKeyDown: TKeyEvent;
+    FOldDragMode: TDragMode;
+    FOldBeginDrag: TcxTreeListNodeChangingEvent;
+    FOldStartDrag: TStartDragEvent;
     procedure Track(AItem: TMenuItem);
     procedure UntrackAll;
     procedure AddItems(AParent: TcxTreeListNode; AMenuItem: TMenuItem);
@@ -49,6 +54,8 @@ type
     procedure RunPending;
     procedure TreeDblClick(Sender: TObject);
     procedure TreeKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
+    procedure TreeBeginDrag(Sender: TcxCustomTreeList; ANode: TcxTreeListNode; var Allow: Boolean);
+    procedure TreeStartDrag(Sender: TObject; var DragObject: TDragObject);
     class function KeyOf(ANode: TcxTreeListNode): string; static;
   protected
     procedure Notification(AComponent: TComponent; Operation: TOperation); override;
@@ -68,6 +75,10 @@ type
     procedure Suz(const AText: string);
     /// <summary>Düğümün menü öğesini hemen çalıştırır. Grup, pasif ya da silinmiş öğede False.</summary>
     function Calistir(ANode: TcxTreeListNode): Boolean;
+    /// <summary>Sürüklenebilen düğüm: adı olan, etkin bir komut öğesi. Grup sürüklenmez.</summary>
+    function CanDrag(ANode: TcxTreeListNode): Boolean;
+    /// <summary>Sürükleme nesnesi: düğümün öğesini taşır; sürüklenemezse nil. VCL serbest bırakır.</summary>
+    function DragObjectOf(ANode: TcxTreeListNode): TRADCommandDragObject;
     /// <summary>Düğümün menü öğesi; yoksa nil.</summary>
     function ItemOf(ANode: TcxTreeListNode): TMenuItem;
     property Tree: TcxTreeList read FTree;
@@ -80,8 +91,7 @@ implementation
 
 uses
   Winapi.Windows,
-  rad.search.match,
-  rad.commands;
+  rad.search.match;
 
 const
   CKeySeparator = #31;
@@ -131,6 +141,14 @@ begin
   FOldKeyDown := FTree.OnKeyDown;
   FTree.OnDblClick := TreeDblClick;
   FTree.OnKeyDown := TreeKeyDown;
+  // Komut düğümü masaüstüne sürüklenir. Ağaç yabancı sürükleme nesnesini kendi üstüne kabul etmez
+  // (OnDragOver yok), yani düğümler ağaç içinde yer değiştirmez.
+  FOldDragMode := FTree.DragMode;
+  FOldBeginDrag := FTree.OnBeginDragNode;
+  FOldStartDrag := FTree.OnStartDrag;
+  FTree.DragMode := dmAutomatic;
+  FTree.OnBeginDragNode := TreeBeginDrag;
+  FTree.OnStartDrag := TreeStartDrag;
 end;
 
 procedure TRadDeskMenuTree.Coz;
@@ -144,6 +162,9 @@ begin
     begin
       FTree.OnDblClick := FOldDblClick;
       FTree.OnKeyDown := FOldKeyDown;
+      FTree.DragMode := FOldDragMode;
+      FTree.OnBeginDragNode := FOldBeginDrag;
+      FTree.OnStartDrag := FOldStartDrag;
       FTree.Clear;
     end;
   end;
@@ -153,6 +174,8 @@ begin
   FMenu := nil;
   FOldDblClick := nil;
   FOldKeyDown := nil;
+  FOldBeginDrag := nil;
+  FOldStartDrag := nil;
   FFilled := False;
   FFilter := '';
   FExpanded.Clear;
@@ -403,6 +426,37 @@ begin
   finally
     FTree.EndUpdate;
   end;
+end;
+
+function TRadDeskMenuTree.CanDrag(ANode: TcxTreeListNode): Boolean;
+var
+  LItem: TMenuItem;
+begin
+  LItem := ItemOf(ANode);
+  Result := Assigned(LItem) and (LItem.Name <> '') and LItem.Enabled and TRadCommandSource.IsCommand(LItem);
+end;
+
+function TRadDeskMenuTree.DragObjectOf(ANode: TcxTreeListNode): TRADCommandDragObject;
+begin
+  if CanDrag(ANode) then
+    Result := TRADCommandDragObject.Create(FTree, ItemOf(ANode))
+  else
+    Result := nil;
+end;
+
+procedure TRadDeskMenuTree.TreeBeginDrag(Sender: TcxCustomTreeList; ANode: TcxTreeListNode; var Allow: Boolean);
+begin
+  Allow := CanDrag(ANode);
+  if Allow and Assigned(FOldBeginDrag) then
+    FOldBeginDrag(Sender, ANode, Allow);
+end;
+
+procedure TRadDeskMenuTree.TreeStartDrag(Sender: TObject; var DragObject: TDragObject);
+begin
+  if Assigned(FOldStartDrag) then
+    FOldStartDrag(Sender, DragObject);
+  if not Assigned(DragObject) and Assigned(FTree) then
+    DragObject := DragObjectOf(FTree.DragNode);
 end;
 
 function TRadDeskMenuTree.ItemOf(ANode: TcxTreeListNode): TMenuItem;

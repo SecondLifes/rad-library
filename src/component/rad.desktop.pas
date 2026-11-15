@@ -45,6 +45,7 @@ type
   TRadDeskCmdSource = rad.desktop.commands.TRadDeskCmdSource;
   TRADCommands = rad.commands.TRADCommands;
   TRadCommandSource = rad.commands.TRadCommandSource;
+  TRADCommandDragObject = rad.commands.TRADCommandDragObject;
   TRadDeskMenuTree = rad.desktop.menutree.TRadDeskMenuTree;
   IRadDeskWidgetProvider = rad.desktop.core.IRadDeskWidgetProvider;
   TRadDeskWidgetData = rad.desktop.core.TRadDeskWidgetData;

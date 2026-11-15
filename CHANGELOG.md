@@ -24,6 +24,20 @@ that break something else in the kit.
 
 ## [Unreleased]
 
+### Added — menü ağacından masaüstüne sürükle-bırak; store'suz masaüstü için uyarı
+
+- `rad.desktop.menutree`: adı olan, etkin bir komut düğümü sürüklenebilir. `Bagla` ağacın `DragMode`'unu `dmAutomatic` yapar ve `OnBeginDragNode`/`OnStartDrag`'ı zincirler; `Coz` geri verir.
+  - Yeni `CanDrag(Node)` ve `DragObjectOf(Node)`.
+  - Ağaç yabancı sürükleme nesnesini kendi üstüne kabul etmiyor; menü düğümleri yer değiştirmez.
+- `rad.commands`: yeni `TRADCommandDragObject` (`Item: TMenuItem`), `rad.desktop`'ta da dışa verilir. Yeni `TRADCommands.IdOf(MenuItem)` arama ve sayaçla aynı `menu:ÖğeAdı` kimliğini verir.
+- `rad.desktop.view`: `DragOver`/`DragDrop` menü öğesini kısayol yapar. Kutu ya da klasörün üstüne bırakılırsa oraya eklenir, boş yere bırakılırsa tek başına bir kısayol olur. `Locked` bırakmayı da kapatır.
+  - Daha önce bu özellik hiç yoktu; bozulmuş bir şey değil.
+- `rad.desktop.view`: hiçbir `TRadPropertiesStore` görünümü listelemiyorsa `Loaded` TSynLog'a uyarı yazar; `TRadFormCustomizer` de aynısını yapar. ERPPlus'ta masaüstü formu store'suz yeniden yazılınca düzen değişiklikleri sessizce kaydedilmiyordu.
+- Testler:
+  - Yeni: `IdOf_MenuCommand_GroupUnnamedAndForeignGiveEmpty`, `DropMenuItem_OnGroupAndDesktop_AddsShortcut`, `Surukle_YalnizAdliKomutDugumu`, `Coz_SuruklemeAyariniGeriVerir`.
+  - Win32 ve Win64'te `RunDesktopVclTests` 70/70, `RunMenuTreeTests` 11/11.
+  - Ağaçtan masaüstüne gerçek bir fare sürüklemesiyle bir kez denendi (silinen bir deneme programıyla): kısayol `menu:miCari` oluştu, ağaç değişmedi.
+
 ### Fixed — masaüstü programın skinini izliyor, pembe tonlar kalktı
 
 - `rad.desktop.theme`: `TRadDeskSkin.Theme` artık skinin ana rengini (`@Primary`) duvar kağıdına, parıltılara, üzerine gelme ve bırakma renklerine karıştırmıyor.

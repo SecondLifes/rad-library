@@ -41,6 +41,7 @@ type
     [Setup] procedure Setup;
     [TearDown] procedure TearDown;
     [Test] procedure Sources_ActionListAndMenu_FillCatalog;
+    [Test] procedure IdOf_MenuCommand_GroupUnnamedAndForeignGiveEmpty;
     [Test] procedure Sources_TwoListsSamePrefix_Merge;
     [Test] procedure Sources_OwnPrefix_KeepsListsApart;
     [Test] procedure FreedActionList_LeavesCatalog;
@@ -157,6 +158,27 @@ begin
   Assert.IsTrue(FCmds.Execute('menu:miYedek'));
   Assert.IsTrue(FCmds.Execute('act:actKasa'));
   Assert.AreEqual('miYedek,actKasa', FRan.CommaText);
+end;
+
+procedure TCommandsTests.IdOf_MenuCommand_GroupUnnamedAndForeignGiveEmpty;
+var
+  LDosya, LUnnamed, LForeign: TMenuItem;
+  LOther: TMainMenu;
+begin
+  LDosya := FMenu.Items[0];
+  Assert.AreEqual('menu:miYedek', FCmds.IdOf(LDosya.Items[0]), 'the same id as the catalogue');
+  Assert.AreEqual('', FCmds.IdOf(LDosya), 'a group is not a command');
+  LUnnamed := TMenuItem.Create(FForm);
+  LUnnamed.OnClick := MenuRun;
+  LDosya.Add(LUnnamed);
+  Assert.AreEqual('', FCmds.IdOf(LUnnamed), 'no Name, no id');
+  LOther := TMainMenu.Create(FForm);
+  LForeign := TMenuItem.Create(FForm);
+  LForeign.Name := 'miYabanci';
+  LForeign.OnClick := MenuRun;
+  LOther.Items.Add(LForeign);
+  Assert.AreEqual('', FCmds.IdOf(LForeign), 'a menu that is not a source');
+  Assert.AreEqual('', FCmds.IdOf(nil));
 end;
 
 procedure TCommandsTests.Sources_TwoListsSamePrefix_Merge;

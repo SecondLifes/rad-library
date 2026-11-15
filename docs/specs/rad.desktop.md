@@ -305,6 +305,11 @@ Demo uygulaması `src/test/scratch/rad_desktop/DesktopDemo.exe -shot <klasör>` 
 - **Spec'ten sapmalar:**
   - "Düzenleme modu" yerine `Locked` özelliği var. Sürükleme Fences'teki gibi her zaman açıktır;
     `Locked` açıkken sürükleme ve düzenleme menüleri kapanır.
+  - Menü ağacından masaüstüne sürükle-bırak (2026-11-15): `TRadDeskMenuTree` komut düğümü için
+    `TRADCommandDragObject` (rad.commands) oluşturur; görünüm `DragOver`/`DragDrop` ile kabul eder ve
+    kimliği `TRADCommands.IdOf` ile alır (aramayla aynı `menu:ÖğeAdı`). Kutu/klasör üstüne bırakılırsa
+    oraya, boş yere bırakılırsa tek başına kısayol olur. Ağaç yabancı sürükleme nesnesini kendi üstüne
+    kabul etmez, düğümler yer değiştirmez. `Locked` bırakmayı da kapatır.
   - Grup yüksekliği içeriğe göre otomatik hesaplanır; yalnız genişlik (`Cols`) saklanır.
 - **DPI:** Pencereli bir kontrolde `CurrentPPI`, `GetDpiForWindow` değerini döndürür. Form `Scaled`
   değilse `ChangeScale`'in kaydettiği değer döner. Bu yüzden DPI testi `Scaled := False` ve

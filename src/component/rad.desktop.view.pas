@@ -230,12 +230,16 @@ type
     procedure KeyPress(var Key: Char); override;
     function DoMouseWheel(Shift: TShiftState; WheelDelta: Integer; MousePos: TPoint): Boolean; override;
     procedure DoContextPopup(MousePos: TPoint; var Handled: Boolean); override;
+    /// <summary>Accepts a menu item dragged from the menu tree (TRADCommandDragObject).</summary>
+    procedure DragOver(Source: TObject; X, Y: Integer; State: TDragState; var Accept: Boolean); override;
     procedure CMMouseLeave(var Message: TMessage); message CM_MOUSELEAVE;
     procedure Notification(AComponent: TComponent; Operation: TOperation); override;
     procedure ChangeScale(M, D: Integer; isDpiChange: Boolean); override;
     procedure DoEnter; override;
     procedure DoExit; override;
     procedure DefineProperties(AFiler: TFiler); override;
+    /// <summary>Logs a warning when no TRadPropertiesStore lists the view: the user's layout would not be saved.</summary>
+    procedure Loaded; override;
   public
     const SaveDelayMs = 1500;
     constructor Create(AOwner: TComponent); override;
@@ -251,6 +255,11 @@ type
     /// <summary>Re-arranges and repaints without raising OnChange (data or permission changed).</summary>
     procedure Rebuild;
     function HitTest(const APoint: TPoint): TRadDeskHit;
+    /// <summary>A dropped menu item becomes a shortcut: in the group or folder under the point, else on
+    /// the desktop itself.</summary>
+    procedure DragDrop(Source: TObject; X, Y: Integer); override;
+    /// <summary>Command id of a drag source the view takes; '' when it is not one or the view is Locked.</summary>
+    function DroppedCommand(Source: TObject): string;
     /// <summary>Grid cell under a client point (scroll included).</summary>
     function CellAt(const APoint: TPoint): TPoint;
     function ReducedEffects: Boolean;
@@ -344,9 +353,16 @@ uses
   Vcl.Dialogs,
   dxMessageDialog,
   Vcl.Imaging.pngimage,
+  mormot.core.base,
+  mormot.core.unicode,
+  mormot.core.log,
   rad.formstate.component,
   rad.desktop.appearance,
   rad.desktop.dialogs;
+
+const
+  // Measured in ERPPlus (2026-11-15): a form rewritten without its store lost every layout change silently.
+  SNoStore = 'rad.desktop %s: no TRadPropertiesStore lists it in Items, the user''s layout is not saved';
 
 const
   CMargin = 20;
@@ -1754,6 +1770,37 @@ begin
     end;
 end;
 
+function TRADDesktopView.DroppedCommand(Source: TObject): string;
+begin
+  Result := '';
+  if FLocked or not Assigned(FCommands) or not (Source is TRADCommandDragObject) then
+    Exit;
+  Result := FCommands.IdOf(TRADCommandDragObject(Source).Item);
+end;
+
+procedure TRADDesktopView.DragOver(Source: TObject; X, Y: Integer; State: TDragState; var Accept: Boolean);
+begin
+  inherited DragOver(Source, X, Y, State, Accept);
+  if not Accept then
+    Accept := DroppedCommand(Source) <> '';
+end;
+
+procedure TRADDesktopView.DragDrop(Source: TObject; X, Y: Integer);
+var
+  LId: string;
+  LHit: TRadDeskHit;
+begin
+  inherited DragDrop(Source, X, Y);
+  LId := DroppedCommand(Source);
+  if LId = '' then
+    Exit;
+  LHit := HitTest(Point(X, Y));
+  if Assigned(LHit.Group) and (LHit.Group.Style <> gsIcon) then
+    AddShortcuts(LHit.Group, [LId])
+  else
+    AddLooseShortcuts([LId], CellAt(Point(X, Y)));
+end;
+
 function TRADDesktopView.CellAt(const APoint: TPoint): TPoint;
 begin
   Result.X := Max(0, Floor((APoint.X - Px(CMargin)) / Cell));
@@ -2345,6 +2392,15 @@ begin
 end;
 
 { state }
+
+procedure TRADDesktopView.Loaded;
+begin
+  inherited Loaded;
+  if (csDesigning in ComponentState) or (Owner = nil) then
+    Exit;
+  if TRadPropertiesStore.StoreOf(Self) = nil then
+    TSynLog.Add.Log(sllWarning, StringToUtf8(SNoStore), [Name]);
+end;
 
 function TRADDesktopView.DeskStorage: TRadAppStorage;
 var

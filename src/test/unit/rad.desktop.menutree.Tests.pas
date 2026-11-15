@@ -7,6 +7,7 @@ interface
 
 uses
   System.Classes,
+  Vcl.Controls,
   Vcl.Forms,
   Vcl.Menus,
   cxTL,
@@ -49,6 +50,10 @@ type
     procedure Doldur_AcikGruplariKorur;
     [Test]
     procedure Doldur_SuzmeSurer;
+    [Test]
+    procedure Surukle_YalnizAdliKomutDugumu;
+    [Test]
+    procedure Coz_SuruklemeAyariniGeriVerir;
   end;
 
 implementation
@@ -117,6 +122,36 @@ begin
   Ekle(LGenel, 'Ayarlar').Enabled := False;
   FAgac := TRadDesktop.MenuAgaci(FTree, FMenu, nil, FForm);
   FAgac.Doldur;
+end;
+
+procedure TMenuTreeTests.Surukle_YalnizAdliKomutDugumu;
+var
+  LDrag: TRADCommandDragObject;
+begin
+  Assert.IsTrue(FTree.DragMode = dmAutomatic, 'Bagla ağacı sürüklenebilir yapar');
+  Bul('Kasa Kartı').Focused := True;
+  Assert.IsFalse(FAgac.CanDrag(Bul('Kasa Kartı')), 'adı olmayan öğe kimlik alamaz');
+  FAgac.ItemOf(Bul('Kasa Kartı')).Name := 'miKasa';
+  Assert.IsTrue(FAgac.CanDrag(Bul('Kasa Kartı')));
+  Assert.IsFalse(FAgac.CanDrag(Bul('Tanımlar')), 'grup sürüklenmez');
+  Assert.IsFalse(FAgac.CanDrag(nil));
+  Assert.IsNull(FAgac.DragObjectOf(Bul('Tanımlar')));
+  LDrag := FAgac.DragObjectOf(Bul('Kasa Kartı'));
+  try
+    Assert.IsNotNull(LDrag);
+    Assert.AreSame(FAgac.ItemOf(Bul('Kasa Kartı')), LDrag.Item);
+    Assert.AreSame(FTree, LDrag.Control, 'kaynak ağaç: masaüstü ağacın kendi düğüm taşımasıyla karışmaz');
+  finally
+    LDrag.Free;
+  end;
+end;
+
+procedure TMenuTreeTests.Coz_SuruklemeAyariniGeriVerir;
+begin
+  FAgac.Coz;
+  Assert.IsTrue(FTree.DragMode = dmManual);
+  Assert.IsFalse(Assigned(FTree.OnStartDrag));
+  Assert.IsFalse(Assigned(FTree.OnBeginDragNode));
 end;
 
 procedure TMenuTreeTests.TearDown;

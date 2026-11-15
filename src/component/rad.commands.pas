@@ -15,6 +15,7 @@ uses
   System.Actions,
   Vcl.ActnList,
   Vcl.Menus,
+  Vcl.Controls,
   rad.desktop.commands,
   rad.search.core;
 
@@ -99,6 +100,16 @@ type
     property Items[AIndex: Integer]: TRADCommandSourceItem read GetItem; default;
   end;
 
+  /// <summary>A menu item dragged out of a control (the menu tree). TRADDesktopView turns it into a
+  /// shortcut through TRADCommands.IdOf. The VCL frees it when the drag ends.</summary>
+  TRADCommandDragObject = class(TDragControlObjectEx)
+  private
+    FItem: TMenuItem;
+  public
+    constructor Create(AControl: TControl; AItem: TMenuItem); reintroduce;
+    property Item: TMenuItem read FItem;
+  end;
+
   TRADCommandAllowEvent = procedure(Sender: TObject; const AId: string; var AAllowed: Boolean) of object;
   TRADCommandEvent = procedure(Sender: TObject; const AId: string) of object;
 
@@ -152,6 +163,9 @@ type
     /// <summary>AEvent runs after Sources, permissions or Invalidate change what the commands are.</summary>
     procedure AddChangeListener(const AEvent: TNotifyEvent);
     procedure RemoveChangeListener(const AEvent: TNotifyEvent);
+    /// <summary>Command id of a menu item of one of the Sources menus ('menu:mnuCari'); '' when the item
+    /// has no Name, is not a command (a group or separator) or belongs to no source menu.</summary>
+    function IdOf(AItem: TMenuItem): string;
     /// <summary>Key of a command in Usage ('cmd|act:actFatura').</summary>
     class function UsageKey(const AId: string): string; static;
     property Catalog: TRadDeskCommands read FCatalog;
@@ -171,9 +185,6 @@ type
   end;
 
 implementation
-
-uses
-  Vcl.Controls;
 
 const
   // ' › '; rad.search.core turns it into its own arrow.
@@ -393,6 +404,14 @@ begin
   Result := Assigned(LItem) and LItem.Enabled and (LItem.Count = 0);
   if Result then
     LItem.Click;
+end;
+
+{ TRADCommandDragObject }
+
+constructor TRADCommandDragObject.Create(AControl: TControl; AItem: TMenuItem);
+begin
+  inherited Create(AControl);
+  FItem := AItem;
 end;
 
 { TRADCommandSourceItem }
@@ -691,6 +710,22 @@ end;
 function TRADCommands.All: TRadDeskCommandInfos;
 begin
   Result := FCatalog.All;
+end;
+
+function TRADCommands.IdOf(AItem: TMenuItem): string;
+var
+  LMenu: TMenu;
+  I: Integer;
+begin
+  Result := '';
+  if not Assigned(AItem) or (AItem.Name = '') or not TRadCommandSource.IsCommand(AItem) then
+    Exit;
+  LMenu := AItem.GetParentMenu;
+  if not Assigned(LMenu) then
+    Exit;
+  for I := 0 to FSources.Count - 1 do
+    if FSources[I].Menu = LMenu then
+      Exit(TRadDeskCommands.MakeId(FSources[I].MenuPrefix, AItem.Name));
 end;
 
 function TRADCommands.Resolve(const AId: string; out AInfo: TRadDeskCommandInfo): TRadDeskResolve;

@@ -69,6 +69,7 @@ end;
   - Sayaç değişince `OnUsageChange` tetiklenir; saklamayı orada yapın.
   - Sayacın anahtarı `TRADCommands.UsageKey(Id)` = `'cmd|' + Id`.
   - Uygulama her çalıştırmayı zaten kendisi sayıyorsa (`Application.OnActionExecute`), `CountUsage := False` yapın.
+- **Menü öğesinin kimliği:** `IdOf(MenuItem)` kaynaklardaki bir menünün komut öğesi için `'menu:ÖğeAdı'` döner. Grup, adsız öğe ya da kaynak olmayan menünün öğesi için `''` döner. Sürükleme nesnesi `TRADCommandDragObject` (`Item: TMenuItem`) menü ağacından masaüstüne bunu taşır.
 - **Yenileme:** Menü, yetki ya da şirket değişince `Invalidate` çağırın. Arama dizini sıfırlanır ve bağlı masaüstü yeniden çizilir.
 
 | Üye | Ne yapar |
@@ -118,6 +119,9 @@ Desktop1.RegisterWidget(TRadDeskFuncWidget.Create('ciro', 'Günlük ciro', dsWid
   - Girişten ve her yetki/menü değişikliğinden sonra `Doldur` çağırın.
   - `Suz(Metin)` filtreler.
   - Çift tıklama ya da Enter, menü öğesinin `Click`'ini çalıştırır. Tek tıklama yalnız grubu açıp kapatır.
+  - Adı olan, etkin bir komut düğümü masaüstüne sürüklenebilir. Bırakılan yer bir kutu ya da klasörse kısayol oraya eklenir, boş yerse tek başına bir kısayol olur. Grup düğümü sürüklenmez; düğümler ağaç içinde yer değiştirmez.
+  - `Bagla` ağacın `DragMode`'unu `dmAutomatic` yapar ve `OnBeginDragNode`/`OnStartDrag`'ı zincirler; `Coz` hepsini geri verir.
+  - Kısayolun kimliği, görünümün `Commands`'ı üzerinden alınır. Ağacın menüsü `Commands.Sources`'ta değilse bırakma kabul edilmez.
 - **Script widget'ları:** `TRadDeskScriptWidgets` (`rad.desktop.script`, RadScriptTms) kütüphane scriptlerini widget olarak yükler.
   - `Create`, ardından `Load(ScriptStore, Desktop1.Widgets)`.
   - Her `<Kod>_Yenile(W)` rutini `script:<Kod>` widget'ı olur.
@@ -144,7 +148,7 @@ Koddan kullanılan metotlar:
 - Düzeni kodla değiştirdiyseniz `Changed` çağırın (`OnChange` tetiklenir, kayıt zamanlanır). Yalnız veri ya da yetki değiştiyse `Rebuild` yeter.
 
 **Dikkat:**
-- Görünüm store'un `Items`'ında listelenmezse düzen saklanmaz.
+- Görünüm store'un `Items`'ında listelenmezse düzen saklanmaz. Uyarı olarak `Loaded` sırasında TSynLog'a `rad.desktop <Ad>: no TRadPropertiesStore lists it in Items` yazılır, kullanıcıya bir şey gösterilmez. ERPPlus'ta form store'suz yeniden yazılınca bu yüzden hiçbir değişiklik kaydedilmedi.
 - Konumlar piksel değil, ızgara hücresidir; çözünürlük ya da DPI değişince düzen bozulmaz.
 - Kayıt değişiklikten `SaveDelayMs` (1,5 sn) sonra yapılır; form kapanınca da store kaydeder.
 - Eski sürümün `desktop\user.<kullanıcı>` kaydı bir kez okunur, ilk kayıtta forma taşınır ve silinir.

@@ -14,6 +14,7 @@ uses
   System.Generics.Collections,
   Vcl.Forms,
   Vcl.Controls,
+  Vcl.Menus,
   mormot.core.base,
   mormot.core.variants,
   rad.formstate.core,
@@ -76,6 +77,7 @@ type
     [Test] procedure Click_ExecutesCommand;
     [Test] procedure Denied_Hidden_Missing_Broken;
     [Test] procedure DragItem_ToOtherGroup_Moves;
+    [Test] procedure DropMenuItem_OnGroupAndDesktop_AddsShortcut;
     [Test] procedure DragItem_ToDesktop_CreatesGroup;
     [Test] procedure DragGroup_OntoAnother_NoOverlapLeft;
     [Test] procedure Locked_NoDrag;
@@ -375,6 +377,56 @@ begin
   for LTile in FView.Tiles do
     Assert.AreNotEqual('t:Banka', LTile.Item.Target, 'denied is not drawn');
   Assert.IsFalse(FCmds.Execute('t:Banka'));
+end;
+
+procedure TDesktopViewTests.DropMenuItem_OnGroupAndDesktop_AddsShortcut;
+var
+  LMenu: TMainMenu;
+  LItem: TMenuItem;
+  LDrag, LOther: TDragControlObjectEx;
+  LAccept: Boolean;
+  LBody: TPoint;
+  LCount: Integer;
+  LGroup: TRadDeskGroup;
+begin
+  LMenu := TMainMenu.Create(FForm);
+  LItem := TMenuItem.Create(FForm);
+  LItem.Name := 'miCari';
+  LItem.Caption := 'Cari';
+  LItem.OnClick := ViewChanged;
+  LMenu.Items.Add(LItem);
+  FCmds.Sources.Add.Menu := LMenu;
+  LDrag := TRADCommandDragObject.Create(FForm, LItem);
+  LOther := TDragControlObjectEx.Create(FForm);
+  try
+    LAccept := False;
+    TViewAccess(FView).DragOver(LDrag, 10, 10, dsDragMove, LAccept);
+    Assert.IsTrue(LAccept, 'a menu command is accepted');
+    LAccept := False;
+    TViewAccess(FView).DragOver(LOther, 10, 10, dsDragMove, LAccept);
+    Assert.IsFalse(LAccept, 'any other drag is not');
+    // Onto group A's body: the shortcut joins A.
+    LCount := FView.Layout.Groups[0].Items.Count;
+    LBody := Point(FView.GroupViews[0].Rect.Left + 4, FView.GroupViews[0].Rect.Bottom - 30);
+    FView.DragDrop(LDrag, LBody.X, LBody.Y);
+    Assert.AreEqual(LCount + 1, FView.Layout.Groups[0].Items.Count);
+    Assert.AreEqual('menu:miCari', FView.Layout.Groups[0].Items[LCount].Target);
+    // Onto empty desktop: a loose shortcut of its own.
+    LCount := FView.Layout.Groups.Count;
+    FView.DragDrop(LDrag, FView.ClientWidth - 5, FView.ClientHeight - 5);
+    Assert.AreEqual(LCount + 1, FView.Layout.Groups.Count);
+    LGroup := FView.Layout.Groups[LCount];
+    Assert.IsTrue(LGroup.Style = gsIcon);
+    Assert.AreEqual('menu:miCari', LGroup.Items[0].Target);
+    Assert.AreEqual(2, FChanges, 'each drop is a layout change, so it is saved');
+    FView.Locked := True;
+    LAccept := False;
+    TViewAccess(FView).DragOver(LDrag, 10, 10, dsDragMove, LAccept);
+    Assert.IsFalse(LAccept, 'Locked: no drop');
+  finally
+    LOther.Free;
+    LDrag.Free;
+  end;
 end;
 
 procedure TDesktopViewTests.DragItem_ToOtherGroup_Moves;

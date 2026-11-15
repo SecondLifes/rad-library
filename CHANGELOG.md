@@ -24,6 +24,13 @@ that break something else in the kit.
 
 ## [Unreleased]
 
+### Added — masaüstü: hizalama yönü ve yalnız seçilenleri hizalama
+
+- `rad.desktop.core`: `TRadDeskIconOrder` (`ioTopDown`, `ioLeftRight`); `TRadDeskGrid.ArrangeIcons` yeni `AOrder` parametresi (varsayılan `ioTopDown`, eski çağrılar aynı çalışır).
+- `rad.desktop.view`: `AlignIcons(AOrder, ASelectedOnly)` (varsayılanlar eski davranış), `SelectedIconCount`.
+- `rad.desktop.dialogs` (DFM): "Simgeleri hizala" alt menü oldu: "Yukarıdan aşağıya", "Soldan sağa", "Seçilenleri yukarıdan aşağıya", "Seçilenleri soldan sağa". Öğe menüsüne "Seçilenleri hizala".
+- `rad.desktop`: `TRadDeskIconOrder`, `ioTopDown`, `ioLeftRight` dışa verildi.
+
 ### Added — masaüstü: geri al, çoklu seçim, sık kullanılanlar, simgeleri hizala
 
 - `rad.desktop.view`:

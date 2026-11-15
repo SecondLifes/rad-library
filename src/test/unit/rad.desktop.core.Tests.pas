@@ -35,6 +35,7 @@ type
     [Test] procedure Settings_FontAndFlatWall_RoundTripAndClamped;
     [Test] procedure FileItem_And_SingleClick_RoundTrip;
     [Test] procedure ArrangeIcons_ColumnsSkipFixed;
+    [Test] procedure ArrangeIcons_RowsWrapAtRightEdge;
     [Test] procedure IconStyle_RoundTrip_AndTwoByTwo;
     [Test] procedure ColorName_RoundTrip_AndCloned;
     [Test] procedure Settings_Palette_RoundTripAsObject;
@@ -962,6 +963,19 @@ begin
   Assert.IsTrue(R[1] = Rect(8, 4, 10, 6), 'the box at rows 2-4 is skipped');
   Assert.IsTrue(R[2] = Rect(10, 0, 12, 2), 'the column was full: the next one');
   Assert.AreEqual(0, Integer(Length(TRadDeskGrid.ArrangeIcons([], [], 20, 10))));
+end;
+
+procedure TDesktopModelTests.ArrangeIcons_RowsWrapAtRightEdge;
+var
+  R: TArray<TRect>;
+begin
+  // Left to right takes icons top first: (10,1), (11,3), (9,9). The row starts at the even corner (8,0)
+  // and ends at column 12, so the third one opens the next row.
+  R := TRadDeskGrid.ArrangeIcons([Rect(0, 0, 8, 6)],
+    [Rect(11, 3, 13, 5), Rect(9, 9, 11, 11), Rect(10, 1, 12, 3)], 12, 10, ioLeftRight);
+  Assert.IsTrue(R[2] = Rect(8, 0, 10, 2), 'topmost first');
+  Assert.IsTrue(R[0] = Rect(10, 0, 12, 2), 'then to the right');
+  Assert.IsTrue(R[1] = Rect(8, 2, 10, 4), 'the row was full: the next one');
 end;
 
 initialization

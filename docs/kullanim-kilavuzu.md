@@ -149,7 +149,7 @@ Koddan kullanılan metotlar:
 - Geri al: `Undo`, `Redo`, `CanUndo`, `CanRedo`, `ClearUndo`.
 - Seçim: `IsSelected(Kimlik)`, `SelectedItems`, `SelectItems(Kimlikler)`, `SelectAll`, `RemoveItems(Öğeler)` (tek onayla).
 - `AddFrequent(Hücre)`: en çok çalıştırılan 8 komuttan "Sık kullanılanlar" kutusu; hiç kullanım yoksa nil.
-- `AlignIcons`: masaüstündeki ikonları hizalar. `RevealItem(Öğe)`: dosya kısayolunun dosyasını Gezgin'de seçili gösterir.
+- `AlignIcons(Sıra = ioTopDown, YalnızSeçilenler = False)`: ikonları hizalar; `ioLeftRight` satır satır dizer. `SelectedIconCount`: seçili olup masaüstünde ikon olarak duran öğe sayısı. `RevealItem(Öğe)`: dosya kısayolunun dosyasını Gezgin'de seçili gösterir.
 - Diğerleri: `RemoveGroup`, `RemoveItem`, `RefreshAllWidgets`, `EditAppearance` (Görünüm penceresi), `ApplySettings(TRadDeskSettings)`, `SaveSnapshot(PngDosyası)`.
 - Düzeni kodla değiştirdiyseniz `Changed` çağırın (`OnChange` tetiklenir, kayıt zamanlanır). Yalnız veri ya da yetki değiştiyse `Rebuild` yeter.
 
@@ -182,7 +182,10 @@ Koddan kullanılan metotlar:
     - Tek başına bir ikonun üzerine bırakılırsa hepsi onunla birlikte yeni bir klasör olur.
   - Delete ya da sağ tık → "Seçilen N öğeyi kaldır" tek onayla siler. Seçim dışındaki bir kutucuğa sağ tık önce onu seçer.
 - **Sık kullanılanlar:** masaüstü menüsü → "Sık kullanılanlar grubu ekle". `Commands`'ın kullanım sayılarından en çok açılan 8 komutla bir kutu kurar. Kendini güncellemez: anlık bir kopyadır, kullanıcı onu her kutu gibi düzenler.
-- **Simgeleri hizala:** masaüstü menüsü. Tek başına duran ikonları, durdukları alanın sol üstünden başlayarak okuma sırasına göre (önce sol, sonra üst) sütun sütun dizer; kutuların üstüne binmez. Kutu ve klasörlere dokunmaz.
+- **Simgeleri hizala:** masaüstü menüsünde bir alt menü. Tek başına duran ikonları, durdukları alanın sol üstünden başlayarak çift hücrelere dizer; kutuların üstüne binmez, kutu ve klasörlere dokunmaz.
+  - "Yukarıdan aşağıya" (`ioTopDown`): sütun sütun; sütun pencerenin altında biter. İkonlar önce soldakinden, sonra üsttekinden alınır.
+  - "Soldan sağa" (`ioLeftRight`): satır satır; satır ızgaranın sağ kenarında biter. İkonlar önce üsttekinden, sonra soldakinden alınır.
+  - "Seçilenleri ..." iki seçenek: yalnız seçili ikonlar dizilir, seçilmeyen ikonlar yerinde kalır ve onların da üstüne binilmez. En az iki seçili ikon olunca görünür; seçili bir ikona sağ tıklayınca da "Seçilenleri hizala" çıkar. Kutunun içindeki seçili kutucuklar hizalanmaz: önce masaüstüne sürüklenmeleri gerekir.
 - **Dosya kısayolları** (`dkFile`, `Target` = tam yol):
   - Eklemek için masaüstünde ya da bir grupta sağ tık → "Dosya ekle..." (çoklu seçim) ya da Gezgin'den sürükleyip bırakın. Gruba bırakılan gruba, boş yere bırakılan tek başına ikon olur.
   - Çift tıklama dosyayı Windows'un varsayılan programıyla açar (`ShellExecuteEx`, varsayılan fiil): Excel, PDF, klasör, `.exe`, `.lnk`. Açılamazsa hatayı Windows gösterir.

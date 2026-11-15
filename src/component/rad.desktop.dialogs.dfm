@@ -42,7 +42,28 @@ object RadDeskMenus: TRadDeskMenus
     end
     object miAlignIcons: TMenuItem
       Caption = 'Simgeleri hizala'
-      OnClick = miAlignIconsClick
+      object miAlignDown: TMenuItem
+        Caption = 'Yukar'#305'dan a'#351'a'#287#305'ya'
+        OnClick = miAlignClick
+      end
+      object miAlignRight: TMenuItem
+        Tag = 1
+        Caption = 'Soldan sa'#287'a'
+        OnClick = miAlignClick
+      end
+      object miAlignSep: TMenuItem
+        Caption = '-'
+      end
+      object miAlignSelDown: TMenuItem
+        Tag = 2
+        Caption = 'Se'#231'ilenleri yukar'#305'dan a'#351'a'#287#305'ya'
+        OnClick = miAlignClick
+      end
+      object miAlignSelRight: TMenuItem
+        Tag = 3
+        Caption = 'Se'#231'ilenleri soldan sa'#287'a'
+        OnClick = miAlignClick
+      end
     end
     object miTheme: TMenuItem
       Caption = 'G'#246'r'#252'n'#252'm ve arka plan...'
@@ -140,6 +161,19 @@ object RadDeskMenus: TRadDeskMenus
         Caption = 'B'#252'y'#252'k'
         RadioItem = True
         OnClick = miSizeClick
+      end
+    end
+    object miItemAlign: TMenuItem
+      Caption = 'Se'#231'ilenleri hizala'
+      object miItemAlignDown: TMenuItem
+        Tag = 2
+        Caption = 'Yukar'#305'dan a'#351'a'#287#305'ya'
+        OnClick = miAlignClick
+      end
+      object miItemAlignRight: TMenuItem
+        Tag = 3
+        Caption = 'Soldan sa'#287'a'
+        OnClick = miAlignClick
       end
     end
     object miItemSep1: TMenuItem

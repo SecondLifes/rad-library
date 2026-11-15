@@ -51,6 +51,9 @@ type
   /// <summary>Widget size in tiles: 1x1, 2x1, 2x2.</summary>
   TRadDeskSize = (dsSmall, dsWide, dsLarge);
   TRadDeskDirection = (ddLeft, ddUp, ddRight, ddDown);
+  /// <summary>How icons are lined up: ioTopDown fills a column downwards, then the next one to the right;
+  /// ioLeftRight fills a row to the right, then the next one below.</summary>
+  TRadDeskIconOrder = (ioTopDown, ioLeftRight);
 
   TRadDeskItem = class
   private
@@ -215,9 +218,7 @@ type
     class function PlacementOrder(const ARects: TArray<TRect>; AFixed: Integer): TArray<Integer>; static;
     class function DropBelow(const ARect: TRect; APlaced: TList<TRect>): TRect; static;
     class function IsFree(const ARect: TRect; const AFixed: TArray<TRect>; APlaced: TList<TRect>): Boolean; static;
-    class function IconOrder(const AIcons: TArray<TRect>): TArray<Integer>; static;
-    class function NextSlot(var ACursor: TPoint; const ASize: TSize; ATop, ABottom, AColumns: Integer;
-      const AFixed: TArray<TRect>; APlaced: TList<TRect>): TRect; static;
+    class function IconOrder(const AIcons: TArray<TRect>; AOrder: TRadDeskIconOrder): TArray<Integer>; static;
   public
     /// <summary>Packs spans (tiles) left to right, top to bottom, first fit, into AColumns tiles.</summary>
     class function Pack(const ASpans: TRadDeskSpans; AColumns: Integer): TRadDeskPacked; static;
@@ -229,9 +230,11 @@ type
     class procedure Resolve(const ARects: TArray<TRect>; AFixed: Integer; out AMoved: TArray<TRect>); static;
     /// <summary>Clamps a rectangle into AColumns cells (left edge first); height is kept.</summary>
     class function Clamp(const ARect: TRect; AColumns: Integer): TRect; static;
-    /// <summary>Lines icons up in columns from the top-left corner of the area they cover, in reading
-    /// order (left, then top), on even cells, skipping AFixed; a column ends at row ARows.</summary>
-    class function ArrangeIcons(const AFixed, AIcons: TArray<TRect>; AColumns, ARows: Integer): TArray<TRect>; static;
+    /// <summary>Lines icons up from the top-left corner of the area they cover, on even cells, skipping
+    /// AFixed. ioTopDown: columns ending at row ARows, icons taken left then top. ioLeftRight: rows ending
+    /// at column AColumns, icons taken top then left.</summary>
+    class function ArrangeIcons(const AFixed, AIcons: TArray<TRect>; AColumns, ARows: Integer;
+      AOrder: TRadDeskIconOrder = ioTopDown): TArray<TRect>; static;
   end;
 
   /// <summary>Keyboard helpers: nearest rectangle in a direction and Turkish-aware type-to-find.</summary>
@@ -1111,7 +1114,7 @@ begin
   Result := True;
 end;
 
-class function TRadDeskGrid.IconOrder(const AIcons: TArray<TRect>): TArray<Integer>;
+class function TRadDeskGrid.IconOrder(const AIcons: TArray<TRect>; AOrder: TRadDeskIconOrder): TArray<Integer>;
 var
   LIcons: TArray<TRect>;
   I: Integer;
@@ -1120,56 +1123,68 @@ begin
   SetLength(Result, Length(LIcons));
   for I := 0 to High(Result) do
     Result[I] := I;
+  // The order the eye reads the line being built: down a column, left first; along a row, top first.
   TArray.Sort<Integer>(Result, TComparer<Integer>.Construct(
     function(const A, B: Integer): Integer
     begin
-      Result := LIcons[A].Left - LIcons[B].Left;
-      if Result = 0 then
-        Result := LIcons[A].Top - LIcons[B].Top;
+      if AOrder = ioTopDown then
+        Result := CompareValue(LIcons[A].Left, LIcons[B].Left) * 2 + CompareValue(LIcons[A].Top, LIcons[B].Top)
+      else
+        Result := CompareValue(LIcons[A].Top, LIcons[B].Top) * 2 + CompareValue(LIcons[A].Left, LIcons[B].Left);
       if Result = 0 then
         Result := A - B;
     end));
 end;
 
-// Next free slot down the column; at ABottom the next column starts. With no column left the last one
-// grows downwards, so every icon gets a place.
-class function TRadDeskGrid.NextSlot(var ACursor: TPoint; const ASize: TSize; ATop, ABottom, AColumns: Integer;
-  const AFixed: TArray<TRect>; APlaced: TList<TRect>): TRect;
+function IconCorner(const AIcons: TArray<TRect>): TPoint;
+var
+  I: Integer;
 begin
-  repeat
-    if (ACursor.Y + ASize.cy > ABottom) and (ACursor.X + 2 * ASize.cx <= AColumns) then
-      ACursor := Point(ACursor.X + ASize.cx, ATop);
-    Result := Bounds(ACursor.X, ACursor.Y, ASize.cx, ASize.cy);
-    Inc(ACursor.Y, ASize.cy);
-  until IsFree(Result, AFixed, APlaced);
+  Result := AIcons[0].TopLeft;
+  for I := 1 to High(AIcons) do
+    Result := Point(Min(Result.X, AIcons[I].Left), Min(Result.Y, AIcons[I].Top));
+  // Even cells: icons then sit on the tile grid, two cells each, and line up with each other.
+  Result := Point(Result.X and not 1, Result.Y and not 1);
 end;
 
-class function TRadDeskGrid.ArrangeIcons(const AFixed, AIcons: TArray<TRect>; AColumns,
-  ARows: Integer): TArray<TRect>;
+class function TRadDeskGrid.ArrangeIcons(const AFixed, AIcons: TArray<TRect>; AColumns, ARows: Integer;
+  AOrder: TRadDeskIconOrder): TArray<TRect>;
 var
   LPlaced: TList<TRect>;
-  LCursor: TPoint;
-  LTop, I: Integer;
+  LOrigin, LCursor: TPoint;
+  I: Integer;
+
+  // Next free slot along the line; at its end the next line starts. With no line left the last one
+  // grows on, so every icon gets a place.
+  function NextSlot(const ASize: TSize): TRect;
+  begin
+    repeat
+      if AOrder = ioTopDown then
+      begin
+        if (LCursor.Y + ASize.cy > Max(ARows, LOrigin.Y + ASize.cy)) and (LCursor.X + 2 * ASize.cx <= AColumns) then
+          LCursor := Point(LCursor.X + ASize.cx, LOrigin.Y);
+      end
+      else if (LCursor.X + ASize.cx > AColumns) and (LCursor.X > LOrigin.X) then
+        LCursor := Point(LOrigin.X, LCursor.Y + ASize.cy);
+      Result := Bounds(LCursor.X, LCursor.Y, ASize.cx, ASize.cy);
+      if AOrder = ioTopDown then
+        Inc(LCursor.Y, ASize.cy)
+      else
+        Inc(LCursor.X, ASize.cx);
+    until IsFree(Result, AFixed, LPlaced);
+  end;
+
 begin
   Result := Copy(AIcons);
   if Length(AIcons) = 0 then
     Exit;
-  LTop := AIcons[0].Top;
-  LCursor.X := AIcons[0].Left;
-  for I := 1 to High(AIcons) do
-  begin
-    LTop := Min(LTop, AIcons[I].Top);
-    LCursor.X := Min(LCursor.X, AIcons[I].Left);
-  end;
-  // Even cells: icons then sit on the tile grid, two cells each, and line up with each other.
-  LTop := LTop and not 1;
-  LCursor := Point(LCursor.X and not 1, LTop);
+  LOrigin := IconCorner(AIcons);
+  LCursor := LOrigin;
   LPlaced := TList<TRect>.Create;
   try
-    for I in IconOrder(AIcons) do
+    for I in IconOrder(AIcons, AOrder) do
     begin
-      Result[I] := NextSlot(LCursor, AIcons[I].Size, LTop, Max(ARows, LTop + AIcons[I].Height), AColumns,
-        AFixed, LPlaced);
+      Result[I] := NextSlot(AIcons[I].Size);
       LPlaced.Add(Result[I]);
     end;
   finally

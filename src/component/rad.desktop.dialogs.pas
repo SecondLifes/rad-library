@@ -26,6 +26,11 @@ type
     miUndo: TMenuItem;
     miRedo: TMenuItem;
     miAlignIcons: TMenuItem;
+    miAlignDown: TMenuItem;
+    miAlignRight: TMenuItem;
+    miAlignSep: TMenuItem;
+    miAlignSelDown: TMenuItem;
+    miAlignSelRight: TMenuItem;
     miTheme: TMenuItem;
     miDeskSep2: TMenuItem;
     miReset: TMenuItem;
@@ -47,6 +52,9 @@ type
     miItemLocation: TMenuItem;
     miItemRename: TMenuItem;
     miItemSize: TMenuItem;
+    miItemAlign: TMenuItem;
+    miItemAlignDown: TMenuItem;
+    miItemAlignRight: TMenuItem;
     miSizeSmall: TMenuItem;
     miSizeWide: TMenuItem;
     miSizeLarge: TMenuItem;
@@ -60,7 +68,7 @@ type
     procedure miAddFrequentClick(Sender: TObject);
     procedure miUndoClick(Sender: TObject);
     procedure miRedoClick(Sender: TObject);
-    procedure miAlignIconsClick(Sender: TObject);
+    procedure miAlignClick(Sender: TObject);
     procedure miItemLocationClick(Sender: TObject);
     procedure miThemeClick(Sender: TObject);
     procedure miResetClick(Sender: TObject);
@@ -185,6 +193,10 @@ begin
   miRedo.Visible := not LLocked;
   miRedo.Enabled := View(Self).CanRedo;
   miAlignIcons.Visible := not LLocked;
+  // Selected-only needs two icons to line up; a box tile cannot leave its box this way.
+  miAlignSep.Visible := View(Self).SelectedIconCount > 1;
+  miAlignSelDown.Visible := miAlignSep.Visible;
+  miAlignSelRight.Visible := miAlignSep.Visible;
   miReset.Visible := not LLocked;
   miSaveBase.Visible := View(Self).CanEditBase;
 end;
@@ -224,6 +236,7 @@ begin
   miItemSep1.Visible := LEdit;
   miItemSize.Visible := LEdit and not (LItem.Kind in [dkShortcut, dkFile]);
   miItemLocation.Visible := LItem.Kind = dkFile;
+  miItemAlign.Visible := LEdit and View(Self).IsSelected(LItem.Id) and (View(Self).SelectedIconCount > 1);
   if View(Self).IsSelected(LItem.Id) and (Length(View(Self).SelectedItems) > 1) then
     miItemRemove.Caption := Format('Se'#231'ilen %d '#246#287'eyi kald'#305'r', [Length(View(Self).SelectedItems)])
   else
@@ -467,9 +480,16 @@ begin
   View(Self).Redo;
 end;
 
-procedure TRadDeskMenus.miAlignIconsClick(Sender: TObject);
+// Tag: bit 0 = left to right (else top down), bit 1 = selected icons only.
+procedure TRadDeskMenus.miAlignClick(Sender: TObject);
+var
+  LTag: NativeInt;
 begin
-  View(Self).AlignIcons;
+  LTag := TMenuItem(Sender).Tag;
+  if LTag and 1 = 0 then
+    View(Self).AlignIcons(ioTopDown, LTag and 2 <> 0)
+  else
+    View(Self).AlignIcons(ioLeftRight, LTag and 2 <> 0);
 end;
 
 end.

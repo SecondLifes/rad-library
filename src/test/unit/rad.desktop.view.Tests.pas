@@ -90,6 +90,7 @@ type
     [Test] procedure Files_PortablePath_RevealArgs;
     [Test] procedure Frequent_GroupFromUsage;
     [Test] procedure AlignIcons_OneColumnInReadingOrder;
+    [Test] procedure AlignIcons_RowsAndSelectedOnly;
     [Test] procedure Denied_Hidden_Missing_Broken;
     [Test] procedure DragItem_ToOtherGroup_Moves;
     [Test] procedure DropMenuItem_OnGroupAndDesktop_AddsShortcut;
@@ -640,6 +641,8 @@ begin
     Assert.IsTrue(fdoAllowMultiSelect in LMenus.odFiles.Options);
     Assert.IsTrue(LMenus.pmDesktop.Items.IndexOf(LMenus.miAddFile) >= 0);
     Assert.IsTrue(LMenus.pmGroup.Items.IndexOf(LMenus.miGroupFile) >= 0);
+    Assert.AreEqual(5, LMenus.miAlignIcons.Count, 'top down, left right, separator, two for the selection');
+    Assert.AreEqual(2, LMenus.miItemAlign.Count);
   finally
     LMenus.Free;
   end;
@@ -799,6 +802,34 @@ begin
   Assert.AreEqual(0, LLeft.Col mod 2, 'on even cells');
   Assert.AreEqual(0, LLeft.Row mod 2);
   Assert.AreEqual(LLeft.Row + RAD_DESK_TILE_CELLS, LRight.Row, 'the one further left comes first, right below');
+end;
+
+procedure TDesktopViewTests.AlignIcons_RowsAndSelectedOnly;
+var
+  LA, LB, LC: TRadDeskGroup;
+  LCol, LRow: Integer;
+begin
+  FView.AddLooseShortcuts(['t:Senet'], Point(15, 13));
+  FView.AddLooseShortcuts(['t:Cek'], Point(19, 11));
+  FView.AddLooseShortcuts(['t:Kasa'], Point(13, 9));
+  LA := FView.Layout.Groups[3];
+  LB := FView.Layout.Groups[4];
+  LC := FView.Layout.Groups[5];
+  FView.AlignIcons(ioLeftRight);
+  Assert.AreEqual(LC.Row, LB.Row, 'one row');
+  Assert.AreEqual(LC.Row, LA.Row);
+  Assert.AreEqual(LC.Col + RAD_DESK_TILE_CELLS, LB.Col, 'the topmost first, then right');
+  Assert.AreEqual(LB.Col + RAD_DESK_TILE_CELLS, LA.Col);
+  // The right-most one is left out: aligning everything would put it under the other two.
+  LCol := LA.Col;
+  LRow := LA.Row;
+  FView.SelectItems([LC.Items[0].Id, LB.Items[0].Id]);
+  Assert.AreEqual(2, FView.SelectedIconCount);
+  FView.AlignIcons(ioTopDown, True);
+  Assert.AreEqual(LCol, LA.Col, 'an icon outside the selection stays');
+  Assert.AreEqual(LRow, LA.Row);
+  Assert.AreEqual(LC.Col, LB.Col, 'the selected two form a column');
+  Assert.AreEqual(LC.Row + RAD_DESK_TILE_CELLS, LB.Row);
 end;
 
 procedure TDesktopViewTests.Click_ExecutesCommand;

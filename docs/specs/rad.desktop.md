@@ -105,6 +105,9 @@ kutucuklar (widget) ve DevExpress BI Dashboard'larına açılan kutucuklar da ol
     kutucukları seçer; düzen değişmez.
 19. **WHEN** bir dosya kısayolu eklenirse **THE SYSTEM SHALL** kullanıcı profilinin altındaki yolu
     `%USERPROFILE%` ile saklar.
+20. **WHEN** "Simgeleri hizala" seçilirse **THE SYSTEM SHALL** ikonları sütun (yukarıdan aşağıya) ya da
+    satır (soldan sağa) olarak dizer; "Seçilenleri" seçeneklerinde yalnız seçili ikonları taşır, diğerleri
+    yerinde kalır.
 
 ## Fonksiyonel olmayan gereksinimler
 

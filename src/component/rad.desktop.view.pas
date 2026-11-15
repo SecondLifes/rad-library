@@ -384,8 +384,11 @@ type
     /// <summary>A box with the most used commands (Commands' usage counts) at ACell; nil when nothing was
     /// used yet. A snapshot: the user arranges it like any other group.</summary>
     function AddFrequent(const ACell: TPoint): TRadDeskGroup;
-    /// <summary>Lines the icons on the desktop up in columns from the top-left of their area.</summary>
-    procedure AlignIcons;
+    /// <summary>Lines the icons on the desktop up from the top-left of their area: in columns (ioTopDown)
+    /// or rows (ioLeftRight). ASelectedOnly moves only the selected icons; the rest stay where they are.</summary>
+    procedure AlignIcons(AOrder: TRadDeskIconOrder = ioTopDown; ASelectedOnly: Boolean = False);
+    /// <summary>Selected tiles that lie on the desktop as icons (the ones AlignIcons can move).</summary>
+    function SelectedIconCount: Integer;
     function Confirm(const AMessage: string): Boolean;
     /// <summary>Fetches every widget now.</summary>
     procedure RefreshAllWidgets;
@@ -2978,22 +2981,39 @@ begin
   Changed;
 end;
 
-procedure TRADDesktopView.AlignIcons;
+function TRADDesktopView.SelectedIconCount: Integer;
+var
+  LGroup: TRadDeskGroup;
+begin
+  Result := 0;
+  for LGroup in FLayout.Groups do
+    if (LGroup.Style = gsIcon) and (LGroup.Items.Count > 0) and IsSelected(LGroup.Items[0].Id) then
+      Inc(Result);
+end;
+
+procedure TRADDesktopView.AlignIcons(AOrder: TRadDeskIconOrder; ASelectedOnly: Boolean);
 var
   LFixed, LIcons, LDone: TArray<TRect>;
   LGroups: TArray<TRadDeskGroup>;
+  LGroup: TRadDeskGroup;
   I: Integer;
 begin
   NeedArranged;
   for I := 0 to High(FGroups) do
-    if FGroups[I].Group.Style = gsIcon then
+  begin
+    LGroup := FGroups[I].Group;
+    // Icons left out of a selected-only run stay put and are kept clear of, like the boxes.
+    if (LGroup.Style = gsIcon) and (not ASelectedOnly or ((LGroup.Items.Count > 0) and
+      IsSelected(LGroup.Items[0].Id))) then
     begin
       LIcons := LIcons + [FGroups[I].Cells];
       LGroups := LGroups + [FGroups[I].Group];
     end
     else
       LFixed := LFixed + [FGroups[I].Cells];
-  LDone := TRadDeskGrid.ArrangeIcons(LFixed, LIcons, GridColumns, Max(1, (ClientHeight + FScrollY) div Cell));
+  end;
+  LDone := TRadDeskGrid.ArrangeIcons(LFixed, LIcons, GridColumns, Max(1, (ClientHeight + FScrollY) div Cell),
+    AOrder);
   for I := 0 to High(LGroups) do
   begin
     LGroups[I].Col := LDone[I].Left;

@@ -12,6 +12,9 @@ pushd "%~dp0"
 set RSVARS=C:\Program Files (x86)\Embarcadero\Studio\37.0\bin\rsvars.bat
 if not exist "%RSVARS%" ( echo [HATA] rsvars yok & exit /b 2 )
 call "%RSVARS%" >nul
+REM TOAST: Toast4D kaynagi (rad.pas Toast facade icin kullanir).
+if "%TOAST%"=="" set TOAST=E:\system\dev\Delphi\apps\gitcmd\bin\Delphi\pauloalvis\Toast4D\src
+if not exist "%TOAST%\Toast4D.pas" ( echo [HATA] Toast4D bulunamadi: %TOAST% & exit /b 6 )
 
 set PLAT=%~1
 if "%PLAT%"=="" set PLAT=Win32
@@ -63,7 +66,7 @@ set NAME=%~1
 set LOG=%~dp0test_log_%NAME%_%PLAT%.txt
 echo --- %NAME% [%PLAT%]
 %DCC% -B -Q -NSSystem;System.Win;Winapi;Vcl;Vcl.Imaging;Data;Xml;Web;Soap ^
-  -U"..\..\..\core;..\..\..\share;..\..\..\component;%EXTRAU%;%UNIDAC%;%DXLIB%;%MORMOT%\core;%MORMOT%\crypt;%MORMOT%\db;%MORMOT%\net;%MORMOT%\orm;%MORMOT%\rest;%MORMOT%\soa;%MORMOT%\lib;%MORMOT%" ^
+  -U"..\..\..\core;..\..\..\share;..\..\..\component;%EXTRAU%;%TOAST%;%UNIDAC%;%DXLIB%;%MORMOT%\core;%MORMOT%\crypt;%MORMOT%\db;%MORMOT%\net;%MORMOT%\orm;%MORMOT%\rest;%MORMOT%\soa;%MORMOT%\lib;%MORMOT%" ^
   -I"%MORMOT%;%MORMOT%\core;%EXTRAI%" -R"..\..\..\share;%DXRES%" ^
   -E"%~dp0bin\%PLAT%" -N0"%~dp0dcu\%PLAT%" "%NAME%.dpr" > "%LOG%" 2>&1
 if ERRORLEVEL 1 (

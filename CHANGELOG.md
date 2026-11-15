@@ -24,6 +24,11 @@ that break something else in the kit.
 
 ## [Unreleased]
 
+### Fixed — test betikleri Toast4D'yi buluyor
+
+- `rad.pas`'ı derleyen dokuz `src/test/scratch/*/build_and_run.bat` betiğine (`EXTRAU` kullananlar) `TOAST` değişkeni eklendi. Varsayılanı kurulu Toast4D kaynağıdır ve `-U`'ya `EXTRAU`'dan ayrı eklenir.
+- Toast4D bulunamazsa betik çıkış kodu 6 ile durur. Önceden `rad` Toast facade'ını aldığından (38b7fe8) beri, yol elle verilmezse bu testler `F2613 Unit 'Toast4D' not found` ile derlenmiyordu.
+
 ### Fixed — `TSkinRenk`: doğru skin renkleri ve skin değişince yeniden uygulama
 
 - `Help.Dev`: `TSkinRenk` renkleri artık skin renk adlarından değil, aktif boyayıcıdan (`RootLookAndFeel.Painter`) alıyor. Önceki adlar yanlıştı: başlık dolgusu için bir kenar rengi (`ContainerBorderColor`) okunuyordu.

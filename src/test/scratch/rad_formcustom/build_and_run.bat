@@ -4,6 +4,9 @@ pushd "%~dp0"
 set RSVARS=C:\Program Files (x86)\Embarcadero\Studio\37.0\bin\rsvars.bat
 if not exist "%RSVARS%" ( echo [HATA] rsvars yok & exit /b 2 )
 call "%RSVARS%" >nul
+REM TOAST: Toast4D kaynagi (rad.pas Toast facade icin kullanir).
+if "%TOAST%"=="" set TOAST=E:\system\dev\Delphi\apps\gitcmd\bin\Delphi\pauloalvis\Toast4D\src
+if not exist "%TOAST%\Toast4D.pas" ( echo [HATA] Toast4D bulunamadi: %TOAST% & exit /b 6 )
 
 if "%MORMOT%"=="" set MORMOT=E:\system\dev\Delphi\src\git\synopse\mORMot2\src
 if "%DXRES%"=="" set DXRES=C:\01\DevExpress\Library\Sources\Resources
@@ -38,7 +41,7 @@ set UNI=C:\01\UniDAC\13\Lib\%~1
 set DX=C:\01\DevExpress\Library\RS37\%~1
 set TMS=%TMSSCR%\%~1\Release
 %~2 -B -Q -NSSystem;System.Win;Winapi;Vcl;Vcl.Imaging;Data;Xml;Web;Soap ^
-  -U"..\..\..\core;..\..\..\vendor\tms;..\..\..\vendor\unidac;..\rad_formstate;..\..\..\share;..\..\..\component;%EXTRAU%;%UNI%;%DX%;%TMS%;%MORMOT%\core;%MORMOT%\crypt;%MORMOT%\db;%MORMOT%\net;%MORMOT%\orm;%MORMOT%\rest;%MORMOT%\soa;%MORMOT%\lib;%MORMOT%" ^
+  -U"..\..\..\core;..\..\..\vendor\tms;..\..\..\vendor\unidac;..\rad_formstate;..\..\..\share;..\..\..\component;%EXTRAU%;%TOAST%;%UNI%;%DX%;%TMS%;%MORMOT%\core;%MORMOT%\crypt;%MORMOT%\db;%MORMOT%\net;%MORMOT%\orm;%MORMOT%\rest;%MORMOT%\soa;%MORMOT%\lib;%MORMOT%" ^
   -I"%MORMOT%;%MORMOT%\core;%EXTRAI%" -R"..\..\..\share;%DXRES%;%TMS%" ^
   -E"%~3" -N0"%~4" "%PROJ%.dpr" >> "%LOG%" 2>&1
 if errorlevel 1 (

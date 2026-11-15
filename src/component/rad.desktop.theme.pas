@@ -145,21 +145,18 @@ type
     class function TryResolve(const AName: string; out AArgb: Cardinal): Boolean; static;
     /// <summary>ARGB of AName, or AFallback when it does not resolve.</summary>
     class function ColorOf(const AName: string; AFallback: Cardinal): Cardinal; static;
-    /// <summary>Theme from the active skin: light or dark from its content color, accents and
-    /// trend colors from its named colors. Without a skin, from the standard painter.</summary>
+    /// <summary>Theme from the active skin and palette: wallpaper and title strip as its cxGroupBox
+    /// paints body and caption, boxes and text from its content colours; @Primary only for focus and
+    /// group colours. Without a skin, from the standard painter.</summary>
     class function Theme: TRadDeskTheme; overload; static;
-    /// <summary>The same from any skin's painter, active or not: "Office2019Black" while WXI is on.</summary>
+    /// <summary>The same from a given painter.</summary>
     class function Theme(APainter: TcxCustomLookAndFeelPainter): TRadDeskTheme; overload; static;
-    /// <summary>Names of the DevExpress skins linked into the application, sorted.</summary>
-    class function SkinNames: TArray<string>; static;
     /// <summary>The active palette of the application skin, in palette order. Empty without a skin
     /// and for raster skins, which have no palette.</summary>
     class function PaletteColors: TArray<TRadDeskSkinColor>; overload; static;
     /// <summary>The same for any skin's painter, active or not.</summary>
     class function PaletteColors(APainter: TcxCustomLookAndFeelPainter): TArray<TRadDeskSkinColor>;
       overload; static;
-    /// <summary>False when no skin of that name is linked in.</summary>
-    class function ThemeOfSkin(const ASkinName: string; out ATheme: TRadDeskTheme): Boolean; static;
     /// <summary>Puts the skin's colors in the first 10 slots (the theme row) of a DevExpress Office
     /// color gallery set: content, text, the five named colors, purple, pink, teal.</summary>
     class procedure FillGallery(var ASet: dxCore.TColors); static;
@@ -306,7 +303,9 @@ uses
   dxGDIPlusClasses,
   dxSVGImage,
   dxSkinInfo,
-  dxSkinsCore;
+  dxSkinsCore,
+  cxGraphics,
+  cxGeometry;
 
 // ===== rad.desktop.paint =====
 
@@ -1081,48 +1080,72 @@ begin
     Result := AFallback;
 end;
 
-// Linear blend of two ARGB colours; alpha comes from A.
-function Mix(A, B: Cardinal; AAmount: Single): Cardinal;
-
-  function Channel(AShift: Integer): Byte;
-  var
-    LA, LB: Integer;
-  begin
-    LA := Integer((A shr AShift) and $FF);
-    LB := Integer((B shr AShift) and $FF);
-    Result := Byte(Round(LA + (LB - LA) * AAmount));
-  end;
-
+// The colour APainter paints in the middle of a group box caption (ACaption) or body, 0 when it paints
+// nothing there (a skinless painter leaves the box to its parent). Measured: WXI's DefaultHeaderColor is
+// $AFAFAF while its caption on screen is $FAFAFA, so the colour is read from the drawing.
+function GroupBoxColor(APainter: TcxCustomLookAndFeelPainter; ACaption: Boolean): Cardinal;
+const
+  CWidth = 200;
+  CHeight = 40;
+  CEmpty = clFuchsia;
+var
+  LBmp: TcxBitmap;
+  LColor: TColor;
 begin
-  Result := TRadDeskDraw.Argb(Byte(A shr 24), Channel(16), Channel(8), Channel(0));
+  LBmp := TcxBitmap.CreateSize(CWidth, CHeight, pf24bit);
+  try
+    LBmp.cxCanvas.FillRect(Rect(0, 0, CWidth, CHeight), CEmpty);
+    if ACaption then
+      APainter.DrawGroupBoxCaption(LBmp.cxCanvas, Rect(0, 0, CWidth, CHeight), cxNullRect, cxgpTop)
+    else
+      APainter.DrawGroupBoxContent(LBmp.cxCanvas, Rect(0, 0, CWidth, CHeight), cxgpTop);
+    LColor := LBmp.Canvas.Pixels[CWidth div 2, CHeight div 2];
+  finally
+    LBmp.Free;
+  end;
+  if LColor = CEmpty then
+    Result := 0
+  else
+    Result := TRadDeskDraw.FromColor(ColorToRGB(LColor));
 end;
 
-// Where the skin's colours go: content colour -> wallpaper base and glass panels; content text -> all
-// text; @Primary -> wallpaper tint, first glow, focus, hover, press; @Success -> second glow and
-// rising trends; @Danger -> falling trends; @Warning -> broken commands; all five -> group colours.
-procedure SkinWall(var ATheme: TRadDeskTheme; AContent, AText, APrimary: Cardinal; ADark: Boolean);
+// A painter colour as ARGB; AFallback when the painter has none.
+function PainterColor(AColor: TColor; AFallback: Cardinal): Cardinal;
 begin
+  if (AColor = clDefault) or (AColor = clNone) then
+    Result := AFallback
+  else
+    Result := TRadDeskDraw.FromColor(ColorToRGB(AColor));
+end;
+
+// Where the skin's colours go: group box body -> wallpaper; content colour -> boxes; content text ->
+// hover and press, darkened or lightened. No accent is mixed into a surface: with TheBezier's
+// "Blackberry Shake" palette (@Primary $F95959) that made the whole desktop pink.
+procedure SkinSurfaces(var ATheme: TRadDeskTheme; ASurface, AContent, AText: Cardinal; ADark: Boolean);
+begin
+  ATheme.WallTop := ASurface;
   if ADark then
   begin
-    ATheme.WallTop := TRadDeskDraw.Shade(AContent, -0.5);
-    ATheme.WallBottom := Mix(TRadDeskDraw.Shade(AContent, -0.2), APrimary, 0.28);
-    ATheme.GlassTint := TRadDeskDraw.WithAlpha(TRadDeskDraw.Shade(AContent, 0.1), $B8);
+    ATheme.WallBottom := TRadDeskDraw.Shade(ASurface, -0.3);
+    ATheme.GlassTint := TRadDeskDraw.WithAlpha(TRadDeskDraw.Shade(AContent, 0.1), $E0);
     ATheme.GlassBorder := TRadDeskDraw.WithAlpha(AText, $38);
     ATheme.GlassHighlight := TRadDeskDraw.WithAlpha(AText, $20);
   end
   else
   begin
-    // Tinted wallpaper, near-opaque panels and a firmer shadow: on a white skin the groups must
-    // stand off the background, not dissolve into it.
-    ATheme.WallTop := Mix(AContent, APrimary, 0.08);
-    ATheme.WallBottom := Mix(TRadDeskDraw.Shade(AContent, -0.08), APrimary, 0.3);
-    ATheme.GlassTint := TRadDeskDraw.WithAlpha(AContent, $D8);
+    // Near-opaque boxes and a firmer shadow: on a white skin the groups must stand off the wallpaper.
+    ATheme.WallBottom := TRadDeskDraw.Shade(ASurface, -0.06);
+    ATheme.GlassTint := TRadDeskDraw.WithAlpha(AContent, $E8);
     ATheme.GlassBorder := TRadDeskDraw.WithAlpha(TRadDeskDraw.Shade(AContent, -0.22), $E0);
     ATheme.GlassHighlight := TRadDeskDraw.WithAlpha(AContent, $F0);
     ATheme.Shadow := $34000000;
   end;
-  ATheme.Hover := TRadDeskDraw.WithAlpha(APrimary, $30);
-  ATheme.Pressed := TRadDeskDraw.WithAlpha(APrimary, $50);
+  // Neutral glows: a lighter and a darker patch of the wallpaper itself. A user palette can colour them.
+  ATheme.WallGlow1 := TRadDeskDraw.WithAlpha(TRadDeskDraw.Shade(ASurface, 0.5), CGlow1Alpha);
+  ATheme.WallGlow2 := TRadDeskDraw.WithAlpha(TRadDeskDraw.Shade(ASurface, -0.15), CGlow2Alpha);
+  ATheme.Hover := TRadDeskDraw.WithAlpha(AText, $18);
+  ATheme.Pressed := TRadDeskDraw.WithAlpha(AText, $30);
+  ATheme.DropTarget := TRadDeskDraw.WithAlpha(AText, $28);
 end;
 
 // A named colour as APainter's skin shows it, whether or not that skin is the active one.
@@ -1135,17 +1158,6 @@ end;
 class function TRadDeskSkin.Theme: TRadDeskTheme;
 begin
   Result := Theme(RootLookAndFeel.Painter);
-end;
-
-class function TRadDeskSkin.SkinNames: TArray<string>;
-var
-  I: Integer;
-begin
-  Result := nil;
-  for I := 0 to cxLookAndFeelPaintersManager.Count - 1 do
-    if cxLookAndFeelPaintersManager[I].LookAndFeelStyle = lfsSkin then
-      Result := Result + [cxLookAndFeelPaintersManager[I].LookAndFeelName];
-  TArray.Sort<string>(Result);
 end;
 
 class function TRadDeskSkin.PaletteColors: TArray<TRadDeskSkinColor>;
@@ -1175,49 +1187,48 @@ begin
   end;
 end;
 
-class function TRadDeskSkin.ThemeOfSkin(const ASkinName: string; out ATheme: TRadDeskTheme): Boolean;
+// The skin's own state colours: @Primary only marks the focused tile and the first group colour.
+procedure SkinStates(var ATheme: TRadDeskTheme; APainter: TcxCustomLookAndFeelPainter);
 var
-  LPainter: TcxCustomLookAndFeelPainter;
+  LBase: TArray<Cardinal>;
 begin
-  Result := cxLookAndFeelPaintersManager.GetPainter(ASkinName, LPainter) and (LPainter.LookAndFeelStyle = lfsSkin);
-  if Result then
-    ATheme := Theme(LPainter);
+  LBase := ATheme.Accents;
+  ATheme.Focus := NamedIn(APainter, '@Primary', ATheme.Focus);
+  ATheme.Up := NamedIn(APainter, '@Success', ATheme.Up);
+  ATheme.Down := NamedIn(APainter, '@Danger', ATheme.Down);
+  ATheme.Broken := NamedIn(APainter, '@Warning', ATheme.Broken);
+  // Skin colors first; the theme's purple, pink, teal and gray keep many groups apart.
+  ATheme.Accents := [ATheme.Focus, ATheme.Up, ATheme.Broken, ATheme.Down,
+    NamedIn(APainter, '@Question', LBase[0]), LBase[4], LBase[5], LBase[6], LBase[7]];
 end;
 
 class function TRadDeskSkin.Theme(APainter: TcxCustomLookAndFeelPainter): TRadDeskTheme;
 var
-  LPainter: TcxCustomLookAndFeelPainter;
-  LContent, LText, LPrimary, LSuccess: Cardinal;
+  LContent, LText, LSurface, LCaption: Cardinal;
   LDark: Boolean;
-  LBase: TArray<Cardinal>;
 begin
-  LPainter := APainter;
-  LContent := TRadDeskDraw.FromColor(ColorToRGB(LPainter.DefaultContentColor));
-  LText := TRadDeskDraw.FromColor(ColorToRGB(LPainter.DefaultContentTextColor));
+  LContent := PainterColor(APainter.DefaultContentColor, $FFFFFFFF);
+  LText := PainterColor(APainter.DefaultContentTextColor, $FF000000);
   LDark := Luma(LContent) < CDarkLuma;
   if LDark then
     Result := TRadDeskTheme.Dark
   else
     Result := TRadDeskTheme.Light;
-  LBase := Result.Accents;
   Result.Kind := tkSkin;
-  LPrimary := NamedIn(LPainter, '@Primary', Result.Focus);
-  LSuccess := NamedIn(LPainter, '@Success', Result.Up);
-  SkinWall(Result, LContent, LText, LPrimary, LDark);
-  // Skin colors are saturated: full-strength glows drown the groups and band on dark skins.
-  Result.WallGlow1 := TRadDeskDraw.WithAlpha(LPrimary, CGlow1Alpha);
-  Result.WallGlow2 := TRadDeskDraw.WithAlpha(LSuccess, CGlow2Alpha);
+  LSurface := GroupBoxColor(APainter, False);
+  if LSurface = 0 then
+    LSurface := PainterColor(APainter.DefaultHeaderColor, LContent);
+  LCaption := GroupBoxColor(APainter, True);
+  if LCaption = 0 then
+    LCaption := LSurface;
+  SkinSurfaces(Result, LSurface, LContent, LText, LDark);
+  // The group title strip as the program's cxGroupBox draws its caption.
+  Result.TitleBand := LCaption;
+  Result.GroupTitle := PainterColor(APainter.GroupBoxTextColor(True, cxgpTop), LText);
   Result.Title := LText;
   Result.Text := LText;
   Result.SubText := TRadDeskDraw.WithAlpha(LText, $B0);
-  Result.Focus := LPrimary;
-  Result.DropTarget := TRadDeskDraw.WithAlpha(LPrimary, $50);
-  Result.Up := LSuccess;
-  Result.Down := NamedIn(LPainter, '@Danger', Result.Down);
-  Result.Broken := NamedIn(LPainter, '@Warning', Result.Broken);
-  // Skin colors first; the theme's purple, pink, teal and gray keep many groups apart.
-  Result.Accents := [LPrimary, LSuccess, Result.Broken, Result.Down, NamedIn(LPainter, '@Question', LBase[0]),
-    LBase[4], LBase[5], LBase[6], LBase[7]];
+  SkinStates(Result, APainter);
 end;
 
 class procedure TRadDeskSkin.FillGallery(var ASet: dxCore.TColors);

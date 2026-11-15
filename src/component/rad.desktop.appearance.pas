@@ -42,7 +42,7 @@ uses
   rad.desktop.theme;
 
 type
-  TRadDeskPresetKind = (pkProgram, pkDark, pkLight, pkSkin, pkTemplate);
+  TRadDeskPresetKind = (pkProgram, pkDark, pkLight, pkTemplate);
 
   TRadDeskPreset = record
     Kind: TRadDeskPresetKind;
@@ -159,7 +159,6 @@ const
   COpacityTag = -1;
   CMaxOpacity = 255;
   CPresetCaptions: array[pkProgram..pkLight] of string = ('Programın teması', 'Koyu', 'Açık');
-  CSkinPrefix = 'Tema: ';
   CTemplatePrefix = 'Şablon: ';
 
 class function TRadDeskAppearanceForm.Execute(const ASettings: TRadDeskSettings; const ABase: TRadDeskTheme;
@@ -504,11 +503,11 @@ begin
   Result := -1;
 end;
 
-// Ready-made colours: the program's look, dark, light, every linked skin, then the user's templates.
+// Ready-made colours: the program's look, dark, light, then the user's templates. No list of other skins
+// (user decision 2026-11-15): the desktop follows the program's skin.
 procedure TRadDeskAppearanceForm.FillPresets(const ASelect: string);
 var
   LKind: TRadDeskPresetKind;
-  LSkin: string;
   LPreset: TRadDeskPreset;
   I: Integer;
 
@@ -524,8 +523,6 @@ begin
   FPresets := nil;
   for LKind := pkProgram to pkLight do
     Add(LKind, '', CPresetCaptions[LKind]);
-  for LSkin in TRadDeskSkin.SkinNames do
-    Add(pkSkin, LSkin, CSkinPrefix + LSkin);
   for I := 0 to FTemplates.Count - 1 do
     Add(pkTemplate, FTemplates[I].Key, CTemplatePrefix + FTemplates[I].Key);
   cbPreset.Properties.Items.BeginUpdate;
@@ -551,7 +548,6 @@ end;
 function TRadDeskAppearanceForm.ApplyPreset(const ACaption: string): Boolean;
 var
   LIndex: Integer;
-  LTheme: TRadDeskTheme;
 begin
   LIndex := cbPreset.Properties.Items.IndexOf(ACaption);
   Result := LIndex >= 0;
@@ -562,11 +558,6 @@ begin
     pkProgram: FPalette.LoadFromTheme(FBase);
     pkDark: FPalette.LoadFromTheme(TRadDeskTheme.Dark);
     pkLight: FPalette.LoadFromTheme(TRadDeskTheme.Light);
-    pkSkin:
-      if TRadDeskSkin.ThemeOfSkin(FPresets[LIndex].Name, LTheme) then
-        FPalette.LoadFromTheme(LTheme)
-      else
-        Exit(False);
     pkTemplate: FPalette.FromValues(FTemplates[TemplateIndex(FPresets[LIndex].Name)].Value);
   end;
   ShowPalette;

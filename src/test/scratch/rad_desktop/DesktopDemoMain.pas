@@ -548,12 +548,12 @@ begin
   finally
     LColor.Free;
   end;
-  // The colours page with a skin's colours applied and one saved template.
+  // The colours page with the program's colours applied and one saved template.
   LLook := TRadDeskAppearanceForm.Create(nil);
   try
     LLook.Base := Desktop.CustomBase;
     LLook.Load(Desktop.Layout.Settings);
-    LLook.ApplyPreset('Tema: Office2019Black');
+    LLook.ApplyPreset('Programın teması');
     LLook.SaveTemplate('Gece mavisi');
     LLook.pcMain.ActivePage := LLook.tsColors;
     ShotForm(LLook, TPath.Combine(AFolder, '15_renk_paleti.png'));

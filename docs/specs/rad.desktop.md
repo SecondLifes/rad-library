@@ -237,9 +237,13 @@ bileşeni ve `TRadCommandSource`. Masaüstü komutlarını `TRADDesktopView.Comm
   kağıdı + açık kutu bir arada okunabilsin. `Title` widget değerleri için kalır.
 - Düzenleme Görünüm penceresinin "Renkler" sekmesinde: satırlar rol tablosundan üretilir, renk seçimi
   `TdxColorEdit`; bir renk değişince tema "Özel"e geçer.
-- Hazır renkler: Programın teması, Koyu, Açık, uygulamaya bağlı her DevExpress teması
-  (`TRadDeskSkin.ThemeOfSkin` o temayı etkinleştirmeden boyayıcısından okur) ve kayıtlı şablonlar.
+- Hazır renkler: Programın teması, Koyu, Açık ve kayıtlı şablonlar. Başka DevExpress skinlerinin
+  listesi kaldırıldı (kullanıcı kararı 2026-11-15): masaüstü programın skinini izler.
   "Uygula" paleti doldurur; birkaç düzeltmeyle yeni palet olur.
+- Skin teması (`TRadDeskSkin.Theme`) yüzeyleri skinin kendi çiziminden alır: duvar kağıdı cxGroupBox
+  gövdesi, kutu başlık şeridi cxGroupBox başlığı, kutular içerik rengi. `@Primary` yalnız odak ve
+  grup rengidir. Önceden duvar kağıdına karıştırılıyordu; TheBezier "Blackberry Shake" paletinde
+  (`@Primary` = `$F95959`) masaüstü pembe oluyordu.
 - Şablonlar kullanıcıya özel, layout'la birlikte saklanır (`Settings.Templates`), en sade biçimde:
   `{"Mor":[2132,45435,...,216]}`; rol sırasıyla birer `TColor`, sonda kutu opaklığı, -1 "temaya bırak".
   Bu yüzden rol sırası değişmez, yeni rol yalnız sona eklenir; daha kısa (eski) bir şablonda eksik

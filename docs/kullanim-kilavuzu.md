@@ -178,8 +178,8 @@ end;
 | `TRadDeskSkinColor` | `record Name: string; Color: TColor; end` | Palet rengi: adı ve değeri. |
 | `TryResolve` | `class function TryResolve(const AName: string; out AArgb: Cardinal): Boolean; static;` | `'@Primary'`, `'#RRGGBB'`, `'#AARRGGBB'` ya da `'clRed'` → ARGB. |
 | `ColorOf` | `class function ColorOf(const AName: string; AFallback: Cardinal): Cardinal; static;` | Çözülmezse `AFallback`. |
-| `SkinNames` | `class function SkinNames: TArray<string>; static;` | Uygulamaya bağlı skin adları, sıralı. |
 | `NameOf` | `class function NameOf(AColor: TColor): string; static;` | Renk o an bir `@` adının gösterdiği renkse o ad, değilse ''. |
+| `Theme` | `class function Theme: TRadDeskTheme; overload; static;` | Masaüstünün skin teması. Duvar kağıdı, cxGroupBox gövdesinin çizilen renginden gelir; kutu başlık şeridi ve yazısı başlığın çizilen renginden gelir; kutular içerik renginden. `@Primary` yalnız odak ve ilk grup rengidir, hiçbir yüzeye karışmaz. |
 
 **Dikkat:**
 - Palet yalnız vektör skin'lerde vardır (WXI, Basic, Office2019*, TheBezier). Skin yoksa ya da raster skin'de `PaletteColors` boş dizi döner.
@@ -187,6 +187,8 @@ end;
 - Değerler okunduğu anki skin ve palete aittir. Skin değişince yeniden okuyun; `TRadDeskSkinWatcher` değişikliği haber verir.
 - `@Primary`, `@Danger` gibi adlar palet adı değildir. DevExpress'in adlandırılmış renkleridir ve paletteki bir renge çözülür (`@Danger` → `Red`). `PaletteColors` ham palet adlarını verir.
 - `ColorOf`/`TryResolve` ARGB `Cardinal` döner, `PaletteColors` `TColor` döner.
+- `SkinNames` ve `ThemeOfSkin` kaldırıldı (2026-11-15). Görünüm penceresi başka skinlerin renklerini artık sunmuyor; masaüstü programın skinini izler.
+- Kullanıcı daha önce "Özel" seçip paleti kaydettiyse, eski (renk karışımlı) renkler o palette kalır. Görünüm → Renkler → "Programın teması" → Uygula ile yenilenir.
 
 ### TRadSearchBox — menü ve kayıt araması
 

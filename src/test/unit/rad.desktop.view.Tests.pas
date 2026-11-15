@@ -104,6 +104,7 @@ type
     [Test] procedure SkinColor_Skin_ComesFromPalette;
     [Test] procedure PaletteColors_NoSkinEmpty_WXIMatchesPalette;
     [Test] procedure SkinTheme_FollowsSkinChangeLive;
+    [Test] procedure SkinTheme_SurfacesAreTheSkinsOwn_NoAccentTint;
     [Test] procedure GroupColorName_FollowsSkinChangeLive;
     [Test] procedure Widget_TimerRefreshAfterDue_NoOverflow;
     [Test] procedure ThemeKind_DefaultFollowsSkin;
@@ -144,6 +145,9 @@ type
   end;
 
 implementation
+
+uses
+  System.Math;
 
 type
   TViewAccess = class(TRADDesktopView);
@@ -829,6 +833,44 @@ begin
   Assert.IsTrue(LHasRed, 'the palette lists Red, which @Danger uses');
 end;
 
+// Greyness of an ARGB colour: the largest gap between its red, green and blue.
+function Tint(AArgb: Cardinal): Integer;
+var
+  R, G, B: Integer;
+begin
+  R := (AArgb shr 16) and $FF;
+  G := (AArgb shr 8) and $FF;
+  B := AArgb and $FF;
+  Result := Max(Abs(R - G), Max(Abs(G - B), Abs(R - B)));
+end;
+
+procedure TDesktopViewTests.SkinTheme_SurfacesAreTheSkinsOwn_NoAccentTint;
+const
+  CGrey = 4;
+var
+  T: TRadDeskTheme;
+  LSkin: string;
+begin
+  // The old theme mixed @Primary into the wallpaper: pink under TheBezier "Blackberry Shake", blue
+  // here ($FFEBF3FA). WXI and Office2019Black paint neutral greys, so the desktop must be grey too.
+  for LSkin in TArray<string>.Create('WXI', 'Office2019Black') do
+  begin
+    UseSkin(LSkin);
+    T := TRadDeskSkin.Theme;
+    Assert.IsTrue(Tint(T.WallTop) <= CGrey, LSkin + ' wall top ' + IntToHex(T.WallTop, 8));
+    Assert.IsTrue(Tint(T.WallBottom) <= CGrey, LSkin + ' wall bottom ' + IntToHex(T.WallBottom, 8));
+    Assert.IsTrue(Tint(T.WallGlow1) <= CGrey, LSkin + ' glow 1 ' + IntToHex(T.WallGlow1, 8));
+    Assert.IsTrue(Tint(T.WallGlow2) <= CGrey, LSkin + ' glow 2 ' + IntToHex(T.WallGlow2, 8));
+    Assert.IsTrue(Tint(T.Hover) <= CGrey, LSkin + ' hover ' + IntToHex(T.Hover, 8));
+    Assert.IsTrue(Tint(T.TitleBand) <= CGrey, LSkin + ' title strip ' + IntToHex(T.TitleBand, 8));
+  end;
+  UseSkin('WXI');
+  T := TRadDeskSkin.Theme;
+  // Measured: WXI's cxGroupBox caption is $FAFAFA on screen while DefaultHeaderColor says $AFAFAF.
+  Assert.AreEqual(Cardinal($FFFAFAFA), T.TitleBand, 'title strip = the program''s group box caption');
+  Assert.AreEqual(Cardinal($FF242424), T.GroupTitle, 'title text = the group box caption text');
+end;
+
 procedure TDesktopViewTests.SkinTheme_FollowsSkinChangeLive;
 var
   S: TRadDeskSettings;
@@ -1067,7 +1109,7 @@ begin
   UseSkin('WXI');
   FView.Palette.GroupTitleBack := clRed;
   FView.Palette.WallTop := clNavy;
-  Assert.AreEqual(Cardinal(0), FView.Theme.TitleBand, 'the palette is used only for tkCustom');
+  Assert.AreEqual(TRadDeskSkin.Theme.TitleBand, FView.Theme.TitleBand, 'the palette is used only for tkCustom');
   FView.ThemeKind := tkCustom;
   Assert.AreEqual(Cardinal($FFFF0000), FView.Theme.TitleBand);
   Assert.AreEqual(Cardinal($000080), FView.Theme.WallTop and $FFFFFF);
@@ -1134,19 +1176,20 @@ var
   LForm: TRadDeskAppearanceForm;
   S: TRadDeskSettings;
   LCaptions: TArray<string>;
-  LDark: TRadDeskTheme;
+  LCaption: string;
 begin
   UseSkin('WXI');
   LForm := TRadDeskAppearanceForm.Create(nil);
   try
     LForm.Load(TRadDeskSettings.Default);
     LCaptions := LForm.PresetCaptions;
-    Assert.IsTrue(TArray.IndexOf<string>(LCaptions, 'Tema: Office2019Black') >= 0, 'every linked skin is offered');
-    // Another skin's colours, while WXI stays the program's skin.
-    Assert.IsTrue(LForm.ApplyPreset('Tema: Office2019Black'));
-    Assert.IsTrue(TRadDeskSkin.ThemeOfSkin('Office2019Black', LDark));
-    Assert.AreEqual(Integer(TRadDeskDraw.ToColor(LDark.WallTop)), Integer(LForm.Palette.WallTop));
-    Assert.IsTrue(Luma(TRadDeskSkin.Theme.WallTop) > 128, 'the active skin did not change');
+    // User decision 2026-11-15: no list of other linked skins; the desktop follows the program's skin.
+    for LCaption in LCaptions do
+      Assert.IsFalse(LCaption.StartsWith('Tema: '), 'no other skin is offered: ' + LCaption);
+    Assert.AreEqual('Programın teması', LCaptions[0]);
+    Assert.IsTrue(LForm.ApplyPreset('Programın teması'));
+    Assert.AreEqual(Integer(TRadDeskDraw.ToColor(TRadDeskSkin.Theme.WallTop)), Integer(LForm.Palette.WallTop),
+      '"Uygula" with the program''s theme brings the skin''s own colours');
     Assert.AreEqual(3, LForm.cbTheme.ItemIndex, 'applying colours makes the theme "Özel"');
     LForm.EditRole(prGroupTitleBack, clMaroon);
     LForm.SaveTemplate('Bordo');

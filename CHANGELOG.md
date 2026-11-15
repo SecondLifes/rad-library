@@ -24,6 +24,20 @@ that break something else in the kit.
 
 ## [Unreleased]
 
+### Fixed — masaüstü programın skinini izliyor, pembe tonlar kalktı
+
+- `rad.desktop.theme`: `TRadDeskSkin.Theme` artık skinin ana rengini (`@Primary`) duvar kağıdına, parıltılara, üzerine gelme ve bırakma renklerine karıştırmıyor.
+  - Sebep: TheBezier'in "Blackberry Shake" paletinde `@Primary` = `$F95959`; bu karışım masaüstünü pembe yapıyordu.
+  - Duvar kağıdı artık cxGroupBox gövdesinin çizilen rengi.
+  - Kutu başlık şeridi ve yazısı, cxGroupBox başlığının çizilen rengi. WXI'de boyayıcının `DefaultHeaderColor`'ı `$AFAFAF` veriyor, ekranda görünen ise `$FAFAFA`.
+  - Üzerine gelme ve basma, yazı renginin saydam hâli.
+  - `@Primary` yalnız odak ve ilk grup rengi olarak kalıyor.
+- Görünüm penceresi: "Hazır renkler" listesinden uygulamaya bağlı her skin için çıkan "Tema: …" seçenekleri kaldırıldı (kullanıcı kararı).
+- **Breaking:** `TRadDeskSkin.SkinNames` ve `TRadDeskSkin.ThemeOfSkin` kaldırıldı; yalnız bu seçenekler kullanıyordu. Yerine `TRadDeskSkin.Theme` kullanılır.
+- Not: daha önce "Özel" seçilip kaydedilmiş bir palet eski renklerini korur. Görünüm → Renkler → "Programın teması" → Uygula ile yenilenir.
+- Test: `rad.desktop.view.Tests` içinde yeni `SkinTheme_SurfacesAreTheSkinsOwn_NoAccentTint`. WXI ve Office2019Black'te yüzeylerin gri olduğunu ve şeridin `$FAFAFA` olduğunu doğrular. Eski kodda kalıyor (WXI duvarı `FFEBF3FA`).
+  - `RunDesktopVclTests` Win32 ve Win64'te 68/68 geçiyor (`-$Q+ -$R+`).
+
 ### Fixed — test betikleri Toast4D'yi buluyor
 
 - `rad.pas`'ı derleyen dokuz `src/test/scratch/*/build_and_run.bat` betiğine (`EXTRAU` kullananlar) `TOAST` değişkeni eklendi. Varsayılanı kurulu Toast4D kaynağıdır ve `-U`'ya `EXTRAU`'dan ayrı eklenir.

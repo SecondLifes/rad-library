@@ -123,6 +123,7 @@ type
     FThemeKind: TRadDeskThemeKind;
     FTheme: TRadDeskTheme;
     FCellSize: Integer;
+    FIconSize: Integer;
     FLocked: Boolean;
     FEffects: TRadDeskEffects;
     FAllowDashboards: Boolean;
@@ -185,6 +186,10 @@ type
     procedure PaletteChanged(Sender: TObject);
     procedure BuildTheme;
     procedure SetCellSize(AValue: Integer);
+    procedure SetIconSize(AValue: Integer);
+    function IconPx: Integer;
+    function HasListImage(const ATile: TRadDeskTileView): Boolean;
+    function IsVectorImage(AIndex: Integer): Boolean;
     procedure SetEffects(AValue: TRadDeskEffects);
     procedure SetCommands(AValue: TRADCommands);
     procedure CommandsChanged(Sender: TObject);
@@ -297,6 +302,7 @@ type
     /// <summary>Shows a file shortcut's file in Explorer; override to show it some other way.</summary>
     function RevealFile(const APath: string): Boolean; virtual;
     procedure Paint; override;
+    function RenderBuffer(const ARect: TRect): TRect;
     procedure Resize; override;
     procedure MouseDown(Button: TMouseButton; Shift: TShiftState; X, Y: Integer); override;
     procedure MouseMove(Shift: TShiftState; X, Y: Integer); override;
@@ -442,6 +448,10 @@ type
     property Palette: TRadDeskPalette read FPalette write SetPalette;
     /// <summary>Grid cell in 96-DPI pixels; a tile is two cells.</summary>
     property CellSize: Integer read FCellSize write SetCellSize default 48;
+    /// <summary>Shortcut icon size in 96-DPI pixels; the user's choice (Settings.IconSize) wins. SVG images
+    /// of a TcxImageList are drawn at this size whatever the list's own size; bitmaps keep theirs, since
+    /// stretching blurs them. A large (2x2) shortcut doubles it.</summary>
+    property IconSize: Integer read FIconSize write SetIconSize default RAD_DESK_ICON_DEFAULT;
     /// <summary>No drag, no edit menu: the layout cannot change.</summary>
     property Locked: Boolean read FLocked write FLocked default False;
     /// <summary>deAuto reduces blur and refresh rates in a remote desktop session.</summary>
@@ -472,6 +482,9 @@ uses
   Vcl.Dialogs,
   dxMessageDialog,
   Vcl.Imaging.pngimage,
+  cxCustomCanvas,
+  cxGraphics,
+  cxImageList,
   mormot.core.unicode,
   mormot.core.log,
   rad.search.core,
@@ -516,7 +529,9 @@ const
   CLightPlate = $D0FFFFFF;
   CValueFont = 26;
   CSmallFont = 11;
-  CMonogram = 38;
+  // One caption line below an icon (12 px text), scaled with the user's font size. Two lines left a 48 px
+  // icon at 36 px in a default tile (measured): the user's choice wins, a long caption shrinks instead.
+  CCaptionRoom = 18;
   CScrollStep = 60;
   CTitleBandAlpha = $2A;
   CCountAlpha = $B0;
@@ -761,6 +776,7 @@ begin
   FTimer.Interval := CTimerInterval;
   FTimer.OnTimer := TimerTick;
   FCellSize := 48;
+  FIconSize := RAD_DESK_ICON_DEFAULT;
   FAllowDashboards := True;
   FAllowFiles := True;
   FFiles := TRadDeskFiles.Create;
@@ -920,6 +936,34 @@ begin
     Exit;
   FCellSize := AValue;
   Rebuild;
+end;
+
+procedure TRADDesktopView.SetIconSize(AValue: Integer);
+begin
+  AValue := EnsureRange(AValue, RAD_DESK_ICON_SIZES[0], RAD_DESK_ICON_SIZES[High(RAD_DESK_ICON_SIZES)] * 2);
+  if FIconSize = AValue then
+    Exit;
+  FIconSize := AValue;
+  Rebuild;
+end;
+
+function TRADDesktopView.IconPx: Integer;
+begin
+  if FLayout.Settings.IconSize > 0 then
+    Result := Px(FLayout.Settings.IconSize)
+  else
+    Result := Px(FIconSize);
+end;
+
+function TRADDesktopView.HasListImage(const ATile: TRadDeskTileView): Boolean;
+begin
+  Result := Assigned(FImages) and (ATile.Item.Kind = dkShortcut) and (ATile.ImageIndex >= 0) and
+    (ATile.ImageIndex < FImages.Count);
+end;
+
+function TRADDesktopView.IsVectorImage(AIndex: Integer): Boolean;
+begin
+  Result := (FImages is TcxCustomImageList) and TcxCustomImageList(FImages).IsVectorImage(AIndex);
 end;
 
 procedure TRADDesktopView.SetEffects(AValue: TRadDeskEffects);
@@ -1426,7 +1470,9 @@ begin
     for I := 0 to LTiles.Count - 1 do
       LSpans[I] := LTiles[I].Item.TileSpan;
     LRows := TRadDeskGrid.GroupRows(AGroup, TRadDeskGrid.Pack(LSpans, LTileCols).Rows);
-    if AGroup.Style in [gsFolder, gsIcon] then
+    if AGroup.Style = gsIcon then
+      AView.Cells := Rect(AGroup.Col, AGroup.Row, AGroup.Col + TRadDeskGrid.IconCells(AGroup).X, AGroup.Row + LRows)
+    else if AGroup.Style = gsFolder then
       AView.Cells := Rect(AGroup.Col, AGroup.Row, AGroup.Col + RAD_DESK_FOLDER_CELLS, AGroup.Row + LRows)
     else
       AView.Cells := Rect(AGroup.Col, AGroup.Row, AGroup.Col + AGroup.Cols, AGroup.Row + LRows);
@@ -1503,7 +1549,7 @@ begin
         LContent := Rect(FGroups[I].Rect.Left + Px(CPad), FGroups[I].TitleRect.Bottom,
           FGroups[I].Rect.Right - Px(CPad), FGroups[I].Rect.Bottom - Px(CPad));
       if FGroups[I].Group.Style = gsIcon then
-        PlaceTiles(LTiles, LContent, 1)
+        PlaceTiles(LTiles, LContent, TRadDeskGrid.IconCells(FGroups[I].Group).X div RAD_DESK_TILE_CELLS)
       else
         PlaceTiles(LTiles, LContent, TRadDeskGrid.TileColumns(FGroups[I].Group));
     finally
@@ -1817,10 +1863,14 @@ function TRADDesktopView.TileIconRect(const ATile: TRadDeskTileView): TRect;
 var
   S: Integer;
 begin
-  if Assigned(FImages) and (ATile.ImageIndex >= 0) and (ATile.ImageIndex < FImages.Count) then
-    S := FImages.Width
-  else
-    S := Min(Px(CMonogram), ATile.Rect.Width - Px(16));
+  S := IconPx;
+  if ATile.Item.Size = dsLarge then
+    S := S * 2;
+  // The caption keeps at least one line; only a tile too small for that shrinks the icon.
+  S := Max(Px(8), Min(S, Min(ATile.Rect.Width - Px(16), ATile.Rect.Height - FontPx(CCaptionRoom) - Px(10))));
+  // A bitmap stays at its own size: stretched it would blur.
+  if HasListImage(ATile) and not IsVectorImage(ATile.ImageIndex) then
+    S := FImages.Width;
   Result := Bounds(ATile.Rect.Left + (ATile.Rect.Width - S) div 2, ATile.Rect.Top + Px(6), S, S);
 end;
 
@@ -1892,8 +1942,7 @@ begin
   LText := FTheme.Text;
   if not ATile.Enabled then
     LText := FTheme.SubText;
-  if not (Assigned(FImages) and (ATile.ImageIndex >= 0) and (ATile.ImageIndex < FImages.Count)) and
-    (FileIcon(ATile, LSize) = 0) then
+  if not HasListImage(ATile) and (FileIcon(ATile, LSize) = 0) then
   begin
     LColor := AAccent;
     if ATile.State <> crOk then
@@ -2048,6 +2097,8 @@ begin
 end;
 
 procedure TRADDesktopView.PaintIcons;
+const
+  DrawModes: array[Boolean] of TcxImageDrawMode = (idmDisabled, idmNormal);
 var
   LTile: TRadDeskTileView;
   LIcon: TRect;
@@ -2062,8 +2113,11 @@ begin
     if LHandle <> 0 then
       DrawIconEx(FScene.Canvas.Handle, LIcon.Left + (LIcon.Width - LSize) div 2,
         LIcon.Top + (LIcon.Height - LSize) div 2, LHandle, LSize, LSize, 0, 0, DI_NORMAL)
-    else if Assigned(FImages) and (LTile.Item.Kind = dkShortcut) and (LTile.ImageIndex >= 0) and
-      (LTile.ImageIndex < FImages.Count) then
+    else if HasListImage(LTile) and IsVectorImage(LTile.ImageIndex) then
+      // An SVG is rendered at the target size, so it stays sharp at any IconSize (as TcxButton's SVGOptions).
+      TdxImageDrawer.DrawImage(FScene.Canvas, LIcon, nil, FImages, LTile.ImageIndex, ifmProportionalStretch,
+        DrawModes[LTile.Enabled])
+    else if HasListImage(LTile) then
       FImages.Draw(FScene.Canvas, LIcon.Left, LIcon.Top, LTile.ImageIndex, LTile.Enabled);
   end;
 end;
@@ -2073,7 +2127,7 @@ begin
   ASize := 0;
   if ATile.Item.Kind <> dkFile then
     Exit(0);
-  Result := FFiles.Icon(ATile.Item.Target, Min(Px(CMonogram), ATile.Rect.Width - Px(16)), ASize);
+  Result := FFiles.Icon(ATile.Item.Target, TileIconRect(ATile).Width, ASize);
 end;
 
 procedure TRADDesktopView.PaintEmptyHint(G: TGPGraphics);
@@ -2251,30 +2305,38 @@ begin
     Max(1, FContentHeight - ClientHeight), Px(4), LThumb), Px(2), TRadDeskDraw.WithAlpha(FTheme.Text, 90));
 end;
 
-procedure TRADDesktopView.Paint;
+// Scene plus overlays into FBuffer, within ARect (client pixels); the part left is the result.
+function TRADDesktopView.RenderBuffer(const ARect: TRect): TRect;
 var
   G: TGPGraphics;
-  R: TRect;
 begin
   if not FSceneValid then
     BuildScene;
   if (FBuffer.Width <> FScene.Width) or (FBuffer.Height <> FScene.Height) then
     FBuffer.SetSize(FScene.Width, FScene.Height);
-  // Only the invalidated part is copied and repainted: a hover or a drag step touches a few tiles.
-  R := Canvas.ClipRect;
-  IntersectRect(R, R, Rect(0, 0, FScene.Width, FScene.Height));
-  if R.IsEmpty then
+  IntersectRect(Result, ARect, Rect(0, 0, FScene.Width, FScene.Height));
+  if Result.IsEmpty then
     Exit;
-  BitBlt(FBuffer.Canvas.Handle, R.Left, R.Top, R.Width, R.Height, FScene.Canvas.Handle, R.Left, R.Top, SRCCOPY);
+  BitBlt(FBuffer.Canvas.Handle, Result.Left, Result.Top, Result.Width, Result.Height, FScene.Canvas.Handle,
+    Result.Left, Result.Top, SRCCOPY);
   G := TGPGraphics.Create(FBuffer.Canvas.Handle);
   try
-    G.SetClip(MakeRect(R.Left, R.Top, R.Width, R.Height));
+    G.SetClip(MakeRect(Result.Left, Result.Top, Result.Width, Result.Height));
     TRadDeskDraw.Prepare(G);
     PaintOverlay(G);
   finally
     G.Free;
   end;
-  BitBlt(Canvas.Handle, R.Left, R.Top, R.Width, R.Height, FBuffer.Canvas.Handle, R.Left, R.Top, SRCCOPY);
+end;
+
+procedure TRADDesktopView.Paint;
+var
+  R: TRect;
+begin
+  // Only the invalidated part is copied and repainted: a hover or a drag step touches a few tiles.
+  R := RenderBuffer(Canvas.ClipRect);
+  if not R.IsEmpty then
+    BitBlt(Canvas.Handle, R.Left, R.Top, R.Width, R.Height, FBuffer.Canvas.Handle, R.Left, R.Top, SRCCOPY);
 end;
 
 procedure TRADDesktopView.WMEraseBkgnd(var Message: TWMEraseBkgnd);
@@ -2287,7 +2349,9 @@ var
   LPng: TPngImage;
 begin
   HandleNeeded;
-  Paint;
+  // The whole view, not the window's clip: hidden or covered (a locked screen) the clip is empty and an
+  // older picture was saved (measured: nine demo shots came out identical).
+  RenderBuffer(Rect(0, 0, ClientWidth, ClientHeight));
   LPng := TPngImage.Create;
   try
     LPng.Assign(FBuffer);

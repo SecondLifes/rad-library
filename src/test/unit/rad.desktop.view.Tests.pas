@@ -39,6 +39,11 @@ uses
   rad.desktop.appearance,
   rad.desktop.color,
   rad.desktop.dialogs,
+  cxGraphics,
+  dxGDIPlusClasses,
+  // After dxGDIPlusClasses: it declares FontStyleBold with another type.
+  Winapi.GDIPAPI,
+  Winapi.GDIPOBJ,
   rad.desktop;
 
 type
@@ -91,6 +96,9 @@ type
     [Test] procedure Frequent_GroupFromUsage;
     [Test] procedure AlignIcons_OneColumnInReadingOrder;
     [Test] procedure AlignIcons_RowsAndSelectedOnly;
+    [Test] procedure Icons_SvgScaled_BitmapNative_SizeSettings;
+    [Test] procedure Shortcut_LargeTile_BiggerIcon_AlsoAsLooseIcon;
+    [Test] procedure Caption_WholeLinesOnly;
     [Test] procedure Denied_Hidden_Missing_Broken;
     [Test] procedure DragItem_ToOtherGroup_Moves;
     [Test] procedure DropMenuItem_OnGroupAndDesktop_AddsShortcut;
@@ -212,15 +220,78 @@ begin
   TFile.Delete(LFile);
 end;
 
+function ColorGap(A, B: TColor): Integer;
+begin
+  Result := Abs(GetRValue(A) - GetRValue(B)) + Abs(GetGValue(A) - GetGValue(B)) + Abs(GetBValue(A) - GetBValue(B));
+end;
+
+// Pixels of AColor (within a tolerance) on the row at AY between AX0 and AX1 of a snapshot.
+function CountOnRow(AView: TRADDesktopView; AY, AX0, AX1: Integer; AColor: TColor): Integer;
+var
+  LFile: string;
+  LPng: TPngImage;
+  LBmp: TBitmap;
+  X: Integer;
+begin
+  Result := 0;
+  LFile := TPath.Combine(TPath.GetTempPath, 'raddesk_icons.png');
+  AView.SaveSnapshot(LFile);
+  LPng := TPngImage.Create;
+  try
+    LPng.LoadFromFile(LFile);
+    LBmp := TBitmap.Create;
+    try
+      LBmp.Assign(LPng);
+      for X := AX0 to AX1 do
+        if ColorGap(LBmp.Canvas.Pixels[X, AY], AColor) < 120 then
+          Inc(Result);
+    finally
+      LBmp.Free;
+    end;
+  finally
+    LPng.Free;
+  end;
+  TFile.Delete(LFile);
+end;
+
+// A 16x16 TcxImageList: 0 = a red SVG square (vector), 1 = a blue bitmap square.
+function NewIconList(AOwner: TComponent): TcxImageList;
+var
+  LSvg: TdxSmartImage;
+  LStream: TStringStream;
+  LBmp: TBitmap;
+begin
+  Result := TcxImageList.Create(AOwner);
+  Result.SetSize(16, 16);
+  LSvg := TdxSmartImage.Create;
+  try
+    LStream := TStringStream.Create('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">' +
+      '<rect width="16" height="16" fill="#FF0000"/></svg>', TEncoding.UTF8);
+    try
+      LSvg.LoadFromStream(LStream);
+    finally
+      LStream.Free;
+    end;
+    Result.Add(LSvg);
+  finally
+    LSvg.Free;
+  end;
+  LBmp := TBitmap.Create;
+  try
+    LBmp.PixelFormat := pf32bit;
+    LBmp.SetSize(16, 16);
+    LBmp.Canvas.Brush.Color := clBlue;
+    LBmp.Canvas.FillRect(Rect(0, 0, 16, 16));
+    Result.Add(LBmp, nil);
+  finally
+    LBmp.Free;
+  end;
+end;
+
 procedure UseSkin(const ASkin: string);
 begin
   RootLookAndFeel.NativeStyle := False;
   RootLookAndFeel.SkinName := ASkin;
-end;
-
-function ColorGap(A, B: TColor): Integer;
-begin
-  Result := Abs(GetRValue(A) - GetRValue(B)) + Abs(GetGValue(A) - GetGValue(B)) + Abs(GetBValue(A) - GetBValue(B));
 end;
 
 type
@@ -239,6 +310,15 @@ type
 
 const
   CNames: array[0..5] of string = ('Fatura', 'Irsaliye', 'Kasa', 'Banka', 'Cek', 'Senet');
+
+// Image index of a test command: its place in CNames (an image list may hold only the first few).
+function IndexOfName(const AName: string): Integer;
+begin
+  for Result := 0 to High(CNames) do
+    if CNames[Result] = AName then
+      Exit;
+  Result := -1;
+end;
 
 constructor TRanList.Create;
 begin
@@ -268,7 +348,7 @@ var
   LName: string;
 begin
   for LName in CNames do
-    AList.Add(TRadDeskCommandInfo.Make('t:' + LName, LName, 'Test'));
+    AList.Add(TRadDeskCommandInfo.Make('t:' + LName, LName, 'Test', IndexOfName(LName)));
 end;
 
 function TListSource.Find(const AName: string; out AInfo: TRadDeskCommandInfo): Boolean;
@@ -278,7 +358,7 @@ begin
   for LName in CNames do
     if SameText(LName, AName) then
     begin
-      AInfo := TRadDeskCommandInfo.Make('t:' + LName, LName, 'Test');
+      AInfo := TRadDeskCommandInfo.Make('t:' + LName, LName, 'Test', IndexOfName(LName));
       Exit(True);
     end;
   Result := False;
@@ -832,6 +912,99 @@ begin
   Assert.AreEqual(LC.Row + RAD_DESK_TILE_CELLS, LB.Row);
 end;
 
+function IconWidth(AView: TRADDesktopView; const ATile: TRadDeskTileView; AColor: TColor): Integer;
+begin
+  // A row a few pixels below the icon's top edge, across the whole tile.
+  Result := CountOnRow(AView, ATile.Rect.Top + 10, ATile.Rect.Left, ATile.Rect.Right - 1, AColor);
+end;
+
+procedure TDesktopViewTests.Icons_SvgScaled_BitmapNative_SizeSettings;
+var
+  S: TRadDeskSettings;
+begin
+  FView.Images := NewIconList(FForm);
+  Assert.AreEqual(RAD_DESK_ICON_DEFAULT, FView.IconSize);
+  Assert.AreEqual(32, IconWidth(FView, TileOf('t:Fatura'), clRed), 1,
+    'a 16x16 SVG is drawn at the default 32 px, as a TcxButton''s SVGOptions would');
+  Assert.AreEqual(16, IconWidth(FView, TileOf('t:Irsaliye'), clBlue), 1, 'a bitmap keeps its own size');
+  FView.IconSize := 24;
+  Assert.AreEqual(24, IconWidth(FView, TileOf('t:Fatura'), clRed), 1, 'the developer''s size');
+  S := FView.Layout.Settings;
+  S.IconSize := 48;
+  FView.ApplySettings(S);
+  Assert.AreEqual(48, IconWidth(FView, TileOf('t:Fatura'), clRed), 1, 'the user''s size wins');
+  Assert.AreEqual(16, IconWidth(FView, TileOf('t:Irsaliye'), clBlue), 1);
+end;
+
+procedure TDesktopViewTests.Shortcut_LargeTile_BiggerIcon_AlsoAsLooseIcon;
+var
+  LTile: TRadDeskTileView;
+  LIcon: TRadDeskGroup;
+begin
+  FView.Images := NewIconList(FForm);
+  FView.Layout.Groups[0].Items[0].Size := dsLarge;
+  FView.Changed;
+  LTile := TileOf('t:Fatura');
+  Assert.IsTrue(LTile.Rect.Height > TileOf('t:Irsaliye').Rect.Height * 3 div 2, 'a large shortcut is two tiles high');
+  Assert.AreEqual(64, IconWidth(FView, LTile, clRed), 1, 'and shows its icon twice as big');
+  FView.AddLooseShortcuts(['t:Senet'], Point(0, 14));
+  LIcon := FView.Layout.Groups[3];
+  LIcon.Items[0].Size := dsLarge;
+  FView.Changed;
+  FView.HitTest(Point(0, 0));
+  Assert.AreEqual(4, FView.GroupViews[3].Cells.Width, 'a large icon on the desktop covers 4x4 cells');
+  Assert.AreEqual(4, FView.GroupViews[3].Cells.Height);
+  Assert.IsTrue(TileOf('t:Senet').Rect.Width > TileOf('t:Irsaliye').Rect.Width * 3 div 2);
+end;
+
+procedure TDesktopViewTests.Caption_WholeLinesOnly;
+const
+  CLine = 18; // one 14 px line with its spacing
+var
+  LBmp: TBitmap;
+  G: TGPGraphics;
+  X, Y, LInk: Integer;
+begin
+  LBmp := TBitmap.Create;
+  try
+    LBmp.PixelFormat := pf32bit;
+    LBmp.SetSize(80, 40);
+    LBmp.Canvas.Brush.Color := clWhite;
+    LBmp.Canvas.FillRect(Rect(0, 0, 80, 40));
+    G := TGPGraphics.Create(LBmp.Canvas.Handle);
+    try
+      // Room for one and a half lines of a caption that needs two.
+      TRadDeskDraw.Text(G, 'Depolar Arası Transfer', 'Segoe UI', 14, FontStyleBold,
+        MakeRect(0.0, 0, 80, CLine * 1.5), $FF000000, StringAlignmentCenter, StringAlignmentNear, True);
+    finally
+      G.Free;
+    end;
+    LInk := 0;
+    for Y := CLine + 2 to Round(CLine * 1.5) do
+      for X := 0 to 79 do
+        if ColorGap(LBmp.Canvas.Pixels[X, Y], clWhite) > 200 then
+          Inc(LInk);
+    Assert.AreEqual(0, LInk, 'the second line is not drawn at all rather than cut in half');
+    // Room for nearly two lines: the second one shows, as it did before whole lines were enforced.
+    LBmp.Canvas.FillRect(Rect(0, 0, 80, 40));
+    G := TGPGraphics.Create(LBmp.Canvas.Handle);
+    try
+      TRadDeskDraw.Text(G, 'Depolar Arası Transfer', 'Segoe UI', 14, FontStyleBold,
+        MakeRect(0.0, 0, 80, CLine * 1.85), $FF000000, StringAlignmentCenter, StringAlignmentNear, True);
+    finally
+      G.Free;
+    end;
+    LInk := 0;
+    for Y := CLine + 2 to CLine * 2 - 2 do
+      for X := 0 to 79 do
+        if ColorGap(LBmp.Canvas.Pixels[X, Y], clWhite) > 200 then
+          Inc(LInk);
+    Assert.IsTrue(LInk > 20, 'a mostly visible second line is drawn');
+  finally
+    LBmp.Free;
+  end;
+end;
+
 procedure TDesktopViewTests.Click_ExecutesCommand;
 begin
   DoubleClick(TileOf('t:Kasa').Rect.CenterPoint);
@@ -1125,7 +1298,13 @@ begin
     Assert.IsTrue(R.CaptionBold);
     Assert.IsTrue(R.CaptionPlate);
     Assert.IsTrue(R.SingleClick);
+    S.IconSize := 48;
+    LForm.Load(S);
+    Assert.AreEqual(4, LForm.cbIconSize.ItemIndex, '48 x 48 is the fifth item');
+    Assert.AreEqual(48, LForm.Read.IconSize);
     LForm.Load(TRadDeskSettings.Default);
+    Assert.AreEqual(0, LForm.cbIconSize.ItemIndex, 'default: the component''s IconSize');
+    Assert.AreEqual(0, LForm.Read.IconSize);
     Assert.IsFalse(LForm.Read.SingleClick, 'default: double click');
     Assert.AreEqual(12, Integer(LForm.seFontSize.Value), 'the default size is shown as 12');
     Assert.AreEqual(0, LForm.Read.FontSize, 'and saved as 0');

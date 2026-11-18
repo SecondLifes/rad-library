@@ -36,6 +36,7 @@ type
     [Test] procedure FileItem_And_SingleClick_RoundTrip;
     [Test] procedure ArrangeIcons_ColumnsSkipFixed;
     [Test] procedure ArrangeIcons_RowsWrapAtRightEdge;
+    [Test] procedure IconSize_RoundTrip_ShortcutSpans;
     [Test] procedure IconStyle_RoundTrip_AndTwoByTwo;
     [Test] procedure ColorName_RoundTrip_AndCloned;
     [Test] procedure Settings_Palette_RoundTripAsObject;
@@ -976,6 +977,40 @@ begin
   Assert.IsTrue(R[2] = Rect(8, 0, 10, 2), 'topmost first');
   Assert.IsTrue(R[0] = Rect(10, 0, 12, 2), 'then to the right');
   Assert.IsTrue(R[1] = Rect(8, 2, 10, 4), 'the row was full: the next one');
+end;
+
+procedure TDesktopModelTests.IconSize_RoundTrip_ShortcutSpans;
+var
+  LSrc, LDst: TRadDeskLayout;
+  S: TRadDeskSettings;
+  LIcon: TRadDeskGroup;
+  LItem: TRadDeskItem;
+begin
+  LSrc := TRadDeskLayout.Create;
+  LDst := TRadDeskLayout.Create;
+  try
+    Assert.AreEqual(0, LSrc.Settings.IconSize, 'default: the view''s IconSize');
+    S := LSrc.Settings;
+    S.IconSize := 24;
+    LSrc.Settings := S;
+    Assert.IsTrue(LDst.FromJson(LSrc.ToJson));
+    Assert.AreEqual(24, LDst.Settings.IconSize);
+    Assert.IsTrue(LDst.FromJson('{"schema":1,"settings":{"iconSize":20}}'));
+    Assert.AreEqual(0, LDst.Settings.IconSize, 'a size that is not offered falls back to the default');
+    LIcon := LSrc.AddGroup('', gsIcon);
+    LItem := TRadDeskItem.Create(dkShortcut, 'act:a');
+    LIcon.Items.Add(LItem);
+    Assert.IsTrue(TRadDeskGrid.IconCells(LIcon) = Point(2, 2), 'a normal icon: 2x2 cells');
+    LItem.Size := dsLarge;
+    Assert.IsTrue(LItem.TileSpan = Point(2, 2), 'a shortcut can be large now');
+    Assert.IsTrue(TRadDeskGrid.IconCells(LIcon) = Point(4, 4));
+    Assert.AreEqual(4, TRadDeskGrid.GroupRows(LIcon, 1));
+    LItem.Size := dsWide;
+    Assert.IsTrue(TRadDeskGrid.IconCells(LIcon) = Point(4, 2));
+  finally
+    LDst.Free;
+    LSrc.Free;
+  end;
 end;
 
 initialization

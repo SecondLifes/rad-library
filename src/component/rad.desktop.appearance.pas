@@ -59,6 +59,8 @@ type
     tsColors: TcxTabSheet;
     lblSize: TcxLabel;
     cbSize: TcxComboBox;
+    lblIconSize: TcxLabel;
+    cbIconSize: TcxComboBox;
     lblTheme: TcxLabel;
     cbTheme: TcxComboBox;
     lblBack: TcxLabel;
@@ -216,6 +218,11 @@ begin
     for I := 0 to High(CSizes) do
       if ASettings.CellSize = CSizes[I] then
         cbSize.ItemIndex := I;
+    // Item 0 is the view's own IconSize; the others are RAD_DESK_ICON_SIZES in order.
+    cbIconSize.ItemIndex := 0;
+    for I := 0 to High(RAD_DESK_ICON_SIZES) do
+      if ASettings.IconSize = RAD_DESK_ICON_SIZES[I] then
+        cbIconSize.ItemIndex := I + 1;
     // Item 0 is the default, which follows the program's skin; 2 is the old explicit "skin" value.
     if ASettings.Theme in [0, 1] then
       cbTheme.ItemIndex := ASettings.Theme + 1
@@ -252,6 +259,8 @@ begin
   Result := TRadDeskSettings.Default;
   if cbSize.ItemIndex >= 0 then
     Result.CellSize := CSizes[cbSize.ItemIndex];
+  if cbIconSize.ItemIndex > 0 then
+    Result.IconSize := RAD_DESK_ICON_SIZES[cbIconSize.ItemIndex - 1];
   if cbTheme.ItemIndex = CCustomItem then
     Result.Theme := RAD_DESK_THEME_CUSTOM
   else

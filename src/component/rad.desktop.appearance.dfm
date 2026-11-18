@@ -45,7 +45,30 @@ object RadDeskAppearanceForm: TRadDeskAppearanceForm
           #199'ok b'#252'y'#252'k')
         Properties.OnChange = SettingChanged
         TabOrder = 0
-        Width = 296
+        Width = 120
+      end
+      object lblIconSize: TcxLabel
+        Left = 276
+        Top = 18
+        Caption = #304'kon'
+        Transparent = True
+      end
+      object cbIconSize: TcxComboBox
+        Left = 318
+        Top = 16
+        Hint = 'SVG ikonlar bu boyutta bozulmadan '#231'izilir; resim (bitmap) ikonlar kendi boyunda kal'#305'r'
+        ParentShowHint = False
+        Properties.DropDownListStyle = lsFixedList
+        Properties.Items.Strings = (
+          'Varsay'#305'lan'
+          '16 '#215' 16'
+          '24 '#215' 24'
+          '32 '#215' 32'
+          '48 '#215' 48')
+        Properties.OnChange = SettingChanged
+        ShowHint = True
+        TabOrder = 1
+        Width = 120
       end
       object lblTheme: TcxLabel
         Left = 12

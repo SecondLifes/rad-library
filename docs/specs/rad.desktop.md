@@ -108,6 +108,8 @@ kutucuklar (widget) ve DevExpress BI Dashboard'larına açılan kutucuklar da ol
 20. **WHEN** "Simgeleri hizala" seçilirse **THE SYSTEM SHALL** ikonları sütun (yukarıdan aşağıya) ya da
     satır (soldan sağa) olarak dizer; "Seçilenleri" seçeneklerinde yalnız seçili ikonları taşır, diğerleri
     yerinde kalır.
+21. **WHEN** kısayol ikonu bir SVG ise **THE SYSTEM SHALL** onu `IconSize`'da (kullanıcının seçimi önce)
+    yeniden çizer; bitmap ikonu büyütmez. Büyük (2×2) kısayolda ikon iki kat çizilir.
 
 ## Fonksiyonel olmayan gereksinimler
 

@@ -24,6 +24,24 @@ that break something else in the kit.
 
 ## [Unreleased]
 
+### Added — masaüstü: ikon boyutu, SVG ikonlar, büyük kısayol
+
+- `rad.desktop.core`: `TRadDeskSettings.IconSize` (JSON `iconSize`, yalnız `RAD_DESK_ICON_SIZES` = 16/24/32/48, başka değer 0'a düşer), `RAD_DESK_ICON_DEFAULT` (32). Kısayol ve dosya kutucukları artık `Size`'a uyar (`TileSpan`); yeni `TRadDeskGrid.IconCells` masaüstündeki tek ikonun hücrelerini kutucuğundan alır.
+- `rad.desktop.view`: yayımlanmış `IconSize` (32). `TcxImageList`'teki SVG'ler `TdxImageDrawer.DrawImage` ile hedef boyutta çizilir, bitmap'ler kendi boyunda kalır. Büyük kısayolda ikon iki kat.
+- `rad.desktop.appearance` (DFM): Genel sayfasında "Kutucuk boyutu"nun yanına "İkon" seçimi.
+- `rad.desktop.dialogs`: "Boyut" menüsü kısayol ve dosyalarda da görünür.
+
+### Fixed — masaüstü
+
+- Ikonlar ImageList'in kendi boyunda (16 px) çiziliyordu; SVG listesi olan uygulamada kısayollar küçücük kalıyordu.
+- `SaveSnapshot` pencerenin görünür bölgesine bağlıydı: ekran kilitli ya da pencere örtülüyken eski görüntüyü kaydediyordu (demo çekiminde dokuz görüntü aynı çıktı). Artık bütün görünümü kendisi çizer.
+- Satır sarılan yazıda sığmayan son satırın üst yarısı çiziliyordu. Artık yalnız tam satırlar çizilir; çoğu (yaklaşık %75'i) sığan son satır eskisi gibi gösterilir.
+
+### Fixed — form sekmeleri: modal pencere sahibini gizlemiyor
+
+- `rad.tms.formtabs`: `HideInactive` açıkken modal pencere (`fsModal`) ve sekmesi olmayan pencere (bekleme formu, ileti kutusu) etkinleşince diğer sekmeli formlar artık gizlenmiyor (`CanHideOthers`). Önceden modalın sahibi gizleniyor, modal kapanınca ekrana dönmüyordu. Sondaya 56–59 eklendi (`src/test/scratch/rad_formtabs`, Win32 ve Win64 59/59).
+- `rad.tms.formtabs`: sekmeye bağlandığı anda zaten etkin olan form (DFM'inde `fsMDIChild` + `Visible`: `Create` içinde etkinleşir, sekmeye sonra bağlanır) artık o an etkinleşmiş sayılıyor; `HideInactive` diğer formları gizliyor. Önceden normal formdan ilk kez açılan MDI form normal formun arkasında kalıyordu (ERPPlus döviz kurları). Sonda 60–67: MDI çocuk çerçeve etkin değilken de kendini etkin saydığı için kendi `SetFocus`'u bir şey yapmaz; çerçeve odak alınca etkinleşir (`TFormHelper._Active` bunu kullanır). Win32 ve Win64 67/67.
+
 ### Added — masaüstü: hizalama yönü ve yalnız seçilenleri hizalama
 
 - `rad.desktop.core`: `TRadDeskIconOrder` (`ioTopDown`, `ioLeftRight`); `TRadDeskGrid.ArrangeIcons` yeni `AOrder` parametresi (varsayılan `ioTopDown`, eski çağrılar aynı çalışır).

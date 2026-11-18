@@ -89,6 +89,9 @@ implementation
 uses
   System.IOUtils,
   System.Math,
+  // Before Winapi.GDIPAPI: dxGDIPlusClasses declares FontStyleBold with another type (E2010).
+  cxGraphics,
+  dxGDIPlusClasses,
   Winapi.GDIPAPI,
   Winapi.GDIPOBJ,
   rad.desktop.theme,
@@ -102,6 +105,35 @@ uses
   dxSkinWXI,
   dxSkinOffice2019Black,
   Vcl.Imaging.pngimage;
+
+// A 16x16 SVG list as ERPPlus has, one document glyph per command, to show it drawn at IconSize.
+function SvgIcons(AOwner: TComponent; ACount: Integer): TcxImageList;
+const
+  CDoc = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">' +
+    '<path d="M3 1h7l3 3v11H3z" fill="#2B7CD3"/><path d="M10 1v3h3z" fill="#9CC3EE"/>' +
+    '<rect x="5" y="7" width="6" height="1.2" fill="#FFFFFF"/><rect x="5" y="9.5" width="6" height="1.2" fill="#FFFFFF"/>' +
+    '<rect x="5" y="12" width="4" height="1.2" fill="#FFFFFF"/></svg>';
+var
+  LSvg: TdxSmartImage;
+  LStream: TStringStream;
+  I: Integer;
+begin
+  Result := TcxImageList.Create(AOwner);
+  Result.SetSize(16, 16);
+  LSvg := TdxSmartImage.Create;
+  try
+    LStream := TStringStream.Create(CDoc, TEncoding.UTF8);
+    try
+      LSvg.LoadFromStream(LStream);
+    finally
+      LStream.Free;
+    end;
+    for I := 1 to ACount do
+      Result.Add(LSvg);
+  finally
+    LSvg.Free;
+  end;
+end;
 
 const
   CDemoSkin = 'WXI';
@@ -434,6 +466,15 @@ begin
   Desktop.SelectAll;
   Desktop.SaveSnapshot(TPath.Combine(AFolder, '19_coklu_secim.png'));
   Desktop.SelectItems([]);
+  // SVG icons from a 16x16 list, drawn at 48 px; the first shortcut as a large tile.
+  Desktop.Images := SvgIcons(Self, ilIcons.Count);
+  LSettings.IconSize := 48;
+  Desktop.ApplySettings(LSettings);
+  Desktop.Layout.Groups[0].Items[0].Size := dsLarge;
+  Desktop.Changed;
+  Desktop.SaveSnapshot(TPath.Combine(AFolder, '20_svg_ikon_48.png'));
+  Desktop.Layout.Groups[0].Items[0].Size := dsSmall;
+  Desktop.Images := ilIcons;
   while Desktop.Layout.Groups.Count > I do
     Desktop.Layout.Groups.Delete(Desktop.Layout.Groups.Count - 1);
   Desktop.Changed;

@@ -318,6 +318,8 @@ uses
 const
   CShadowSteps = 6;
   CMonogramFontRatio = 0.48;
+  // Share of the font size a last text line may stick out below its rectangle and still be drawn.
+  CLastLineSlack = 0.4;
 
 { TRadDeskTheme }
 
@@ -672,13 +674,21 @@ var
   LFont: TGPFont;
   LFormat: TGPStringFormat;
   LBrush: TGPSolidBrush;
+  LRect: TGPRectF;
 begin
   if (AText = '') or (ASize <= 0) then
     Exit;
+  // With whole lines only, a last line that is mostly inside still shows (it did before, a few pixels
+  // cut); a line mostly outside is left out. Top-aligned text only: centring would shift.
+  LRect := ARect;
+  if AWrap and (ALineAlign = StringAlignmentNear) then
+    LRect.Height := LRect.Height + ASize * CLastLineSlack;
   LFont := TGPFont.Create(AFontName, ASize, AStyle, UnitPixel);
   try
+    // Whole lines only: a line that does not fit was drawn with its top half showing (48 px icons,
+    // 14 px bold captions, 2026-11-19); the last whole line ends in an ellipsis instead.
     if AWrap then
-      LFormat := TGPStringFormat.Create(0)
+      LFormat := TGPStringFormat.Create(StringFormatFlagsLineLimit)
     else
       LFormat := TGPStringFormat.Create(StringFormatFlagsNoWrap);
     try
@@ -687,7 +697,7 @@ begin
       LFormat.SetTrimming(StringTrimmingEllipsisCharacter);
       LBrush := TGPSolidBrush.Create(AColor);
       try
-        G.DrawString(AText, Length(AText), LFont, ARect, LFormat, LBrush);
+        G.DrawString(AText, Length(AText), LFont, LRect, LFormat, LBrush);
       finally
         LBrush.Free;
       end;

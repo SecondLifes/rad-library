@@ -234,7 +234,8 @@ begin
   miItemRename.Visible := LEdit;
   miItemRemove.Visible := LEdit;
   miItemSep1.Visible := LEdit;
-  miItemSize.Visible := LEdit and not (LItem.Kind in [dkShortcut, dkFile]);
+  // Every tile has a size: a large shortcut shows a bigger icon, a wide one more of its caption.
+  miItemSize.Visible := LEdit;
   miItemLocation.Visible := LItem.Kind = dkFile;
   miItemAlign.Visible := LEdit and View(Self).IsSelected(LItem.Id) and (View(Self).SelectedIconCount > 1);
   if View(Self).IsSelected(LItem.Id) and (Length(View(Self).SelectedItems) > 1) then

@@ -67,7 +67,7 @@ type
     /// <summary>An empty AId gets a new unique id.</summary>
     constructor Create(AKind: TRadDeskItemKind; const ATarget: string; const AId: string = '');
     function Clone: TRadDeskItem;
-    /// <summary>Width and height in tiles; a shortcut or a file is always 1x1.</summary>
+    /// <summary>Width and height in tiles: 1x1, 2x1 or 2x2 by Size; a large shortcut shows a bigger icon.</summary>
     function TileSpan: TPoint;
     property Id: string read FId;
     property Kind: TRadDeskItemKind read FKind write FKind;
@@ -129,6 +129,9 @@ const
   RAD_DESK_FONT_DEFAULT = 12;
   RAD_DESK_FONT_MIN = 9;
   RAD_DESK_FONT_MAX = 24;
+  /// <summary>Icon sizes a user can pick (96-DPI pixels); 0 in the settings = the view's IconSize.</summary>
+  RAD_DESK_ICON_SIZES: array[0..3] of Integer = (16, 24, 32, 48);
+  RAD_DESK_ICON_DEFAULT = 32;
 
 type
   /// <summary>The user's look: saved with the layout, so it follows the user to every machine.</summary>
@@ -162,6 +165,8 @@ type
     CaptionPlate: Boolean;
     /// <summary>Open items with one click; False (default) = double click, as on the Windows desktop.</summary>
     SingleClick: Boolean;
+    /// <summary>Icon size in 96-DPI pixels, one of RAD_DESK_ICON_SIZES; 0 = the view's IconSize.</summary>
+    IconSize: Integer;
     class function Default: TRadDeskSettings; static;
   end;
 
@@ -226,6 +231,8 @@ type
     class function TileColumns(AGroup: TRadDeskGroup): Integer; static;
     /// <summary>Height in cells: title row + content (only the title when collapsed).</summary>
     class function GroupRows(AGroup: TRadDeskGroup; AContentTileRows: Integer): Integer; static;
+    /// <summary>Cells an icon (gsIcon) covers: its tile span in cells, so a large shortcut is 4x4.</summary>
+    class function IconCells(AGroup: TRadDeskGroup): TPoint; static;
     /// <summary>Pushes every group overlapping another one down until none overlap; AFixed stays put.</summary>
     class procedure Resolve(const ARects: TArray<TRect>; AFixed: Integer; out AMoved: TArray<TRect>); static;
     /// <summary>Clamps a rectangle into AColumns cells (left edge first); height is kept.</summary>
@@ -510,8 +517,6 @@ end;
 
 function TRadDeskItem.TileSpan: TPoint;
 begin
-  if FKind in [dkShortcut, dkFile] then
-    Exit(Point(1, 1));
   case FSize of
     dsWide: Result := Point(2, 1);
     dsLarge: Result := Point(2, 2);
@@ -632,7 +637,7 @@ begin
     'backColor2', Int64(FSettings.BackColor2), 'backPicture', FSettings.BackPicture,
     'pictureMode', Ord(FSettings.PictureMode), 'dim', FSettings.Dim, 'fontName', FSettings.FontName,
     'fontSize', FSettings.FontSize, 'captionBold', FSettings.CaptionBold, 'captionPlate', FSettings.CaptionPlate,
-    'singleClick', FSettings.SingleClick]);
+    'singleClick', FSettings.SingleClick, 'iconSize', FSettings.IconSize]);
   // Nested JSON, not escaped strings: the saved layout stays readable.
   if FSettings.Palette <> '' then
   begin
@@ -678,6 +683,16 @@ begin
   ReadViewSettings(AObj);
 end;
 
+function IsIconSize(AValue: Integer): Boolean;
+var
+  LSize: Integer;
+begin
+  for LSize in RAD_DESK_ICON_SIZES do
+    if LSize = AValue then
+      Exit(True);
+  Result := False;
+end;
+
 procedure TRadDeskLayout.ReadViewSettings(const AObj: PDocVariantData);
 var
   LInt: Integer;
@@ -695,6 +710,9 @@ begin
     FSettings.CaptionPlate := LBool;
   if AObj^.GetAsBoolean('singleClick', LBool) then
     FSettings.SingleClick := LBool;
+  // Anything but a listed size (an edited or future value) falls back to the view's default.
+  if AObj^.GetAsInteger('iconSize', LInt) then
+    FSettings.IconSize := IfThen(IsIconSize(LInt), LInt, 0);
 end;
 
 function TRadDeskLayout.GroupToDoc(AGroup: TRadDeskGroup): Variant;
@@ -1005,9 +1023,19 @@ begin
   Result := System.Math.Max(1, AGroup.Cols div RAD_DESK_TILE_CELLS);
 end;
 
+class function TRadDeskGrid.IconCells(AGroup: TRadDeskGroup): TPoint;
+begin
+  if AGroup.Items.Count = 0 then
+    Exit(Point(RAD_DESK_FOLDER_CELLS, RAD_DESK_FOLDER_CELLS));
+  Result := AGroup.Items[0].TileSpan;
+  Result := Point(Result.X * RAD_DESK_TILE_CELLS, Result.Y * RAD_DESK_TILE_CELLS);
+end;
+
 class function TRadDeskGrid.GroupRows(AGroup: TRadDeskGroup; AContentTileRows: Integer): Integer;
 begin
-  if AGroup.Style in [gsFolder, gsIcon] then
+  if AGroup.Style = gsIcon then
+    Exit(IconCells(AGroup).Y);
+  if AGroup.Style = gsFolder then
     Exit(RAD_DESK_FOLDER_CELLS);
   Result := 1;
   if not AGroup.Collapsed then

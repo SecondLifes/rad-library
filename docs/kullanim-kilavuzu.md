@@ -129,7 +129,8 @@ Desktop1.RegisterWidget(TRadDeskFuncWidget.Create('ciro', 'Günlük ciro', dsWid
 | Yayımlanmış | Varsayılan | Ne yapar |
 |---|---|---|
 | `Commands: TRADCommands` | nil | Kısayollar bunun üzerinden çözülür ve çalışır. |
-| `Images: TCustomImageList` | nil | Komutların `ImageIndex`'i bu listeden çözülür. |
+| `Images: TCustomImageList` | nil | Komutların `ImageIndex`'i bu listeden çözülür. `TcxImageList`'teki SVG'ler `IconSize`'da çizilir; bitmap'ler kendi boyunda kalır. |
+| `IconSize` | 32 | Kısayol ikonu boyutu (96 DPI pikseli). Kullanıcının seçimi (`Settings.IconSize`) bunu ezer. Büyük (2×2) kısayolda iki katı. |
 | `ThemeKind` | `tkSkin` | `tkSkin`: DevExpress temasını canlı izler. Diğerleri `tkDark`, `tkLight`, `tkCustom`. |
 | `Palette: TRadDeskPalette` | hepsi `clDefault` | Her renk bir özellik; `tkCustom`'da kullanılır. `clDefault` rengi temaya bırakır. |
 | `Wallpaper: TPicture` | boş | Geliştiricinin duvar kağıdı. |
@@ -168,6 +169,11 @@ Koddan kullanılan metotlar:
   - `CaptionBold`: kısayol yazısı kalın.
   - `CaptionPlate`: duvar kağıdındaki kısayol yazısının arkasına yumuşak bir zemin. Koyu yazıya açık, açık yazıya koyu zemin çizilir.
 - Duvar kağıdındaki kısayol yazısının gölgesi yazının tersidir: koyu yazıya açık, açık yazıya koyu. Önceden her zaman siyahtı ve açık duvar kağıdında yazıyı çift gösteriyordu.
+- **İkon boyutu:** Görünüm → Genel → "İkon" (Varsayılan / 16 / 24 / 32 / 48; `TRadDeskSettings.IconSize`, 0 = bileşenin `IconSize`'ı).
+  - 16×16 bir `TcxImageList`'teki SVG ikonlar seçilen boyutta bozulmadan çizilir (`TdxImageDrawer.DrawImage`, `TcxButton`'ın `SVGOptions`'ındaki yol). Bitmap ikonlar büyütülmez, kendi boylarında ortalanır.
+  - Dosya kısayolları Windows'un ikonunu kullanır; Windows yalnız 16/32/48 verir, 24 seçilince dosya ikonları 16 kalır, büyük kutucukta en çok 48 olur.
+  - İkonun altında en az bir satır yazı yeri kalır; kutucuk buna yetmeyecek kadar küçükse ikon küçülür. Uzun başlık önce küçülür, sonra tam satırlarla kesilir (üç nokta); yarım satır çizilmez.
+- **Kısayol boyutu:** sağ tık → Boyut (Küçük 1×1 / Geniş 2×1 / Büyük 2×2), widget'lardaki gibi. Büyük kısayol ikonu iki kat çizer; masaüstündeki tek ikon da 4×4 hücre kaplar. Tek bir ikona ayrı piksel boyutu bilerek yok: aynı satırdaki başlıkları farklı yüksekliklere iterdi.
 - **Açma: çift tıklama.** Kısayol, dosya, widget ve klasör grubu Windows masaüstündeki gibi çift tıklamayla açılır; tek tıklama yalnız seçer. Görünüm → Genel → "Tek tıklamayla aç" (`TRadDeskSettings.SingleClick`) tek tıklamaya döndürür. O kipte çift tıklamanın ikinci basışı bir şey yapmaz, form iki kez açılmaz. Enter her iki kipte de açar.
 - **Geri al:** Ctrl+Z geri alır, Ctrl+Y (ya da Ctrl+Shift+Z) yineler; masaüstü menüsünde de "Geri al" ve "Yinele" var.
   - Son 20 düzen değişikliğini kapsar: taşıma, ekleme, kaldırma, yeniden adlandırma, renk, görünüm ayarları ve "Varsayılana dön". Geri alınan değişiklik de kaydedilir.

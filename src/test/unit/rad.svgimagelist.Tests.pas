@@ -31,6 +31,10 @@ type
     [Test]
     procedure KoleksiyondaSvgDegisince_YenidenDolar;
     [Test]
+    procedure KoleksiyonSirasiDegisince_AyniNumaraAyniIkon;
+    [Test]
+    procedure SanalListeNumarasiEskiyse_AdlaDogruIkon;
+    [Test]
     procedure KaynakSilinince_ListeBosalir;
     [Test]
     procedure Akis_GoruntuVerisiYazilmaz_GeriOkunur;
@@ -45,7 +49,26 @@ implementation
 uses
   Winapi.Windows,
   System.SysUtils,
-  Vcl.ActnList;
+  Vcl.ActnList,
+  dxGDIPlusClasses;
+
+/// Listedeki AIndex. SVG'nin metni (rengi bulmak için).
+function SvgMetni(AListe: TRadSvgImageList; AIndex: Integer): string;
+var
+  LResim: TdxSmartImage;
+  LAkis: TStringStream;
+begin
+  LResim := TdxSmartImage.Create;
+  LAkis := TStringStream.Create('', TEncoding.UTF8);
+  try
+    AListe.GetImage(AIndex, LResim);
+    LResim.SaveToStream(LAkis);
+    Result := LAkis.DataString;
+  finally
+    LAkis.Free;
+    LResim.Free;
+  end;
+end;
 
 function Kare(const ARenk: string): string;
 begin
@@ -108,6 +131,34 @@ begin
   Assert.AreEqual(3, FListe.Count);
   Assert.AreEqual('yesil', FListe.GetNameByIndex(1));
   Assert.IsTrue(FListe.IsVectorImage(1));
+end;
+
+procedure TRadSvgImageListTests.KoleksiyonSirasiDegisince_AyniNumaraAyniIkon;
+begin
+  FListe.Source := FSanal;
+  Assert.Contains(SvgMetni(FListe, 0), '#FF0000');
+  // Sanal listeye dokunulmaz, koleksiyonun sırası değişir: 0 numara hâlâ kırmızı olmalı.
+  FKoleksiyon.SVGIconItems[0].Index := 2;
+  Assert.AreEqual('kirmizi', FListe.GetNameByIndex(0));
+  Assert.Contains(SvgMetni(FListe, 0), '#FF0000');
+  Assert.Contains(SvgMetni(FListe, 2), '#0000FF');
+end;
+
+procedure TRadSvgImageListTests.SanalListeNumarasiEskiyse_AdlaDogruIkon;
+begin
+  FListe.Source := FSanal;
+  // Yüklemede olduğu gibi: koleksiyonun sırası değişmiş, sanal liste henüz onarılmamış (bildirim EndUpdate'te gider),
+  // öğenin kayıtlı numarası eski (0), adı doğru (kirmizi).
+  FKoleksiyon.SVGIconItems.BeginUpdate;
+  try
+    FKoleksiyon.SVGIconItems[0].Index := 2;
+    Assert.AreEqual(0, FSanal.Images[0].CollectionIndex, 'sanal liste henüz eski numarada');
+    FListe.Yenile;
+    Assert.Contains(SvgMetni(FListe, 0), '#FF0000', 'kirmizi adıyla bulunur, 0 numaradaki yeşil değil');
+  finally
+    FKoleksiyon.SVGIconItems.EndUpdate;
+  end;
+  Assert.Contains(SvgMetni(FListe, 0), '#FF0000');
 end;
 
 procedure TRadSvgImageListTests.KaynakSilinince_ListeBosalir;

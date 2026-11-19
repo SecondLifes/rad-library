@@ -845,6 +845,8 @@ bağlanır.
   değiştiyse; boyut/renk bildirimi yeniden kurmaz). Tasarım anında da dolar, IDE'de ikon görünür.
 - **Adlar:** her öğenin `Keywords`'ü sanal listedeki adıdır; `GetIndexByName`/`GetNameByIndex` onunla çalışır
   (`IsImageNameAvailable` = `Source` atanmış).
+- **Koleksiyon:** her öğenin SVG'si koleksiyonda `CollectionName` ile aranır, kayıtlı numarayla değil. Koleksiyonun
+  sırası değişince aynı numarada aynı ikon kalır (sanal listenin sırası değişmedikçe).
 - **DFM:** görüntüler yazılmaz (yalnız konum ve biçim sürümü); SVG'nin ikinci kopyası olmaz.
 - **`TRadSvgImageList.AdlariCoz(AOwner)`:** sahibin eylem, menü öğesi ve `TSVGIconImage` numaralarını `ImageName`'den
   yeniden hesaplar. Form DFM'den yüklenirken eylemler kayıtlı numarayı kullanır (liste başka modüldeyse bağ yüklemeden

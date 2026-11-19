@@ -26,6 +26,7 @@ type
     procedure SetSource(const AValue: TSVGIconVirtualImageList);
     procedure SourceChanged(Sender: TObject);
     function ParmakIzi: Integer;
+    function KoleksiyonIndeksi(AItem: Integer): Integer;
     procedure YazSol(AWriter: TWriter);
     procedure YazUst(AWriter: TWriter);
     procedure YazSurum(AWriter: TWriter);
@@ -126,6 +127,22 @@ begin
     Yenile;
 end;
 
+/// Sanal listenin AItem. öğesinin koleksiyondaki yeri. Önce koleksiyon adıyla aranır: koleksiyonun sırası değişince
+/// kayıtlı CollectionIndex eski kalabilir (VCL onu ancak sanal liste kendini yenilerken onarır). Ad koleksiyonda
+/// yoksa -1 (boş resim; başka bir ikonu göstermekten iyidir). Adı olmayan öğe kayıtlı numarayı kullanır.
+function TRadSvgImageList.KoleksiyonIndeksi(AItem: Integer): Integer;
+var
+  LKoleksiyon: TSVGIconImageCollection;
+begin
+  LKoleksiyon := TSVGIconImageCollection(FSource.ImageCollection);
+  if FSource.Images[AItem].CollectionName <> '' then
+    Result := LKoleksiyon.GetIndexByName(FSource.Images[AItem].CollectionName)
+  else
+    Result := FSource.Images[AItem].CollectionIndex;
+  if (Result < 0) or (Result >= LKoleksiyon.SVGIconItems.Count) then
+    Result := -1;
+end;
+
 /// Kaynağın sırası, adları ve SVG metinleri; biri değişince farklı olur.
 function TRadSvgImageList.ParmakIzi: Integer;
 var
@@ -140,9 +157,9 @@ begin
   try
     for I := 0 to FSource.Images.Count - 1 do
     begin
-      LIdx := FSource.Images[I].CollectionIndex;
+      LIdx := KoleksiyonIndeksi(I);
       LMetin.Append(FSource.Images[I].Name).Append('|');
-      if (LIdx >= 0) and (LIdx < LKoleksiyon.SVGIconItems.Count) then
+      if LIdx >= 0 then
         LMetin.Append(LKoleksiyon.SVGIconItems[LIdx].SVGText);
       LMetin.Append(#0);
     end;
@@ -167,13 +184,11 @@ begin
       LKoleksiyon := TSVGIconImageCollection(FSource.ImageCollection);
       for I := 0 to FSource.Images.Count - 1 do
       begin
-        LIdx := FSource.Images[I].CollectionIndex;
-        if (LIdx < 0) and (FSource.Images[I].CollectionName <> '') then
-          LIdx := LKoleksiyon.GetIndexByName(FSource.Images[I].CollectionName);
+        LIdx := KoleksiyonIndeksi(I);
         LSvg := TdxSmartImage.Create;
         try
           // Sıra kaymasın: bulunamayan öğe boş resim olarak eklenir.
-          if (LIdx >= 0) and (LIdx < LKoleksiyon.SVGIconItems.Count) then
+          if LIdx >= 0 then
           begin
             LAkis := TStringStream.Create(LKoleksiyon.SVGIconItems[LIdx].SVGText, TEncoding.UTF8);
             try

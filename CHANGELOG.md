@@ -24,6 +24,13 @@ that break something else in the kit.
 
 ## [Unreleased]
 
+### Added — TRadSvgImageList
+
+- Yeni `src/component/rad.svgimagelist.pas`: `TRadSvgImageList` (`TcxImageList`), `Source` olarak bağlanan `TSVGIconVirtualImageList`'ten aynı sırayla SVG `TdxSmartImage` öğeleriyle dolar; DevExpress `SVGOptions` ve skin paleti bu listede çalışır. Adlar `Keywords`'te, `GetIndexByName` ile; görüntüler DFM'e yazılmaz. `TRadSvgImageList.AdlariCoz(AOwner)` eylem/menü/`TSVGIconImage` numaralarını `ImageName`'den yeniden hesaplar.
+- `RadKon.dpk`/`.dproj`: birim eklendi, `requires`'a `SVGIconImageList`. `Rad.Register.pas`: paletin "RadKon" sekmesine `TRadSvgImageList`.
+- Yeni test `src/test/unit/rad.svgimagelist.Tests.pas` (7 test) ve çalıştırıcı `src/test/scratch/rad_svgimagelist/` (`RunSvgImageListTests.dpr`, `build_and_run.bat`).
+- `docs/kullanim-kilavuzu.md`: "TRadSvgImageList" bölümü.
+
 ### Added — masaüstü: ikon boyutu, SVG ikonlar, büyük kısayol
 
 - `rad.desktop.core`: `TRadDeskSettings.IconSize` (JSON `iconSize`, yalnız `RAD_DESK_ICON_SIZES` = 16/24/32/48, başka değer 0'a düşer), `RAD_DESK_ICON_DEFAULT` (32). Kısayol ve dosya kutucukları artık `Size`'a uyar (`TileSpan`); yeni `TRadDeskGrid.IconCells` masaüstündeki tek ikonun hücrelerini kutucuğundan alır.

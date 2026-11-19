@@ -24,6 +24,10 @@ that break something else in the kit.
 
 ## [Unreleased]
 
+### Fixed — TRadSvgImageList koleksiyonu adla bulur
+
+- `rad.svgimagelist`: sanal liste öğesinin SVG'si koleksiyonda önce `CollectionName` ile aranır (`KoleksiyonIndeksi`). Önceden kayıtlı `CollectionIndex` kullanılıyordu; koleksiyonun sırası değişip sanal liste henüz onarılmadan (yüklemede) liste bir an başka ikonu alabiliyordu. Ad koleksiyonda yoksa boş resim. Testler `KoleksiyonSirasiDegisince_AyniNumaraAyniIkon`, `SanalListeNumarasiEskiyse_AdlaDogruIkon`.
+
 ### Added — TRadSvgImageList
 
 - Yeni `src/component/rad.svgimagelist.pas`: `TRadSvgImageList` (`TcxImageList`), `Source` olarak bağlanan `TSVGIconVirtualImageList`'ten aynı sırayla SVG `TdxSmartImage` öğeleriyle dolar; DevExpress `SVGOptions` ve skin paleti bu listede çalışır. Adlar `Keywords`'te, `GetIndexByName` ile; görüntüler DFM'e yazılmaz. `TRadSvgImageList.AdlariCoz(AOwner)` eylem/menü/`TSVGIconImage` numaralarını `ImageName`'den yeniden hesaplar.

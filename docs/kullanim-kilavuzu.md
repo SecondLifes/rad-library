@@ -542,7 +542,24 @@ Uow.RegisterSQL('UPDATE sayac SET n = n + 1');
 if not Uow.Commit then ...   // bağlantı yoksa ya da iş yoksa False; hata olursa rollback edip yeniden fırlatır
 ```
 
-- **Üyeler:** `RegisterDataSet(ADataSet; AAction: TRadWorkAction)`, `RegisterSQL`, `Commit: Boolean`, `Rollback`, `Clear`, `InWork`, `InCommit`, `Connection`.
+- **Üyeler:** `RegisterDataSet(ADataSet; AAction: TRadWorkAction)`, `RegisterSQL`, `Commit: Boolean`, `Rollback`, `Clear`, `Run(AProc)`, `InWork`, `InCommit`, `Connection`.
+- **İşlem sınırı (`Commit`, `Run`):** açık işlem yoksa açar ve bitirir. Açık işlem varsa (testin ya da çağıranın) savepoint ile katılır: o işlemi commit etmez, hata olunca yalnız kendi işini geri alır.
+- **`Run(AProc)`:** kodla yazan servisler için. Blok aynı işlem sınırında çalışır; iç içe çağrılabilir. Kayıtlı işlere dokunmaz.
+
+```pascal
+LUow := TRadUnitOfWork.Create(nil);
+try
+  LUow.Connection := Cn;
+  LUow.Run(procedure begin
+    Yaz(Cn, LCikis);   // parametreli insert
+    Yaz(Cn, LGiris);
+  end);
+finally
+  LUow.Free;
+end;
+```
+
+- **`Rollback`:** bağlantının işlemine dokunmaz; önbellekli sorguların bekleyen değişikliklerini iptal edip kayıtlı işleri bırakır.
 - **Dikkat:**
   - Atomiklik yalnız `CachedUpdates` açık sorgularda sağlanır. Önbelleksiz bir sorgu, `UnitOfWork` atanmış olsa da Post anında veritabanına yazar.
   - `InWork` iken `Connection` değiştirilirse istisna fırlatılır.

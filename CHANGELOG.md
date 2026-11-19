@@ -24,6 +24,12 @@ that break something else in the kit.
 
 ## [Unreleased]
 
+### Fixed — TRadUnitOfWork dış işlemi bitirmez; Run eklendi
+
+- `rad.db`: `TRadUnitOfWork.Commit` açık bir işleme katıldığında o işlemi koşulsuz commit ediyor, hatada geri alıyordu (testin ya da çağıranın işlemi bitiyordu). Artık yalnız kendi başlattığı işlemi commit/rollback eder; açık işleme savepoint ile katılır, hatada yalnız kendi işini geri alır. `Rollback` bağlantının işlemine dokunmaz: önbellekli sorguların bekleyen değişikliklerini iptal edip kayıtlı işleri bırakır.
+- `rad.db`: yeni `TRadUnitOfWork.Run(AProc)`: bir kod bloğunu aynı işlem sınırında çalıştırır (iç içe çağrılabilir); parametreli SQL yazan servisler işlem sınırını buradan alır.
+- Yeni test `src/test/unit/rad.db.unitofwork.Tests.pas` (10 test, `RAD_TEST_PGPWD` ile gerçek PostgreSQL, geçici tablo) ve çalıştırıcı `src/test/scratch/rad_unitofwork/` (`RunUnitOfWorkTests.dpr`, `build_and_run.bat`).
+
 ### Fixed — TRadSvgImageList koleksiyonu adla bulur
 
 - `rad.svgimagelist`: sanal liste öğesinin SVG'si koleksiyonda önce `CollectionName` ile aranır (`KoleksiyonIndeksi`). Önceden kayıtlı `CollectionIndex` kullanılıyordu; koleksiyonun sırası değişip sanal liste henüz onarılmadan (yüklemede) liste bir an başka ikonu alabiliyordu. Ad koleksiyonda yoksa boş resim. Testler `KoleksiyonSirasiDegisince_AyniNumaraAyniIkon`, `SanalListeNumarasiEskiyse_AdlaDogruIkon`.

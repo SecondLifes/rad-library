@@ -425,7 +425,11 @@ type
     FItems     : TList<TRadWorkItem>;
     FInWork    : Boolean;
     FInCommit  : Boolean;
+    FInRun     : Integer;
     procedure SetConnection(const Value: TRadConnection);
+    function  IsBasla: string;
+    procedure IsBitir(const ASavepoint: string);
+    procedure IsGeriAl(const ASavepoint: string);
   public
     constructor Create(AOwner: TComponent); override;
     destructor  Destroy; override;
@@ -437,6 +441,10 @@ type
     function  Commit: Boolean;
     procedure Rollback;
     procedure Clear;
+    /// <summary>AProc'u tek işlem sınırında çalıştırır. Açık işlem yoksa açar, bitince commit eder, hatada geri
+    /// alır. Açık işlem varsa savepoint ile katılır: o işlemi bitirmez, hatada yalnız kendi işini geri alır. İç içe
+    /// çağrılabilir. Kayıtlı veri kümesi ve SQL işlerine dokunmaz.</summary>
+    procedure Run(AProc: TProc);
 
     property InWork  : Boolean read FInWork;
     property InCommit: Boolean read FInCommit;
@@ -1023,7 +1031,7 @@ end;
 
 procedure TRadUnitOfWork.SetConnection(const Value: TRadConnection);
 begin
-  if FInWork then
+  if FInWork or (FInRun > 0) then
     raise Exception.Create('İşlem devam ederken bağlantı değiştirilemez.');
   FConnection := Value;
 end;
@@ -1062,11 +1070,49 @@ begin
   FInWork := True;
 end;
 
+// İşlem sınırı: kendi başlattığı işlemi bitirir, açık bir işleme savepoint ile katılır (TRadQuery._BeginWork gibi).
+// Dönen ad boşsa işlemi bu çağrı başlattı.
+function TRadUnitOfWork.IsBasla: string;
+begin
+  if FConnection = nil then
+    raise Exception.Create('TRadUnitOfWork: Connection atanmamış.');
+  if TUniConnection(FConnection).InTransaction then
+  begin
+    Result := 'UOW_' + Copy(GuidToString(TGuid.NewGuid), 2, 8);
+    FConnection.Savepoint(Result);
+  end
+  else
+  begin
+    Result := '';
+    FConnection.StartTransaction;
+  end;
+end;
+
+procedure TRadUnitOfWork.IsBitir(const ASavepoint: string);
+begin
+  if ASavepoint = '' then
+    FConnection.Commit
+  else
+    FConnection.ReleaseSavepoint(ASavepoint);
+end;
+
+procedure TRadUnitOfWork.IsGeriAl(const ASavepoint: string);
+begin
+  if ASavepoint = '' then
+  begin
+    if TUniConnection(FConnection).InTransaction then
+      FConnection.Rollback;
+  end
+  else
+    FConnection.RollbackToSavepoint(ASavepoint);
+end;
+
 function TRadUnitOfWork.Commit: Boolean;
 var
   i      : Integer;
   Item   : TRadWorkItem;
   Updated: TList<TDataSet>;
+  LSp    : string;
 begin
   Result := False;
   if (FConnection = nil) or (FItems.Count = 0) then Exit;
@@ -1074,8 +1120,7 @@ begin
   FInCommit := True;
   Updated   := TList<TDataSet>.Create;
   try
-    if not TUniConnection(FConnection).InTransaction then
-      FConnection.StartTransaction;
+    LSp := IsBasla;
     try
       for i := 0 to FItems.Count - 1 do
       begin
@@ -1101,11 +1146,11 @@ begin
       for i := 0 to Updated.Count - 1 do
         TRadQuery(Updated[i])._ExecuteSQLCommands;
 
-      FConnection.Commit;
+      IsBitir(LSp);
       Result := True;
       Clear;
     except
-      if TUniConnection(FConnection).InTransaction then FConnection.Rollback;
+      IsGeriAl(LSp);
       raise;
     end;
   finally
@@ -1114,11 +1159,35 @@ begin
   end;
 end;
 
+// Kayıtlı işleri bırakır; bağlantının işlemine dokunmaz (UoW işlemi yalnız Commit ve Run içinde açar). Önbellekli
+// sorguların bekleyen değişiklikleri iptal edilir.
 procedure TRadUnitOfWork.Rollback;
+var
+  Item: TRadWorkItem;
 begin
-  if Assigned(FConnection) and TUniConnection(FConnection).InTransaction then
-    FConnection.Rollback;
+  for Item in FItems do
+    if (Item.DataSet is TRadQuery) and TRadQuery(Item.DataSet).CachedUpdates then
+      TRadQuery(Item.DataSet).CancelUpdates;
   Clear;
+end;
+
+procedure TRadUnitOfWork.Run(AProc: TProc);
+var
+  LSp: string;
+begin
+  LSp := IsBasla;
+  Inc(FInRun);
+  try
+    try
+      AProc();
+      IsBitir(LSp);
+    except
+      IsGeriAl(LSp);
+      raise;
+    end;
+  finally
+    Dec(FInRun);
+  end;
 end;
 
 procedure TRadUnitOfWork.Clear;

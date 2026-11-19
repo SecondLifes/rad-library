@@ -28,7 +28,7 @@ Bütün kütüphane, hostlar gibi `{$Q+}` ve `{$R+}` açıkken test edilir.
 1. ERP masaüstü, komutlar ve arama: `TRADCommands`, `TRADDesktopView`, `TRadDeskSkin`, `TRadSearchBox`
 2. Form durumu ve form özelleştirici: `TRadAppStorage`, `TRadPropertiesStore`, `TRadFormState`, `TRadFormCustomizer`
 3. Veritabanı katmanı: `TRadConnection`, `TRadQuery`, `TRadUnitOfWork`, `TRadEventHandler`, `TRadFieldCascade`, `rad.sqlfilter`, `rad.searchexpr`, özel alanlar, `Help.DB`/`Help.uni`
-4. DevExpress editörleri ve diğer görsel bileşenler: lookup/combo zinciri, check combo, `TRadPermission`, `TRadActionList`, form yaratma (`TFormHelper`, `TFormFactory`), `TRadFormTabs`
+4. DevExpress editörleri ve diğer görsel bileşenler: lookup/combo zinciri, check combo, `TRadSvgImageList`, `TRadPermission`, `TRadActionList`, form yaratma (`TFormHelper`, `TFormFactory`), `TRadFormTabs`
 5. Script sistemi: host tarafı kurulum
 6. Çekirdek servisler: `rad`, `rad.core`, `rad.cache`, `rad.config`, `rad.cipher`, `rad.cmd`, `rad.eventbus`, `rad.thread`, `rad.worker`, tarih, yardımcılar
 7. Kodda bulunan ve henüz düzeltilmemiş hatalar
@@ -829,6 +829,35 @@ lb.Items.AddItem('Aktif', 't');     // check list box: RadSetting kontrolün ken
 `TcxRadSetting` alanları: `Key`, `Tag`, `Idx`, `Master`, `Control1..4`, `DataBinding` (salt okunur). Ayrıca DFM'e yazılmayan `Data: TObject`.
 
 Zincir sorunlarını raporlamak için `TRadChain.Audit(ARoot): string` kullanılır; IDE'de "zincir denetimi" menüsü de var. `RadChainAudit` deprecated.
+
+### TRadSvgImageList — SVG sanal listeden dolan DevExpress ikon listesi (`rad.svgimagelist`)
+
+DevExpress bileşenleri SVG'yi ölçekli (`SVGOptions`) ve skin paletiyle yalnız bir `TcxImageList`'ten çizer
+(`cxGraphics` `TdxImageDrawer` ve `cxButtons` sınıfa bakar; başka bir listeyi bitmap olarak, paletsiz esnetir).
+`TRadSvgImageList` bir `TcxImageList`'tir: `Source` olarak verilen `TSVGIconVirtualImageList`'in ikonlarını aynı
+sırayla SVG `TdxSmartImage` olarak kopyalar. Sıra ve adlar sanal listede yönetilir, DevExpress bileşenleri bu listeye
+bağlanır.
+
+`uses rad.svgimagelist;` (RadKon; SVGIconImageList paketini ister). Kurulum: forma ya da veri modülüne bırak,
+`Source`'u sanal listeye bağla.
+
+- **Dolma:** `Loaded`'da, `Source` atanınca ve sanal liste değişiklik bildirdiğinde (sıra, ad ya da SVG metni
+  değiştiyse; boyut/renk bildirimi yeniden kurmaz). Tasarım anında da dolar, IDE'de ikon görünür.
+- **Adlar:** her öğenin `Keywords`'ü sanal listedeki adıdır; `GetIndexByName`/`GetNameByIndex` onunla çalışır
+  (`IsImageNameAvailable` = `Source` atanmış).
+- **DFM:** görüntüler yazılmaz (yalnız konum ve biçim sürümü); SVG'nin ikinci kopyası olmaz.
+- **`TRadSvgImageList.AdlariCoz(AOwner)`:** sahibin eylem, menü öğesi ve `TSVGIconImage` numaralarını `ImageName`'den
+  yeniden hesaplar. Form DFM'den yüklenirken eylemler kayıtlı numarayı kullanır (liste başka modüldeyse bağ yüklemeden
+  sonra kurulur, VCL adı yeniden çözmez); sıra değişebiliyorsa formun `DoCreate`'inde çağırın. Adı olmayan ya da
+  listede bulunmayan öğeye dokunmaz.
+
+Tuzaklar:
+
+- Sanal listenin öğe sırası koddan değişince VCL bildirim üretmez: sıralamadan sonra `Source.Change` çağırın.
+- `TcxButton`'ın `ImageName`'i yok; ikonu eylemden alsın, yoksa sıra değişince kayar.
+- Sanal listenin kendi `FixedColor`/`GrayScale` ayarı bu listeye geçmez; renk DevExpress paletinden gelir.
+
+Test: `src/test/unit/rad.svgimagelist.Tests.pas` (`src/test/scratch/rad_svgimagelist/build_and_run.bat`).
 
 ### TSkinRenk — DevExpress dışı bileşenler için skin renkleri (`Help.Dev`)
 

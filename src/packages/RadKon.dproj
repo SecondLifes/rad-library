@@ -186,6 +186,7 @@
         <DCCReference Include="dxSkinsCoreRS37.dcp"/>
         <DCCReference Include="Dext.Core.dcp"/>
         <DCCReference Include="TMSVCLUIPackPkg.dcp"/>
+        <DCCReference Include="SVGIconImageList.dcp"/>
         <DCCReference Include="..\share\Kisayol.Edit.pas">
             <Form>Kisayol_Edit</Form>
         </DCCReference>
@@ -246,6 +247,7 @@
         <DCCReference Include="..\core\rad.search.match.pas"/>
         <DCCReference Include="..\core\rad.search.core.pas"/>
         <DCCReference Include="..\component\rad.search.pas"/>
+        <DCCReference Include="..\component\rad.svgimagelist.pas"/>
         <DCCReference Include="..\component\rad.dev.customfields.pas">
             <Form>RadCustomFieldsFrame</Form>
             <DesignClass>TFrame</DesignClass>

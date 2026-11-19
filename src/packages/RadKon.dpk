@@ -55,7 +55,8 @@ requires
   JvStdCtrls,
   dxSkinsCoreRS37,
   Dext.Core,
-  TMSVCLUIPackPkg;
+  TMSVCLUIPackPkg,
+  SVGIconImageList;
 
 contains
   Kisayol.Edit in '..\share\Kisayol.Edit.pas' {Kisayol_Edit},
@@ -100,6 +101,7 @@ contains
   rad.search.match in '..\core\rad.search.match.pas',
   rad.search.core in '..\core\rad.search.core.pas',
   rad.search in '..\component\rad.search.pas',
+  rad.svgimagelist in '..\component\rad.svgimagelist.pas',
   rad.dev.customfields in '..\component\rad.dev.customfields.pas' {RadCustomFieldsFrame: TFrame},
   rad.dev.customfielddesigner in '..\component\rad.dev.customfielddesigner.pas' {RadCustomFieldDesigner};
 

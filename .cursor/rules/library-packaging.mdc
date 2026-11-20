@@ -93,3 +93,5 @@ Before adapting code or shipping a dependency:
 - [ ] New published properties have correct `default`s (DFM compat)
 - [ ] LICENSE + ACKNOWLEDGMENTS current
 - [ ] README install steps verified against a clean checkout
+
+<!-- AUTO-GENERATED from .agents/rules/library-packaging.md — do not hand-edit, regenerate via `pwsh tools/generate-ai-configs.ps1` -->

@@ -69,3 +69,5 @@ end;
 - [ ] Try/finally for temporary objects
 - [ ] XMLDoc in public methods
 - [ ] No global variables, no `with`, no generic catch
+
+<!-- AUTO-GENERATED from .agents/rules/solid-patterns.md — do not hand-edit, regenerate via `pwsh tools/generate-ai-configs.ps1` -->

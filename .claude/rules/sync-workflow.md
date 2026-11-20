@@ -118,3 +118,5 @@ The `/<skill-name>` command wrapper is still generated, and is still
 optional — it exists so a user who types the skill's name as a slash command
 (instead of describing what they want) reaches it deterministically, from its
 first step.
+
+<!-- AUTO-GENERATED from .agents/rules/sync-workflow.md — do not hand-edit, regenerate via `pwsh tools/generate-ai-configs.ps1` -->

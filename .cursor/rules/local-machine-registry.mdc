@@ -181,3 +181,5 @@ never meant to be committed.
    elsewhere. Treat `settings.json` itself, not the links around it, as
    the one thing in the hub root actually worth being careful with.
 4. **`-Action Push` is user-invoked.** AIs commit; the user publishes.
+
+<!-- AUTO-GENERATED from .agents/rules/local-machine-registry.md — do not hand-edit, regenerate via `pwsh tools/generate-ai-configs.ps1` -->

@@ -84,3 +84,5 @@ Every approved public method requires DUnitX success, boundary and error
 tests. Claims about speed require the benchmark protocol in
 `performance.md`; code without compilation/execution evidence is
 unverified.
+
+<!-- AUTO-GENERATED from .agents/rules/helper-patterns.md — do not hand-edit, regenerate via `pwsh tools/generate-ai-configs.ps1` -->

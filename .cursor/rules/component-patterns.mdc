@@ -23,3 +23,5 @@ alwaysApply: true
   Win64. A unit's folder is a choice, not a rule; what it `uses` decides
   which package can contain it (`vendor-integration.md`).
 - Visual design lives in the DFM (user rule 2026-11-01): forms, frames, dialogs and their static layout/controls are authored in `.dfm`; code creates only data-driven parts (one editor per runtime definition). Code-built UI hit `csLoading`/nil-root traps twice in this kit and cannot be opened in the IDE designer.
+
+<!-- AUTO-GENERATED from .agents/rules/component-patterns.md — do not hand-edit, regenerate via `pwsh tools/generate-ai-configs.ps1` -->

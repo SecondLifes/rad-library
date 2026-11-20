@@ -98,3 +98,5 @@ reallocation churn in lists, dictionaries, and dynamic arrays.
 - ❌ ASM/pointer tricks for gains a profiler never demanded
 - ❌ Caching added "just in case" — caches need invalidation stories
 - ❌ Claiming a benchmark ran when it didn't (honesty rule — predictions are labeled predictions)
+
+<!-- AUTO-GENERATED from .agents/rules/performance-patterns.md — do not hand-edit, regenerate via `pwsh tools/generate-ai-configs.ps1` -->

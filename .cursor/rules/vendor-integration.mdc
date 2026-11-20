@@ -56,3 +56,5 @@ everything above it:
   code did not provide.
 - `mormot.crypt.*` additionally needs the separately-downloaded `static/`
   binaries; see that same reference.
+
+<!-- AUTO-GENERATED from .agents/rules/vendor-integration.md — do not hand-edit, regenerate via `pwsh tools/generate-ai-configs.ps1` -->

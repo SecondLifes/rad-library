@@ -470,3 +470,5 @@ end;
 - [ ] Behavioral patterns prefer interfaces to inheritance
 - [ ] Avoid `with`, global variables and direct coupling in any pattern
 - [ ] Cover each pattern with DUnitX tests using Fakes
+
+<!-- AUTO-GENERATED from .agents/rules/design-patterns.md — do not hand-edit, regenerate via `pwsh tools/generate-ai-configs.ps1` -->

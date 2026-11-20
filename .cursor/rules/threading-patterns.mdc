@@ -156,3 +156,5 @@ if AToken.IsCancelled then
 { Nomear threads para o IDE }
 TThread.NameThreadForDebugging('DataLoader');
 ```
+
+<!-- AUTO-GENERATED from .agents/rules/threading-patterns.md — do not hand-edit, regenerate via `pwsh tools/generate-ai-configs.ps1` -->

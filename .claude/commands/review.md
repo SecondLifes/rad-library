@@ -8,3 +8,5 @@ Please review the current diffs (`git diff` and `git diff --cached`) against thi
 - There are no `with` statements.
 - Memory leaks are unlikely with the new changes.
 - Specific database or framework constraints (MSSQL, PostgreSQL, etc.) are respected.
+
+<!-- AUTO-GENERATED from .agents/commands/review.md — do not hand-edit, regenerate via `pwsh tools/generate-ai-configs.ps1` -->

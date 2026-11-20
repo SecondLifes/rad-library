@@ -111,3 +111,5 @@ a user decision — are **not** deleted by this rule; it only fires once a
 target's findings have actually been corrected. The versioning rule above
 (`{n}` incrementing, never overwriting) still governs multiple runs
 *before* that point.
+
+<!-- AUTO-GENERATED from .agents/rules/analysis-output.md — do not hand-edit, regenerate via `pwsh tools/generate-ai-configs.ps1` -->

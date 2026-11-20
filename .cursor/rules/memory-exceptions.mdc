@@ -11,3 +11,5 @@ globs: *.pas, *.dfm, *.fmx, *.dpr, *.dpk
 - **DO NOT "Shut" Exceptions:** When implementing `try..except` blocks, always define the exact type of error to be handled (Ex: `on E: EFDDBEngineException do`). DO NOT use generic blind exceptions or brutal suppression (`try ... except ... end`) unless explicitly required and with extensive documentation/justification.
 - **DDD Exceptions:** For business logic failures, throw custom Exceptions that inherit from `Exception` (Ex: `raise EBusinessRuleException.Create('Idade inválida para essa operação');`).
 - **Safe Relaunch:** Use the pure word `raise;` when you want to replay the stacktrace forward in a `except`. Standard: Infra processing, capture/intercept/log and pure `raise;`.
+
+<!-- AUTO-GENERATED from .agents/rules/memory-exceptions.md — do not hand-edit, regenerate via `pwsh tools/generate-ai-configs.ps1` -->

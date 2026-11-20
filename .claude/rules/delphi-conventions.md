@@ -391,3 +391,5 @@ Exceptions:
 - ❌ Magic numbers — use constants
 - ❌ Hardcoded strings — use `resourcestring` or constants
 - ❌ Methods > 20 lines
+
+<!-- AUTO-GENERATED from .agents/rules/delphi-conventions.md — do not hand-edit, regenerate via `pwsh tools/generate-ai-configs.ps1` -->

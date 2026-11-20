@@ -403,3 +403,5 @@ Before each refactoring, check:
 - [ ] Does the extracted class have a single responsibility?
 - [ ] Interfaces replace concrete dependencies?
 - [ ] Do guard clauses eliminate unnecessary nesting?
+
+<!-- AUTO-GENERATED from .agents/rules/refactoring.md — do not hand-edit, regenerate via `pwsh tools/generate-ai-configs.ps1` -->

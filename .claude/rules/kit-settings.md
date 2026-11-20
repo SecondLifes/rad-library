@@ -58,3 +58,5 @@ new key:
   commits it, and only then creates the matching git tag.
 - **Any kit-local tooling** (a future `update.bat` successor, CI, etc.)
   may read this file instead of re-deriving the version from git tags.
+
+<!-- AUTO-GENERATED from .agents/rules/kit-settings.md — do not hand-edit, regenerate via `pwsh tools/generate-ai-configs.ps1` -->

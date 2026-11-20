@@ -42,3 +42,5 @@ Rules:
 - Keep it a usage guide: no history, no design essays, no measurements. Those live in the spec,
   the CHANGELOG and the tests.
 - A removed API leaves a one-line pointer to its replacement for one release, then disappears.
+
+<!-- AUTO-GENERATED from .agents/rules/component-usage-guide.md — do not hand-edit, regenerate via `pwsh tools/generate-ai-configs.ps1` -->

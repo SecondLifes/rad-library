@@ -70,10 +70,13 @@ moving or re-cloning the kit.
 
 - `tools/generate-ai-configs.ps1` — regenerates `.claude/rules`, `.cursor/rules`
   (`.mdc`), `.claude/commands` and the `.claude/skills` links from `.agents/`.
-  Run after any change under `.agents/`, and once after cloning.
-- `tools/verify-kit.ps1` — mechanical consistency gate: generator drift, Cursor
-  extension, skill-link presence, `SKILL.md` frontmatter, `[FILL IN` residue,
-  README image links, `LICENSE`. Same script CI runs.
+  Run after any change under `.agents/`, and once after cloning. Deletes only
+  what it wrote (marker); anything else is a CONFLICT and exit 1. `-ListSkills`
+  prints the source skills (quarantine and generated aliases excluded).
+- `tools/verify-kit.ps1` — read-only mechanical consistency gate: generator
+  drift (generator run in a scratch copy), Cursor extension, skill links (entry,
+  target, `SKILL.md`), `SKILL.md` frontmatter, `[FILL IN` residue, README image
+  links, `LICENSE`. Same script CI runs.
 - `.github/workflows/verify.yml` — runs that script on every push and PR.
 
 ## Project layout

@@ -33,7 +33,7 @@ pwsh tools/generate-ai-configs.ps1
 
 This copies the current source into `.claude/rules` (as `.md`) and
 `.cursor/rules` (as `.mdc`), copies commands into `.claude/commands`,
-generates one `.claude/commands/<skill-name>.md` wrapper per folder under
+generates one `.claude/commands/<skill-name>.md` wrapper per source skill under
 `.agents/skills/`, links each of those skill folders into `.claude/skills/`,
 and removes any generated file, wrapper or link whose source was deleted. If a skill's folder name collides with a
 hand-authored file under `.agents/commands/`, the script skips generating a
@@ -41,6 +41,25 @@ wrapper for it and prints a warning — hand-authored commands always win.
 Never hand-edit files inside `.claude/rules/`, `.cursor/rules/` or
 `.claude/commands/` directly — they will be silently overwritten on the next
 run and any change made only there will be lost.
+
+**Ownership.** Every generated file ends with an `AUTO-GENERATED from .agents/`
+comment; a skill folder copied because links were refused carries a
+`.rad-generated-copy` file. The generator deletes or replaces only marked items.
+A file or folder it did not write (a hand-made command, a real folder under
+`.claude/skills/`) is left in place, listed as a CONFLICT, and the run exits 1.
+
+**Source skills.** A folder under `.agents/skills/` is a skill only if its name
+does not start with `.` (the rad-skill-finder quarantine), it has a `SKILL.md`,
+and that `SKILL.md` does not carry the generator marker. The last rule stops a
+real loop: a command-to-skill migration tool (most likely Codex CLI's) turned
+the generated wrappers into `.agents/skills/source-command-*` folders, the
+generator wrapped those again, and three generations (83 folders) piled up.
+`pwsh tools/generate-ai-configs.ps1 -ListSkills` prints the list;
+`tools/verify-kit.ps1` uses it.
+
+**Verification is read-only.** `tools/verify-kit.ps1` runs the generator in a
+scratch copy and compares the result with the working tree; it never writes to
+the repo. To fix reported drift, run the generator yourself and commit.
 
 **Whenever you add, remove or rename a file under `.agents/rules/`,
 `.agents/commands/` or `.agents/skills/`, also update

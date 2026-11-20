@@ -10,10 +10,13 @@
       1. Generator drift      — .claude/rules, .cursor/rules and .claude/commands
                                 out of sync with .agents/ because someone edited a
                                 generated copy, or forgot to re-run the generator.
+                                Checked by running the generator in a scratch copy
+                                and comparing, so this script writes nothing.
       2. Cursor extension     — a rule written as .md under .cursor/rules, which
                                 Cursor silently ignores (cursor.com/docs/rules).
-      3. Claude skill links   — .claude/skills/ missing an entry, i.e. Claude Code
-                                discovering none of this kit's skills.
+      3. Claude skill links   — a .claude/skills/ entry missing, empty, or linked
+                                to the wrong place, i.e. Claude Code not finding
+                                this kit's skills.
       4. SKILL.md frontmatter — a `name` the Agent Skills spec rejects (anything
                                 but lowercase/digits/hyphen), a missing or
                                 over-long `description`.
@@ -27,13 +30,13 @@
     stopping at the first one.
 
 .NOTES
-    Needs PowerShell 7+ and git. Safe to run repeatedly; changes nothing except
-    regenerating the generated folders (which is the point of check 1).
+    Needs PowerShell 7+. Read-only: it never modifies the working tree. (It
+    used to run the generator in place, which meant "verify" could delete
+    files.) To fix drift, run pwsh tools/generate-ai-configs.ps1 yourself.
 #>
 
 param(
-    # In CI the generator must not leave the tree dirty. Locally you may want the
-    # regeneration itself to be the fix, so drift is reported but not fatal.
+    # Skip check 1 (the scratch-copy generator run).
     [switch]$SkipDriftCheck
 )
 
@@ -126,20 +129,58 @@ function Get-FrontmatterValue {
 
 # --- 1. Generator drift -------------------------------------------------------
 Write-Section "Generator drift"
+$GeneratedDirs = @('.claude/rules', '.claude/commands', '.cursor/rules')
+
+# Relative path -> SHA-256 of every file under the generated folders of $Root.
+function Get-GeneratedFileHashes {
+    param([Parameter(Mandatory)] [string]$Root)
+    $map = @{}
+    foreach ($dir in $GeneratedDirs) {
+        $full = Join-Path $Root $dir
+        if (-not (Test-Path $full)) { continue }
+        Get-ChildItem $full -File | ForEach-Object {
+            $map["$dir/$($_.Name)"] = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash
+        }
+    }
+    return $map
+}
+
 if ($SkipDriftCheck) {
     Write-Host "  skipped (-SkipDriftCheck)"
 } else {
-    & pwsh -NoProfile -File (Join-Path $PSScriptRoot 'generate-ai-configs.ps1') | Out-Null
-    if ($LASTEXITCODE -ne 0) {
-        Add-Failure 'drift' "generate-ai-configs.ps1 exited $LASTEXITCODE"
-    } else {
-        # --porcelain is empty exactly when the working tree matches HEAD.
-        $dirty = @(git -C $RepoRoot status --porcelain -- .claude .cursor 2>$null)
-        if ($dirty.Count -gt 0) {
-            Add-Failure 'drift' "generated files differ from committed ones — run 'pwsh tools/generate-ai-configs.ps1' and commit the result:`n    $($dirty -join "`n    ")"
-        } else {
+    # Run the real generator against a scratch copy, then compare its output with
+    # the working tree. Same code path as a real run, nothing written here.
+    $scratch = Join-Path ([System.IO.Path]::GetTempPath()) ("rad-verify-" + [guid]::NewGuid().ToString('N'))
+    try {
+        foreach ($rel in @('tools', '.agents', 'docs/proje-haritasi.md') + $GeneratedDirs) {
+            $src = Join-Path $RepoRoot $rel
+            if (-not (Test-Path $src)) { continue }
+            $dst = Join-Path $scratch $rel
+            New-Item -ItemType Directory -Path (Split-Path $dst -Parent) -Force | Out-Null
+            Copy-Item -Path $src -Destination $dst -Recurse -Force
+        }
+        $genOut  = @(& pwsh -NoProfile -File (Join-Path $scratch 'tools/generate-ai-configs.ps1') 2>&1)
+        $genExit = $LASTEXITCODE
+        if ($genExit -ne 0) {
+            $why = @($genOut | Where-Object { "$_" -match '^\s+- .*(left in place|refusing)' }) -join "`n    "
+            Add-Failure 'drift' "generate-ai-configs.ps1 exited $genExit in a scratch copy:`n    $why"
+        }
+        $want = Get-GeneratedFileHashes -Root $scratch
+        $have = Get-GeneratedFileHashes -Root $RepoRoot
+        $diff = [System.Collections.Generic.List[string]]::new()
+        foreach ($k in $want.Keys) {
+            if (-not $have.ContainsKey($k)) { $diff.Add("missing : $k") }
+            elseif ($have[$k] -ne $want[$k]) { $diff.Add("changed : $k") }
+        }
+        foreach ($k in $have.Keys) { if (-not $want.ContainsKey($k)) { $diff.Add("stale   : $k") } }
+        if ($diff.Count -gt 0) {
+            Add-Failure 'drift' "generated files differ from what the generator would write — run 'pwsh tools/generate-ai-configs.ps1' and commit the result:`n    $(($diff | Sort-Object) -join "`n    ")"
+        } elseif ($genExit -eq 0) {
             Write-Host "  OK — generated copies match .agents/"
         }
+    } finally {
+        # The scratch copy's .claude/skills holds links into the scratch .agents only.
+        if (Test-Path $scratch) { Remove-Item -LiteralPath $scratch -Recurse -Force -ErrorAction SilentlyContinue }
     }
 }
 
@@ -161,24 +202,47 @@ if (Test-Path $cursorRules) {
 Write-Section "Claude skill discovery"
 $agentsSkills = Join-Path $RepoRoot '.agents/skills'
 $claudeSkills = Join-Path $RepoRoot '.claude/skills'
-if (Test-Path $agentsSkills) {
-    $expected = @(Get-ChildItem $agentsSkills -Directory | Select-Object -ExpandProperty Name)
-    $actual   = if (Test-Path $claudeSkills) { @(Get-ChildItem $claudeSkills -Directory -Force | Select-Object -ExpandProperty Name) } else { @() }
-    $missing  = @($expected | Where-Object { $_ -notin $actual })
-    if ($missing.Count -gt 0) {
-        Add-Failure 'skill-links' ".claude/skills/ has no entry for: $($missing -join ', ') — Claude Code discovers skills only there, so these would never trigger."
-    } else {
-        Write-Host "  OK — $($expected.Count) skill(s) reachable under .claude/skills/"
-    }
+# The generator decides what a source skill is (dot-named folders, folders without
+# SKILL.md and generated aliases are not); ask it rather than repeat the filter.
+$SourceSkillNames = @(& pwsh -NoProfile -File (Join-Path $PSScriptRoot 'generate-ai-configs.ps1') -ListSkills)
+if ($LASTEXITCODE -ne 0) { Add-Failure 'skill-links' "generate-ai-configs.ps1 -ListSkills exited $LASTEXITCODE" }
+if ($SourceSkillNames.Count -eq 0) {
+    Write-Host "  skipped — no source skills under .agents/skills"
+} elseif (-not (Test-Path $claudeSkills)) {
+    # .claude/skills is gitignored and built per machine (a fresh CI clone has none).
+    Add-Warning 'skill-links' ".claude/skills/ does not exist on this machine — run 'pwsh tools/generate-ai-configs.ps1' so Claude Code can find the skills."
 } else {
-    Write-Host "  skipped — no .agents/skills"
+    $linkProblems = 0
+    foreach ($name in $SourceSkillNames) {
+        $entry = Join-Path $claudeSkills $name
+        $item  = Get-Item -LiteralPath $entry -Force -ErrorAction SilentlyContinue
+        if (-not $item) {
+            Add-Failure 'skill-links' ".claude/skills/$name is missing — Claude Code discovers skills only there."; $linkProblems++; continue
+        }
+        if ($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) {
+            $target   = $item.Target | Select-Object -First 1
+            $resolved = if ($target) { (Resolve-Path -LiteralPath $target -ErrorAction SilentlyContinue).Path }
+            $expected = (Resolve-Path -LiteralPath (Join-Path $agentsSkills $name)).Path
+            if ($resolved -ne $expected) {
+                Add-Failure 'skill-links' ".claude/skills/$name links to '$target', not .agents/skills/$name."; $linkProblems++; continue
+            }
+        }
+        if (-not (Test-Path -LiteralPath (Join-Path $entry 'SKILL.md'))) {
+            Add-Failure 'skill-links' ".claude/skills/$name has no SKILL.md — the entry exists but Claude Code finds nothing in it."; $linkProblems++
+        }
+    }
+    $extra = @(Get-ChildItem $claudeSkills -Directory -Force | Where-Object { $_.Name -notin $SourceSkillNames } | Select-Object -ExpandProperty Name)
+    if ($extra.Count -gt 0) {
+        Add-Warning 'skill-links' ".claude/skills/ has $($extra.Count) entr(y/ies) with no source skill (stale links, or a folder put there by hand): $($extra -join ', ')"
+    }
+    if ($linkProblems -eq 0) { Write-Host "  OK — $($SourceSkillNames.Count) skill(s) reachable under .claude/skills/" }
 }
 
 # --- 4. SKILL.md frontmatter --------------------------------------------------
 Write-Section "SKILL.md frontmatter"
 $skillCount = 0
 if (Test-Path $agentsSkills) {
-    Get-ChildItem $agentsSkills -Directory | ForEach-Object {
+    Get-ChildItem $agentsSkills -Directory | Where-Object { $_.Name -in $SourceSkillNames } | ForEach-Object {
         $md = Join-Path $_.FullName 'SKILL.md'
         if (-not (Test-Path $md)) { Add-Failure 'skill-md' "$($_.Name)/ has no SKILL.md"; return }
         $skillCount++
@@ -315,8 +379,7 @@ if (Test-Path (Join-Path $RepoRoot 'LICENSE')) {
 Write-Section "Declared counts"
 $realCounts = @{
     'rule'  = @(Get-ChildItem (Join-Path $RepoRoot '.agents/rules') -Filter *.md -ErrorAction SilentlyContinue).Count
-    'skill' = @(Get-ChildItem (Join-Path $RepoRoot '.agents/skills') -Directory -ErrorAction SilentlyContinue |
-                Where-Object { -not $_.Name.StartsWith('.') }).Count
+    'skill' = $SourceSkillNames.Count
 }
 Write-Host ("  on disk: {0} rule(s), {1} skill(s)" -f $realCounts['rule'], $realCounts['skill'])
 

@@ -61,12 +61,32 @@
     up with no examples/ folder at all while three of its own files still
     promised it.
 
+    Ownership: every file this script writes carries an "AUTO-GENERATED from
+    .agents/" marker (a trailing HTML comment), and a copied skill folder
+    carries a .rad-generated-copy file. Only marked items are ever deleted or
+    replaced. Anything else found in a target (a hand-made command, a real
+    folder under .claude/skills) is left in place, reported, and makes the
+    script exit 1.
+
+    Source skills: a folder under .agents/skills counts only if its name does
+    not start with "." (the rad-skill-finder quarantine), it has a SKILL.md, and
+    that SKILL.md does not carry the marker. The last rule stops a loop seen in
+    this kit: a command-to-skill migration tool turned the generated
+    .claude/commands wrappers into .agents/skills/source-command-* folders, this
+    script wrapped those again, and three generations piled up.
+
+.PARAMETER ListSkills
+    Print the source skill names, one per line, and exit without writing.
+    tools/verify-kit.ps1 uses it so both scripts apply the same filter.
+
 .NOTES
     Run this every time a file under .agents/rules/ or .agents/commands/ is
     added, edited or removed, OR a skill is added/removed under
     .agents/skills/. Safe to re-run — stale generated files (deleted from
     source, or from a removed skill) are removed from targets too.
 #>
+
+param([switch]$ListSkills)
 
 $ErrorActionPreference = 'Stop'
 
@@ -88,6 +108,32 @@ $RuleTargets    = @(
 )
 $CommandTargets = @(".claude/commands")
 $SkillCommandMarker = "AUTO-GENERATED from .agents/skills"
+# Common prefix of every marker this script writes: owned files contain it.
+$GeneratedMarker = "AUTO-GENERATED from .agents/"
+# Dropped into a skill folder copied because links were refused (see below).
+$CopyMarkerFile = ".rad-generated-copy"
+# Items found in a target that this script did not write; reported, never deleted.
+$Conflicts = [System.Collections.Generic.List[string]]::new()
+
+function Test-Generated {
+    param([Parameter(Mandatory)] [string]$Path)
+    $text = Get-Content -LiteralPath $Path -Raw -ErrorAction SilentlyContinue
+    return [bool]($text -and $text.Contains($GeneratedMarker))
+}
+
+# The source skill folders (see "Source skills" above). Every loop over skills uses this.
+function Get-SourceSkillDirs {
+    if (-not (Test-Path $AgentsSkills)) { return @() }
+    @(Get-ChildItem -Path $AgentsSkills -Directory | Where-Object {
+        $md = Join-Path $_.FullName "SKILL.md"
+        -not $_.Name.StartsWith('.') -and (Test-Path $md) -and -not (Test-Generated $md)
+    })
+}
+
+if ($ListSkills) {
+    Get-SourceSkillDirs | ForEach-Object { $_.Name }
+    exit 0
+}
 
 # Claude Code discovers skills ONLY from .claude/skills/ (plus ~/.claude/skills,
 # plugins and enterprise paths) — .agents/skills/ is not a discovery location
@@ -132,10 +178,16 @@ function Sync-GeneratedDirectory {
     # Copy first, delete stale second: if the script is interrupted between
     # the two steps, the target is left with stale-but-valid files rather
     # than files removed but not yet replaced.
+    $sourceRelative = $SourceDir.Substring($RepoRoot.Length + 1).Replace('\', '/')
     $sourceFiles | ForEach-Object {
         $targetName  = "$($_.BaseName)$TargetExtension"
         $destination = Join-Path $target $targetName
-        Copy-Item -Path $_.FullName -Destination $destination -Force
+        # The source's own text plus a trailing ownership marker, same line endings, no BOM.
+        $text = [System.IO.File]::ReadAllText($_.FullName)
+        $nl   = if ($text.Contains("`r`n")) { "`r`n" } else { "`n" }
+        if (-not $text.EndsWith("`n")) { $text += $nl }
+        $text += "$nl<!-- $GeneratedMarker$((Split-Path $sourceRelative -Leaf))/$($_.Name) — do not hand-edit, regenerate via ``pwsh tools/generate-ai-configs.ps1`` -->$nl"
+        [System.IO.File]::WriteAllText($destination, $text, [System.Text.UTF8Encoding]::new($false))
         Write-Host "  - synced       : $TargetRelative/$targetName"
     }
 
@@ -162,9 +214,13 @@ function Sync-GeneratedDirectory {
         # this target is supposed to generate. Same BaseName but the old
         # extension = a leftover from before the migration, and must go.
         if (($sourceBaseNames -contains $_.BaseName) -and ($_.Extension -eq $TargetExtension)) { return $false }
-        if ($IgnoreMarker) {
-            $fileText = Get-Content -Path $_.FullName -Raw -ErrorAction SilentlyContinue
-            if ($fileText -and $fileText.Contains($IgnoreMarker)) { return $false }  # owned by a different generator (e.g. per-skill commands) — leave it alone
+        $fileText = Get-Content -Path $_.FullName -Raw -ErrorAction SilentlyContinue
+        if ($IgnoreMarker -and $fileText -and $fileText.Contains($IgnoreMarker)) { return $false }  # owned by a different generator (e.g. per-skill commands) — leave it alone
+        if (-not ($fileText -and $fileText.Contains($GeneratedMarker))) {
+            # Not written by this script (a hand-made file, or a copy from before the marker
+            # existed): never delete what we cannot prove we own.
+            $script:Conflicts.Add("$TargetRelative/$($_.Name) — no source in $sourceRelative and no generator marker; left in place. Delete it by hand if it is an old copy.")
+            return $false
         }
         return $true
     })
@@ -206,18 +262,19 @@ if (Test-Path $AgentsCommands) {
 }
 
 $generatedSkillNames = New-Object System.Collections.Generic.List[string]
+$SourceSkills = @(Get-SourceSkillDirs)
+$ignoredSkillDirs = @(Get-ChildItem -Path $AgentsSkills -Directory -Force -ErrorAction SilentlyContinue |
+    Where-Object { $SourceSkills.Name -notcontains $_.Name })
+if ($ignoredSkillDirs.Count -gt 0) {
+    Write-Host "  - ignored $($ignoredSkillDirs.Count) folder(s) under .agents/skills (dot-named, no SKILL.md, or a generated alias)" -ForegroundColor Yellow
+}
 
-if (Test-Path $AgentsSkills) {
-    Get-ChildItem -Path $AgentsSkills -Directory | ForEach-Object {
+if ($SourceSkills.Count -gt 0) {
+    $SourceSkills | ForEach-Object {
         $skillName = $_.Name
-        $skillMdPath = Join-Path $_.FullName "SKILL.md"
 
         if ($handAuthoredCommandNames -contains $skillName) {
             Write-Host "  - SKIPPED (name collides with hand-authored .agents/commands/$skillName.md) : $skillName" -ForegroundColor Yellow
-            return
-        }
-        if (-not (Test-Path $skillMdPath)) {
-            Write-Host "  - SKIPPED (no SKILL.md found) : $skillName" -ForegroundColor Yellow
             return
         }
 
@@ -250,11 +307,20 @@ Get-ChildItem -Path $SkillCommandTarget -Filter *.md -ErrorAction SilentlyContin
 Write-Host ""
 Write-Host "Linking skills into $SkillLinkTarget (one entry per .agents/skills/*)..."
 
-function Remove-LinkOrDirectory {
+$skillLinkRoot = Join-Path $RepoRoot $SkillLinkTarget
+
+# Removes an entry under .claude/skills only if this script made it: a link, or a
+# fallback copy carrying $CopyMarkerFile. Anything else is reported and kept.
+# Returns $true when the entry is gone.
+function Remove-OwnedSkillEntry {
     param([Parameter(Mandatory)] [string]$Path)
 
     $item = Get-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue
-    if (-not $item) { return }
+    if (-not $item) { return $true }
+    $rootFull = [System.IO.Path]::GetFullPath($skillLinkRoot).TrimEnd('\', '/')
+    if ([System.IO.Path]::GetDirectoryName($item.FullName.TrimEnd('\', '/')) -ne $rootFull) {
+        throw "Remove-OwnedSkillEntry: '$Path' is not directly under $SkillLinkTarget — refusing."
+    }
 
     # A junction/symlink must be deleted as a link, never recursed into:
     # Remove-Item -Recurse on a reparse point can follow it and delete the
@@ -262,12 +328,15 @@ function Remove-LinkOrDirectory {
     # the .rad hub's own "never rm -rf through a link" discipline exists for.
     if ($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) {
         [System.IO.Directory]::Delete($item.FullName, $false)
-    } else {
-        Remove-Item -LiteralPath $item.FullName -Recurse -Force
+        return $true
     }
+    if (Test-Path -LiteralPath (Join-Path $item.FullName $CopyMarkerFile)) {
+        Remove-Item -LiteralPath $item.FullName -Recurse -Force
+        return $true
+    }
+    $script:Conflicts.Add("$SkillLinkTarget/$($item.Name) — a real folder this script did not create; left in place. Move it out (Claude Code reads skills from here) or delete it by hand.")
+    return $false
 }
-
-$skillLinkRoot = Join-Path $RepoRoot $SkillLinkTarget
 if (-not (Test-Path $skillLinkRoot)) {
     New-Item -ItemType Directory -Path $skillLinkRoot -Force | Out-Null
 }
@@ -275,8 +344,8 @@ if (-not (Test-Path $skillLinkRoot)) {
 $linkedSkillNames = New-Object System.Collections.Generic.List[string]
 $copiedFallback   = New-Object System.Collections.Generic.List[string]
 
-if (Test-Path $AgentsSkills) {
-    Get-ChildItem -Path $AgentsSkills -Directory | ForEach-Object {
+if ($SourceSkills.Count -gt 0) {
+    $SourceSkills | ForEach-Object {
         $skillName   = $_.Name
         $sourcePath  = $_.FullName
         $linkPath    = Join-Path $skillLinkRoot $skillName
@@ -292,7 +361,7 @@ if (Test-Path $AgentsSkills) {
             }
         }
 
-        if ($existing) { Remove-LinkOrDirectory -Path $linkPath }
+        if ($existing -and -not (Remove-OwnedSkillEntry -Path $linkPath)) { return }
 
         # Junction first on Windows: unlike a symlink it needs neither elevation
         # nor Developer Mode, so this works on an ordinary developer machine.
@@ -306,6 +375,7 @@ if (Test-Path $AgentsSkills) {
             # reported loudly because it re-introduces the second-editable-source
             # problem this link exists to avoid.
             Copy-Item -Path $sourcePath -Destination $linkPath -Recurse -Force
+            Set-Content -LiteralPath (Join-Path $linkPath $CopyMarkerFile) -Value "$($GeneratedMarker)skills/$skillName" -Encoding utf8
             $copiedFallback.Add($skillName)
             Write-Host "  - COPIED (link unsupported here) : $SkillLinkTarget/$skillName" -ForegroundColor Yellow
         }
@@ -314,8 +384,9 @@ if (Test-Path $AgentsSkills) {
 
 Get-ChildItem -Path $skillLinkRoot -Directory -Force -ErrorAction SilentlyContinue | ForEach-Object {
     if (-not $linkedSkillNames.Contains($_.Name)) {
-        Remove-LinkOrDirectory -Path $_.FullName
-        Write-Host "  - removed stale : $SkillLinkTarget/$($_.Name)"
+        if (Remove-OwnedSkillEntry -Path $_.FullName) {
+            Write-Host "  - removed stale : $SkillLinkTarget/$($_.Name)"
+        }
     }
 }
 
@@ -346,12 +417,9 @@ if (Test-Path $MapFile) {
             $missing.Add(".agents/commands/$($_.Name)")
         }
     }
-    $agentsSkills = Join-Path $RepoRoot ".agents/skills"
-    if (Test-Path $agentsSkills) {
-        Get-ChildItem -Path $agentsSkills -Directory | ForEach-Object {
-            if ($mapText -notmatch [regex]::Escape($_.Name)) {
-                $missing.Add(".agents/skills/$($_.Name)")
-            }
+    $SourceSkills | ForEach-Object {
+        if ($mapText -notmatch [regex]::Escape($_.Name)) {
+            $missing.Add(".agents/skills/$($_.Name)")
         }
     }
 
@@ -418,4 +486,11 @@ if ($folderProblems.Count -gt 0) {
     Write-Host "clone while the files naming it as always-load context stay behind." -ForegroundColor Yellow
 } else {
     Write-Host "folder/reference consistency: OK ($($ShipEmptyFolders -join ', '))."
+}
+
+if ($Conflicts.Count -gt 0) {
+    Write-Host ""
+    Write-Host "CONFLICT: $($Conflicts.Count) item(s) this script did not write were left in place:" -ForegroundColor Red
+    $Conflicts | ForEach-Object { Write-Host "  - $_" -ForegroundColor Red }
+    exit 1
 }

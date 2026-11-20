@@ -54,12 +54,15 @@ type
     procedure Surukle_YalnizAdliKomutDugumu;
     [Test]
     procedure Coz_SuruklemeAyariniGeriVerir;
+    [Test]
+    procedure Doldur_SiraliSutundaBileMenuSirasi;
   end;
 
 implementation
 
 uses
-  System.SysUtils;
+  System.SysUtils,
+  dxCore;
 
 { TMenuTreeTests }
 
@@ -243,6 +246,21 @@ begin
   FAgac.Doldur;
   Assert.IsTrue(Bul('Kasa Kartı').Visible);
   Assert.IsFalse(Bul('Cari Kartı').Visible);
+end;
+
+procedure TMenuTreeTests.Doldur_SiraliSutundaBileMenuSirasi;
+var
+  LTanim: TcxTreeListNode;
+begin
+  // Host'un DFM'inde sütun SortOrder = soAscending olabilir (ERPPlus'ta öyleydi): ağaç yine menü sırasını
+  // izlemeli. Menüde Kasa Kartı, Cari Kartı'ndan önce.
+  FTree.Columns[0].SortOrder := soAscending;
+  FAgac.Doldur;
+  LTanim := Bul('Tanımlar');
+  Assert.IsNotNull(LTanim);
+  Assert.AreEqual('Kasa Kartı', LTanim.getFirstChild.Texts[0], 'menüdeki ilk öğe ilk sırada');
+  Assert.AreEqual('Cari Kartı', LTanim.getFirstChild.getNextSibling.Texts[0]);
+  Assert.IsFalse(FTree.OptionsBehavior.Sorting, 'kullanıcı başlıktan sıralayamaz');
 end;
 
 initialization

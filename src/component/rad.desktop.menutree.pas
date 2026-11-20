@@ -137,6 +137,8 @@ begin
   FTree.OptionsBehavior.HotTrack := True;
   // Grup tek tıklamayla açılıp kapanır; çift tıklama ikinci kez çevirmesin.
   FTree.OptionsBehavior.ExpandOnDblClick := False;
+  // Ağaç menünün sırasını gösterir: kullanıcı başlıktan sıralayamaz (sıralama Doldur'da da temizlenir).
+  FTree.OptionsBehavior.Sorting := False;
   FOldDblClick := FTree.OnDblClick;
   FOldKeyDown := FTree.OnKeyDown;
   FTree.OnDblClick := TreeDblClick;
@@ -363,6 +365,8 @@ begin
   FTree.BeginUpdate;
   try
     FPending := nil;
+    // DFM'deki sütun SortOrder'ı (ERPPlus'ta soAscending'di) düğümleri alfabetik dizip menü sırasını bozuyordu.
+    FTree.ClearSorting;
     FTree.Clear;
     UntrackAll;
     AddItems(FTree.Root, FMenu.Items);

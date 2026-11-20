@@ -24,6 +24,10 @@ that break something else in the kit.
 
 ## [Unreleased]
 
+### Fixed — masaüstü menü ağacı menü sırasını izler
+
+- `rad.desktop.menutree`: ağaç, bağlandığı `TcxTreeList` sütununun sıralamasına göre (ERPPlus DFM'inde `SortOrder = soAscending`) düğümleri alfabetik diziyordu. `Doldur` `ClearSorting` çağırır, `Bagla` `OptionsBehavior.Sorting`'i kapatır. Test: `Doldur_SiraliSutundaBileMenuSirasi`.
+
 ### Fixed — Codex src raporu (analysis/result/src): ömür, eşzamanlılık ve veri bütünlüğü
 
 Her madde önce kırmızı bir testle ölçüldü (Win32 + Win64), sonra düzeltildi.

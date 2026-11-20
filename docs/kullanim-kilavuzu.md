@@ -117,6 +117,7 @@ Desktop1.RegisterWidget(TRadDeskFuncWidget.Create('ciro', 'Günlük ciro', dsWid
   - `RegisterWidget(Provider)`: widget türü ekler; saat başta vardır. `Widgets` görünümün kendi listesidir.
 - **Menü ağacı:** `TRadDesktop.MenuAgaci(TreeList, MainMenu, Images, Owner)` bir `TRadDeskMenuTree` döner.
   - Girişten ve her yetki/menü değişikliğinden sonra `Doldur` çağırın.
+  - **Sıra menünün sırasıdır:** `Doldur` ağacın sütun sıralamasını temizler (DFM'de `SortOrder` kalmış olsa da) ve `Bagla` başlıktan sıralamayı kapatır.
   - `Suz(Metin)` filtreler.
   - Çift tıklama ya da Enter, menü öğesinin `Click`'ini çalıştırır. Tek tıklama yalnız grubu açıp kapatır.
   - Adı olan, etkin bir komut düğümü masaüstüne sürüklenebilir. Bırakılan yer bir kutu ya da klasörse kısayol oraya eklenir, boş yerse tek başına bir kısayol olur. Grup düğümü sürüklenmez; düğümler ağaç içinde yer değiştirmez.

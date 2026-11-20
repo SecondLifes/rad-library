@@ -118,10 +118,10 @@ absent. Don't add the improvement silently; let the user decide.
 - **Native IDE:** RAD Studio / Delphi
 - **Targets:** Win32 and Win64
 - **UI Frameworks:** VCL and FMX
-- **Core dependency stance:** the RTL and mORMot2 only - mORMot is a base
-  dependency, not an optional vendor; every other vendor integration is an
-  optional module under `src/vendor/`
-- **Optional integrations (only where licensed/available):** UniDAC, DevExpress, TMS, FastReport, JEDI JCL/JVCL, mORMot2
+- **Dependencies:** mORMot2 is a base dependency; RadKon also requires DevExpress, UniDAC,
+  JCL/JVCL, TMS VCL UI Pack, Dext and SVGIconImageList. Placement of a unit is a choice, not a
+  rule: `src/core/` holds vendor units too (`.agents/rules/vendor-integration.md`)
+- **Optional integration:** FastReport (not required by RadKon today)
 - **Tests:** DUnitX
 - **Build:** MSBuild / Delphi Compiler (dcc32/dcc64), Boss (package manager)
 - **File extensions:** `.pas` (units), `.dfm` (forms), `.dpr` (project), `.dpk` (package), `.dproj` (project config)
@@ -173,8 +173,8 @@ and reused:
   public contract.
 - All project-related paths live under `src/`. Tests live under
   `src/test/`; a test unit repeats the source filename and appends `.test`
-  (for example, `help.date.test.pas`). Vendor modules live under
-  `src/vendor/`. This kit documents that layout but does not create project
+  (for example, `help.date.test.pas`). A unit goes in whichever `src/`
+  folder fits it. This kit documents that layout but does not create project
   source or decide APIs before the user does.
 - Public methods require success, boundary and error-path DUnitX coverage.
   Win32/Win64 and VCL/FMX compile checks are required where applicable;

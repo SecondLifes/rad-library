@@ -38,7 +38,7 @@ moving or re-cloning the kit.
 | `delphi-memory-exceptions`, `delphi-patterns`, `design-patterns` | Core correctness/design |
 | `dunitx-testing`, `tdd-dunitx`, `threading` | Tests and concurrency |
 | `vcl-component-architecture`, `fmx-component-architecture` | VCL/FMX components |
-| `unidac-data-access`, `devexpress-components`, `tms-vcl-ui`, `fastreport-vcl` | Optional vendor adapters |
+| `unidac-data-access`, `devexpress-components`, `tms-vcl-ui`, `fastreport-vcl` | Vendor skills (DevExpress, UniDAC, TMS required by RadKon; FastReport optional) |
 | `jedi-integration`, `mormot2-integration` | Conditional JEDI/mORMot2 adapters |
 | `powershell-master`, `python` | Supporting language/tool skills |
 | `rad-prompt-studio`, `rad-repo-scaffold` | System analysis and repository setup |

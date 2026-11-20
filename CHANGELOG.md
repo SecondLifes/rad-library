@@ -24,6 +24,11 @@ that break something else in the kit.
 
 ## [Unreleased]
 
+### Changed — kurallar: birim yerleşimi serbest (kullanıcı kararı 2026-11-20)
+
+- "Çekirdek yalnız RTL + mORMot2'ye bağlıdır, diğer vendor'lar `src/vendor/` altında yalıtılır" kuralı kaldırıldı. Kod buna hiç uymuyordu (`src/core/` altında `help.Dev`, `help.dev.skin`, `Help.uni`, `rad.tms`; RadKon DevExpress, UniDAC, JCL/JVCL, TMS, Dext, SVGIconImageList gerektiriyor), ve kural sonraki oturumlara çalışan kodu taşımayı ya da kuralları yok saymayı öğretiyordu. Yeni ilke: birim hangi klasöre uyuyorsa oraya konur; hangi pakete girebileceğini `uses` listesi belirler.
+- Değişen metinler: `.agents/rules/vendor-integration.md` (yeniden yazıldı), `library-packaging.md`, `component-patterns.md`, `delphi-conventions.md` ("Few units" içindeki katman sınırı maddesi); `devexpress-components`, `unidac-data-access`, `tms-vcl-ui`, `fastreport-vcl`, `jedi-integration`, `mormot2-integration` skill girişleri; `AGENTS.md`, `.claude/CLAUDE.md`, `.github/copilot-instructions.md`, `.gemini/rules/project-rules.md` (yanlış klasör listesi de düzeltildi), `.kiro/steering/product.md`, `frameworks.md`, `README.md`, `README.tr-TR.md` ("bağımlılıksız çekirdek" cümlesi kaldırıldı), `src/README.md`, `docs/proje-haritasi.md`. `.claude/rules` ve `.cursor/rules` kopyaları kaynakla birebir.
+
 ### Added — dm.dev: stil renkleri skin'e göre
 
 - `dm.dev`: `StyleRepository`'deki adlandırılmış renkli stiller (`@Danger` ...) skin paletinden yeniden boyanır (`AdliStilleriTopla`/`AdliStilleriBoya`; grid ve TreeList adlandırılmış rengi paletsiz, DevExpress'in sabit tablosundan okuyordu). Yeni `Tdm_dev.StilYaziRengi(stil, açık, koyu)`: stilin yazı rengini skin içerik zeminin parlaklığına göre seçer, skin değişince yeniler (`TSkinRenk.OnChanged`). `dm.dev.pas` ANSI'den UTF-8 BOM'a çevrildi.

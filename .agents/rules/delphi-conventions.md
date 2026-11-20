@@ -301,7 +301,9 @@ Keep apart only what has a reason to be apart, and say the reason in the unit he
 - A form, frame or data module: one DFM per unit is a Delphi limit. Merge dialogs as pages of one form
   instead (the palette editor is a page of the look dialog).
 - A unit another system uses (`rad.desktop.commands` is also the search's catalogue).
-- Layer and vendor boundaries: core (RTL + mORMot) never takes a component or vendor unit.
+- A package boundary: units that must go in different packages (runtime vs design-time, or a
+  package that does not require the vendor the unit uses). Folder alone is no reason: placement is
+  free (`vendor-integration.md`).
 
 When merging, watch identifier shadowing: a later unit in `uses` hides an earlier one's names.
 Measured here: `dxGDIPlusClasses` (needed for SVG pictures) hid `Winapi.GDIPAPI.FontStyleBold`

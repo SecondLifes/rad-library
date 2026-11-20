@@ -96,9 +96,10 @@ the user decide.
 - **Language:** Object Pascal (Delphi 13+; current stable preferred)
 - **Native IDE:** RAD Studio / Delphi
 - **Targets/frameworks:** Win32, Win64, VCL and FMX
-- **Core:** the RTL and mORMot2 only (mORMot is a base dependency, not an
-  optional vendor); every other vendor isolated under `src/vendor/`
-- **Optional integrations:** UniDAC, DevExpress, TMS, FastReport, JEDI JCL/JVCL, mORMot2
+- **Dependencies:** mORMot2 (base); RadKon also requires DevExpress, UniDAC, JCL/JVCL, TMS,
+  Dext and SVGIconImageList. Placement of a unit is a choice, not a rule
+  (`.agents/rules/vendor-integration.md`)
+- **Optional integration:** FastReport
 - **Tests:** DUnitX
 - **Build / Tooling:** MSBuild, dcc32/dcc64, Boss (Package Manager)
 
@@ -108,8 +109,8 @@ the user decide.
   `_`; public routines are `static` class members, never plain functions; examples never define an API.
 - Component classes begin with `TRAD`; runtime/design-time packages stay
   separate.
-- Project paths live under `src/`, tests under `src/test/`, vendor adapters
-  under `src/vendor/`; test filenames append `.test`.
+- Project paths live under `src/` (any subfolder that fits; vendor units may sit in
+  `src/core/`), tests under `src/test/`; test filenames append `.test`.
 - Performance claims require recorded Release Win32/Win64 benchmarks.
 - JEDI and mORMot2 are conditional until locally compiled with Delphi 13+.
 - **Watched Blocks (Required):** EVERYTHING you instantiate with `.Create` (if it is `TObject` and does not have `Owner`) **MUST** have a `try..finally` on the IMMEDIATELY subsequent line.

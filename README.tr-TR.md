@@ -8,11 +8,12 @@ VCL ve FMX hedeflenir.
 
 ## Sözleşme
 
-- Çekirdek harici bağımlılık içermez; vendor entegrasyonları ayrıdır.
+- mORMot2 temel bağımlılıktır; RadKon ayrıca DevExpress, UniDAC, JCL/JVCL,
+  TMS, Dext ve SVGIconImageList gerektirir.
 - Helper unit adları `help.*`, public helper fonksiyon/metotları `_` ile başlar.
 - Component class adları `TRAD` ile başlar; runtime/design-time paketleri ayrıdır.
-- Projeyle ilgili tüm yollar `src/`, testler `src/test/`, vendor adaptörleri
-  `src/vendor/` altındadır.
+- Projeyle ilgili tüm yollar `src/`, testler `src/test/` altındadır. Birim
+  hangi klasöre uyuyorsa oraya konur.
 - Test dosya adı kaynak dosya adına `.test` eklenerek oluşturulur.
 - Public metotlar başarı, sınır ve hata yolu DUnitX testleri gerektirir.
 - Performans iddiaları kayıtlı Release Win32/Win64 benchmark gerektirir.

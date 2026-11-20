@@ -7,9 +7,8 @@ description: Design or review optional mORMot2 integration boundaries for RAD Li
 
 **mORMot2 is a base dependency of this library, not an optional vendor.**
 `src/core/` calls it directly — no adapter, no conditional compilation, no
-justification needed. The `src/vendor/` isolation rule applies to UniDAC,
-DevExpress, TMS, FastReport and JEDI; it never applied to mORMot, though this
-file used to say otherwise. See `.agents/rules/vendor-integration.md`.
+justification needed. Placement of any unit is a choice, not a rule; see
+`.agents/rules/vendor-integration.md`.
 
 Upstream validation evidence available during kit creation covered Delphi
 through 12.3, so Delphi 13+ compatibility remains conditional until locally

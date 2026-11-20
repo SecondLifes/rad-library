@@ -70,10 +70,10 @@ silently; user decides.
 - Helper units use `help.*`; public helper methods start with `_`; public routines are `static` class members.
 - Component classes start with `TRAD`; runtime/design-time packages are
   separate.
-- Use `src/test/` for `.test.pas` units and `src/vendor/` for optional
-  UniDAC, DevExpress, TMS, FastReport, JEDI and mORMot2 adapters.
-- Target Win32/Win64 with VCL/FMX; the core depends only on the RTL and
-  mORMot2, and no other vendor.
+- Use `src/test/` for `.test.pas` units; place other units in whichever
+  `src/` folder fits (placement is a choice, not a rule).
+- Target Win32/Win64 with VCL/FMX. mORMot2 is a base dependency; RadKon also
+  requires DevExpress, UniDAC, JCL/JVCL, TMS, Dext and SVGIconImageList.
 - Examples never authorize invented APIs. JEDI/mORMot2 remain conditional
   until Delphi 13+ compilation succeeds.
 
@@ -122,7 +122,7 @@ silently; user decides.
 ## Layered Architecture
 
 ```
-Library layout → src/core/ src/helpers/ src/components/ src/test/ src/vendor/
+Library layout → src/core/ src/component/ src/packages/ src/test/ src/vendor/
 Domain → Entities, Value Objects, Interfaces
 Application → Services, Use Cases, DTOs
 Infrastructure → Repositories (FireDAC/UniDAC), APIs
@@ -134,7 +134,8 @@ Rule: `Presentation → Application → Domain ← Infrastructure`
 ## Frameworks
 
 - Delphi 13+, Win32/Win64, VCL/FMX, DUnitX.
-- Dependency-free core; optional integrations live under `src/vendor/`.
+- mORMot2 is a base dependency; RadKon also requires DevExpress, UniDAC, JCL/JVCL, TMS, Dext and
+  SVGIconImageList. Unit placement is free (`.agents/rules/vendor-integration.md`).
 - Skills: `vcl-component-architecture`, `fmx-component-architecture`,
   `unidac-data-access`, `devexpress-components`, `tms-vcl-ui`,
   `fastreport-vcl`, `jedi-integration`, `mormot2-integration`.

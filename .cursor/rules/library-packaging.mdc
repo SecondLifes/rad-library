@@ -9,11 +9,11 @@ alwaysApply: false
 Use these rules when structuring, versioning, or releasing a reusable
 Delphi library or component package.
 
-RAD Library targets Delphi 13+ Win32/Win64. The core depends only on the RTL
-and mORMot2; every OTHER vendor stays optional and isolated.
-All project packages belong under `src/`; optional vendor packages belong
-under `src/vendor/`. VCL and FMX component packages follow
-`component-patterns.md`.
+RAD Library targets Delphi 13+ Win32/Win64. mORMot2 is a base dependency, and
+RadKon also requires DevExpress, UniDAC, JCL/JVCL, TMS, Dext and
+SVGIconImageList. All project packages belong under `src/`; where a unit goes
+inside it is a choice, not a rule (`vendor-integration.md`). VCL and FMX
+component packages follow `component-patterns.md`.
 
 ## Package layout
 

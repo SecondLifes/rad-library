@@ -20,6 +20,6 @@ alwaysApply: true
   `csDesigning`, `csLoading` and `csDestroying`.
 - VCL/FMX UI state is main-thread-only. Marshal background callbacks.
 - Compile-check applicable runtime/design-time package pairs for Win32 and
-  Win64. Treat framework-specific code as separate from the core (which
-  depends on the RTL and mORMot2, and nothing else).
+  Win64. A unit's folder is a choice, not a rule; what it `uses` decides
+  which package can contain it (`vendor-integration.md`).
 - Visual design lives in the DFM (user rule 2026-11-01): forms, frames, dialogs and their static layout/controls are authored in `.dfm`; code creates only data-driven parts (one editor per runtime definition). Code-built UI hit `csLoading`/nil-root traps twice in this kit and cannot be opened in the IDE designer.

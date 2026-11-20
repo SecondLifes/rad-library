@@ -62,13 +62,13 @@ This is a **Delphi (Object Pascal) library development** project that follows SO
 
 ## General Guidelines
 
-- Target Win32/Win64, VCL and FMX; the core depends only on the RTL and
-  mORMot2, and no other vendor.
+- Target Win32/Win64, VCL and FMX. mORMot2 is a base dependency; RadKon also
+  requires DevExpress, UniDAC, JCL/JVCL, TMS, Dext and SVGIconImageList.
 - Helper units use `help.*`; public helper methods begin with `_`; public routines are `static` class members.
 - Component classes begin with `TRAD`; keep runtime/design-time packages
   separate.
-- Put tests in `src/test/` with `.test.pas` filenames and optional vendor
-  adapters in `src/vendor/`.
+- Put tests in `src/test/` with `.test.pas` filenames. Place other units in
+  whichever `src/` folder fits; placement is a choice, not a rule.
 - Do not infer APIs from examples. Treat JEDI/mORMot2 as conditional until
   Delphi 13+ compilation passes.
 
@@ -147,7 +147,7 @@ var
 ## Design Patterns
 
 When creating new features, follow the appropriate structure:
-- **Library layout:** `src/core/`, `src/component/`, `src/packages/`, `src/test/`, `src/vendor/` — helper units live in `src/core/` as `help.*.pas`, there is no separate helpers folder
+- **Library layout:** `src/core/`, `src/component/`, `src/packages/`, `src/test/`, `src/vendor/` — helper units live in `src/core/` as `help.*.pas`, there is no separate helpers folder; vendor units may sit in any of these folders
 - **Application layering:** Domain (Entities, Interfaces) / Application (Services, DTOs) / Infrastructure (Repositories — FireDAC/UniDAC) / Presentation (VCL Forms)
 
 ## What NOT to generate

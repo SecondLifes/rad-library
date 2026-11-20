@@ -5,9 +5,9 @@ description: "Standards for using DevExpress VCL components (TcxGrid, TdxLayoutC
 
 # DevExpress Components — Skill
 
-Use this skill for an approved optional DevExpress adapter/component under
-`src/vendor/`. The core must not reference DevExpress. (The core does depend
-on the RTL and mORMot2 - that is the only exception, see `.agents/rules/vendor-integration.md`.)
+Use this skill for DevExpress code in this library. RadKon requires DevExpress.
+Place the unit wherever it fits; `src/core/` already holds vendor units and that is
+not a defect (`.agents/rules/vendor-integration.md`).
 
 ## When to Use
 

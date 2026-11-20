@@ -5,9 +5,9 @@ description: "Standards for FastReport VCL reporting — TfrxReport/TfrxDBDataSe
 
 # FastReport VCL — Skill
 
-Use this skill for an approved optional **FastReport VCL** integration under
-`src/vendor/`. The core must not reference FastReport. (The core does depend
-on the RTL and mORMot2 - that is the only exception, see `.agents/rules/vendor-integration.md`.)
+Use this skill for an approved **FastReport VCL** integration (RadKon does not
+require FastReport today, so adding it adds a package dependency). Place the unit wherever it fits; `src/core/` already holds vendor units and that is
+not a defect (`.agents/rules/vendor-integration.md`).
 
 > **Commercial dependency:** FastReport VCL is a paid product (an embedded
 > edition has shipped with some RAD Studio SKUs — verify what the project's

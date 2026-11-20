@@ -10,7 +10,7 @@ this kit's rules were themselves derived from (see `ACKNOWLEDGMENTS.md`).
 
 ```text
 src/
-├── core/        reusable library code (RTL + mORMot2 only) — help.*.pas units
+├── core/        reusable library code (mORMot2, plus vendor units where they fit) — help.*.pas units
 │                (help.date, help.rtti, help.str, Help.DB, Help.uni, Help.vcl)
 │                plus rad.*.pas core units (rad.cache, rad.cmd, rad.eventbus,
 │                rad.permission, rad.sqlfilter, rad.customfield, rad.script, rad.script.override (+ vendor/tms: rad.script.engine/hooks/jobs/facade/commands/typedhooks/dev/uni, tasarımcı: rad.script.design/.bar/.tools, IDE: rad.script.ide/.newscript/.packages; giriş birimleri rad.scripting (ERP) ve rad.scripting.kp (KP)), rad.thread, rad.utils,

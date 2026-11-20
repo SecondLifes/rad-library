@@ -8,11 +8,12 @@ preferred), Win32/Win64, VCL and FMX.
 
 ## Contract
 
-- Dependency-free core; optional vendor integrations are isolated.
+- mORMot2 is a base dependency; RadKon also requires DevExpress, UniDAC,
+  JCL/JVCL, TMS, Dext and SVGIconImageList.
 - Helper units use `help.*`; public helper functions/methods begin with `_`.
 - Component classes use `TRAD`; runtime/design-time packages are separate.
-- All project paths live under `src/`; tests under `src/test/`, vendor
-  adapters under `src/vendor/`.
+- All project paths live under `src/`; tests under `src/test/`. A unit goes
+  in whichever folder fits it.
 - Test filenames append `.test` to their source filename.
 - Public methods need success, boundary and error-path DUnitX coverage.
 - Performance claims require recorded Release Win32/Win64 benchmarks.

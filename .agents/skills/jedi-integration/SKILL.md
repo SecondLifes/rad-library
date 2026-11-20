@@ -13,7 +13,8 @@ version compiles with Delphi 13+.
 1. Read `.agents/rules/vendor-integration.md`.
 2. Determine whether the feature needs JCL, JVCL or both.
 3. Read the corresponding reference.
-4. Keep the integration under `src/vendor/` and out of the core.
+4. Place the unit wherever it fits (`.agents/rules/vendor-integration.md`); RadKon
+   already requires `Jcl`, `JvCore` and `JvStdCtrls`.
 5. Record installed versions and run Win32/Win64 compile/tests before
    changing status from conditional to verified.
 

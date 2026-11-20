@@ -31,6 +31,8 @@ type
     [Test]
     procedure KoleksiyondaSvgDegisince_YenidenDolar;
     [Test]
+    procedure BozukSvg_ListeYarimKalmaz;
+    [Test]
     procedure KoleksiyonSirasiDegisince_AyniNumaraAyniIkon;
     [Test]
     procedure SanalListeNumarasiEskiyse_AdlaDogruIkon;
@@ -131,6 +133,21 @@ begin
   Assert.AreEqual(3, FListe.Count);
   Assert.AreEqual('yesil', FListe.GetNameByIndex(1));
   Assert.IsTrue(FListe.IsVectorImage(1));
+end;
+
+procedure TRadSvgImageListTests.BozukSvg_ListeYarimKalmaz;
+begin
+  // SRC-16: ortadaki bir SVG okunamazsa liste yarım kalmamalı; bulunamayan öğe gibi boş yer tutar.
+  FListe.Source := FSanal;
+  try
+    FKoleksiyon.SVGIconItems[1].SVGText := '<svg bozuk';
+  except
+    on Exception do ;   // koleksiyonun kendisi reddederse metin değişmemiştir; test yine anlamlı
+  end;
+  FListe.Yenile;
+  Assert.AreEqual(3, FListe.Count, 'bütün öğeler yerinde');
+  Assert.AreEqual('mavi', FListe.GetNameByIndex(2), 'bozuk öğeden sonrakiler de eklendi');
+  Assert.IsTrue(FListe.IsVectorImage(2));
 end;
 
 procedure TRadSvgImageListTests.KoleksiyonSirasiDegisince_AyniNumaraAyniIkon;

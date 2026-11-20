@@ -124,7 +124,8 @@ type
     // Durum — TInterlocked ile erişilen bayraklar (0/1)
     FCancelledInt : Integer;
     FSuccessInt   : Integer;
-    FRunningInt   : Integer;  // Aynı zamanda çift-başlatma korumasında kullanılır
+    FRunningInt   : Integer;  // Şu anda çalışıyor mu (bitişte 0'a döner)
+    FClaimedInt   : Integer;  // Tek kullanımlık kapı: ilk Start/Wait alır, hiç geri verilmez
     FDoneInt      : Integer;
     FTimedOutInt  : Integer;
     FProgress    : Integer;
@@ -158,6 +159,7 @@ type
     procedure InitCOM;
     procedure UninitCOM;
     procedure DoFree;
+    procedure Claim;
     procedure RunBackground(AWait: Boolean);
     function  GetProgress: Integer;
     function  GetProgressMsg: string;
@@ -470,15 +472,19 @@ begin
   TThread.Queue(nil, procedure begin Self.Free end);
 end;
 
+// Çift-başlatma koruması: aynı TRadTask'ı ikinci kez Start/Wait etmek programlama hatasıdır.
+// Kapı Before'dan ve zaman damgasından ÖNCE alınır ve bitişte geri verilmez: eskiden FRunningInt
+// bitişte sıfırlanıyordu, OnFinally'den Start serbest kalmak üzere olan nesnede ikinci iş başlatırdı.
+// İlk görevin sahipliğini bozmamak için burada Free ÇAĞRILMAZ; hata ikinci çağrıya yayılır.
+procedure TRadTask.Claim;
+begin
+  if TInterlocked.CompareExchange(FClaimedInt, 1, 0) <> 0 then
+    raise ERadTaskAlreadyStarted.CreateFmt('Task [%s] zaten çalışıyor veya başlatıldı', [FName]);
+end;
+
 procedure TRadTask.RunBackground(AWait: Boolean);
 begin
-  // Çift-başlatma koruması: aynı TRadTask'ı ikinci kez Start/Wait etmek
-  // programlama hatasıdır — ilk çalışan görevin ownership'ini bozmamak için
-  // burada Free ÇAĞRILMAZ, hata çağırana (ikinci, hatalı çağrıya) senkron
-  // olarak yayılır.
-  if TInterlocked.CompareExchange(FRunningInt, 1, 0) <> 0 then
-    raise ERadTaskAlreadyStarted.CreateFmt('Task [%s] zaten çalışıyor veya başlatıldı', [FName]);
-
+  TInterlocked.Exchange(FRunningInt, 1);
   TInterlocked.Exchange(FDoneInt, 0);
   FRunStartTick := Int64(GetTickCount64);  // cooperative timeout tabanı
   FCancelEvent.ResetEvent;
@@ -545,8 +551,11 @@ begin
       // main thread'de kesin tamamlanmış olur; tamamlanma sinyali ancak
       // ONDAN SONRA set edilir (bkz. bug #4 düzeltmesi).
       FireCallback(FOnFinally, False);
-      FCompletedEvent.SetEvent;
+      // COM temizliği SetEvent'ten ÖNCE: Wait sinyali alınca nesneyi Free eder, sonrasında
+      // Self'e dokunmak serbest belleğe yazmak olur. SetEvent Self üzerindeki son iş;
+      // AWait closure çerçevesinde, Self'te değil.
       UninitCOM;
+      FCompletedEvent.SetEvent;
       if not AWait then DoFree;
     end;
   end).Start;
@@ -558,6 +567,7 @@ procedure TRadTask.Start;
 var
   Msg: TMsg;
 begin
+  Claim;
   FStartTime := Now;
 
   // Before — UI thread'de senkron, background başlamadan önce
@@ -576,6 +586,7 @@ end;
 
 procedure TRadTask.Wait;
 begin
+  Claim;
   FStartTime := Now;
 
   // Before — UI thread'de senkron

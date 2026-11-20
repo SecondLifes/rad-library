@@ -319,6 +319,9 @@ end;
 **Dikkat:**
 - Anahtar `Kullanıcı\Ad` biçimindedir; `\` ile ayrılmış her parça bir klasördür: `emrah\TfrmCari` →
   `Folder\emrah\TfrmCari.state`. Masaüstünün şirket düzeni kullanıcısız `desktop\base` anahtarındadır.
+- **Dosya adları bire birdir:** Windows'un kabul etmediği karakterler, `%`, sondaki nokta ve boşluk `%XX` olur;
+  ayrılmış ad (`CON`...) başına `%` alır. `Ops:EU` ile `Ops_EU` artık ayrı dosyadır. 2026-11-20'den önce bu
+  karakterleri içeren anahtarların eski dosyası okunmaz (bir kez varsayılana döner).
 - Dosyaya yazılamazsa (exe Program Files altında, `Folder` göreli) kayıt yazılmaz, yalnız loglanır.
 - Kapanışta DataModule formlardan önce yok edilirse, açık formlar o anda kaydedilir. DB'ye yazıyorsanız
   bağlantı DFM'de `TRadAppStorage`'dan **önce** gelmeli; bileşenler ters sırada yok edilir.
@@ -487,7 +490,7 @@ Cn.WithQuery('SELECT * FROM cari',
 | `InTransaction` | `procedure InTransaction(AProc: TProc);` / `function InTransaction(AFunc: TFunc<Boolean>): Boolean;` | Başarıda commit; hata olursa ya da `False` dönerse rollback. |
 | `WithSavepoint` | `procedure WithSavepoint(const AName: string; AProc: TProc);` | Savepoint açar; hata olursa o noktaya geri döner. |
 | `ExecBatch` | `procedure ExecBatch(const ASQLList: array of string); overload;` ve `(const ASQLList: array of string; const AParamsList: array of TArray<Variant>)` | Cümleleri tek transaction'da çalıştırır. |
-| `ExecAsync` | `function ExecAsync(const ASQL: string): TRadTask;` | Klonlanmış bağlantıda çalışır; `.Start` sizin işiniz. |
+| `ExecAsync` | `function ExecAsync(const ASQL: string): TRadTask;` | Bağlantı ayarlarının kopyasıyla açılan **ayrı bir sunucu oturumunda** çalışır (işlem dışı); `.Start` sizin işiniz. |
 | `AuditUser` | `string` | `sys_audit_log.kullanici` kolonuna yazılan kullanıcı. |
 | `Setting` | `TRadConnectionSetting` | `Audit` (`auNone`/`auChange`/`auFull`), `DBSettingTable`, `DBVersionField`, `MigrateDBFolder(AFolder)`. |
 | `IDGenerator`, `CmdExecutor`, `GlobalEvent` | yayımlanmış olaylar | ID üretimi, AutoValue komutu, her dataset olayı. |
@@ -516,7 +519,7 @@ S := Cn.NewQuery.Text('SELECT ad FROM cari WHERE id = :id').Param('id', 7).Scala
 | `BindDoc(const ADoc: TDocVariantData)` | mORMot belgesindeki değerleri parametrelere bağlar. |
 | `CachedMode(AEnabled: Boolean = True)` | `CachedUpdates` ve `DMLRefresh` açar. |
 | `ScalarInt(ADefault: Integer = 0)`, `ScalarStr`... | `Open`, değeri okur, `Close` ve **`Free`**. |
-| `OpenSelf`, `OpenAsync: TRadTask`, `ExecAsync` | |
+| `OpenSelf`, `OpenAsync: TRadTask`, `ExecAsync` | `OpenAsync`: sorguyu kaynak bağlantının ayrı bir oturumunda (sorgunun sahip olduğu klon) arka planda açar; bitene kadar bağlı kontroller kapalıdır. `ExecAsync`: SQL ve parametrelerin anlık kopyasını ayrı oturumda çalıştırır. |
 | `Each(AProc: TProc)`, `ToDocList` | Satırları gezer (görsel kontroller kapalı). |
 | `FiltreApply(const AValue: Variant)`, `FiltreClear` | `Setting.Filters`'tan `FilterSQL` üretir. |
 | `Setting: TRadQuerySetting` | `EventHandlers`, `AutoValues`, `Filters`, `Commands`, `DeleteConfirm`, `LoadPermission(AScope, IPermission)`. |
@@ -530,7 +533,12 @@ S := Cn.NewQuery.Text('SELECT ad FROM cari WHERE id = :id').Param('id', 7).Scala
 - `Scalar*` metotlarını DFM'deki bir sorguda **kullanmayın**: sorguyu serbest bırakır.
 - `FiltreApply` değerleri SQL metnine gömer, parametre kullanmaz. Kullanıcı girdisi için `rad.sqlfilter` kullanın.
 - `Setting.Commands` içindeki `rcNoInsert`, `rcNoEdit`, `rcNoDelete` `rad.db`'de uygulanmaz; yalnız düğme görünürlüğünü etkiler (`help.Dev`).
-- DOĞRULANMADI / risk: `OpenAsync` worker'da sorgunun bağlantısını klonlanmış bir bağlantıyla değiştiriyor; başarılı durumda o bağlantı serbest bırakılmıyor gibi görünüyor.
+- **`OpenAsync`:**
+  - Dönen görevi mutlaka başlatın; başlatılmazsa kontroller kapalı kalır.
+  - Görev sürerken sorguyu serbest bırakmayın. İkinci çağrı `EDatabaseError` fırlatır.
+  - Sorgu bundan sonra kendi klonunda açık kalır; işlem yardımcıları (`AsCn`) kaynak bağlantıyı kullanır.
+  - `Before/AfterOpen` olayları arka plan iş parçacığında çalışır; VCL'e dokunmayın.
+- **Async ve işlem:** `ExecAsync`/`OpenAsync` ayrı oturumda çalışır, açık transaction'ınızın parçası değildir.
 
 ### TRadUnitOfWork — tek transaction'da toplu kayıt (`rad.db`)
 
@@ -543,6 +551,7 @@ if not Uow.Commit then ...   // bağlantı yoksa ya da iş yoksa False; hata olu
 ```
 
 - **Üyeler:** `RegisterDataSet(ADataSet; AAction: TRadWorkAction)`, `RegisterSQL`, `Commit: Boolean`, `Rollback`, `Clear`, `Run(AProc)`, `InWork`, `InCommit`, `Connection`.
+- **Bağlantı denetimi:** `RegisterDataSet`, başka bir bağlantıdaki DAC veri kümesini `EDatabaseError` ile reddeder (o küme işlemin dışında commit ederdi). Bağlantısız veri kümeleri serbesttir. `Connection` atanmamışsa denetim yapılmaz.
 - **İşlem sınırı (`Commit`, `Run`):** açık işlem yoksa açar ve bitirir. Açık işlem varsa (testin ya da çağıranın) savepoint ile katılır: o işlemi commit etmez, hata olunca yalnız kendi işini geri alır.
 - **`Run(AProc)`:** kodla yazan servisler için. Blok aynı işlem sınırında çalışır; iç içe çağrılabilir. Kayıtlı işlere dokunmaz.
 
@@ -1120,6 +1129,11 @@ TRadScriptingKp.Kapat;
   - Her tetiklemede yeni bir motor yaratılır.
   - KP'de `Msg.Soru` her zaman `False` döner.
 - **Paket değişince:** KP'ye haber vermek hostun işidir. Yönetici tarafı `script.paket.degisti` kanalına yayın yapar, KP de `Yenile` çağırır.
+- **Yenileme ve kapanış:**
+  - `Yenile` çalışan script'i beklemez; o script kendi paket kopyasıyla biter.
+  - `Kapat` çalışan script'lerin bitmesini bekler (süre sınırı + 5 sn; sınır yoksa 30 sn). Süre dolarsa bağlam serbest bırakılmaz, sızar ama çökme olmaz.
+  - `TRadScriptJobs.WaitIdle(ms)` aynı beklemeyi elle yapar.
+  - Olaylar (`OnError`, `OnRun`...) `Start` anında kopyalanır; sonradan atanan bir sonraki `Start`'ta geçerli olur.
 - DOĞRULANMADI: KP bütün görevlere aynı bağlantıyı veriyor, oysa görevler ayrı iş parçacıklarında çalışıyor. İş parçacığı başına bağlantı hostun sorumluluğu; kod bağlantıyı klonlamıyor.
 
 ### Masaüstü widget script'leri
@@ -1259,6 +1273,7 @@ Cfg.SaveIfNeeded;                       // içerik değişmediyse yazmaz
 
 - **Dikkat:**
   - **Açılış:** dosya adı `<exe>.setting.json`; dosya varsa açılışta yüklenir. Dosya bozuksa `ERadConfig` fırlatır ve otomatik kaydı kapatır.
+  - **`LoadFromFile`:** başarısız yükleme (dosya var ama okunamıyor) yazma hedefini ve biçimi değiştirmez, `False` döner. Olmayan ya da boş dosya hedef olur (ilk `SaveIfNeeded` oluşturur). Biçim (INI/YAML/JSON) her başarılı yüklemede o dosyadan alınır.
   - **Kapanış:** `Destroy` kaydetmez. Kapanışta `SaveIfNeeded`'i siz çağırın.
   - **`Json` özelliği** bir anlık kopya döner; kopyadaki değişiklik kaybolur.
 
@@ -1328,6 +1343,7 @@ Sub.Unsubscribe;          // ya da WaitAndUnsubscribe(ATimeoutMs): çalışan te
   - **Tipler:** `Subscribe<T>` ve `Publish<T>` yalnız record tipleriyle çalışır.
   - **Abone türleri karışmaz:** generic, dinamik ve JSON aboneleri yalnız kendi türlerindeki yayını alır.
   - **`UnsubscribeChannel`** joker desenli abonelikleri silmez.
+  - **Debounce:** abone başına tek zamanlayıcı; yoğun yayında thread sayısı artmaz. Sessizlikten sonra en son değer bir kez teslim edilir.
   - **Deprecated:** `ChannelBus` fonksiyonu; yerine `TChannelBus.Global`.
 
 ### rad.thread — TRadTask
@@ -1347,7 +1363,7 @@ TRadTask.Create(procedure(t: TRadTask) begin t.StepResult := TValue.From<Integer
 
 - **Dikkat:**
   - **Ömür:** `Start` ve `Wait` görevi kendiliğinden serbest bırakır. `Free` çağırmayın, referansı sonra kullanmayın.
-  - **Hatalı kullanım:** ikinci kez başlatmak `ERadTaskAlreadyStarted`, `Create(nil)` `ERadTaskInvalidArgument` fırlatır.
+  - **Hatalı kullanım:** ikinci kez başlatmak (bitişten sonra ya da `OnFinally` içinden de) `ERadTaskAlreadyStarted` fırlatır; `Before` ikinci kez çalışmaz. `Create(nil)` `ERadTaskInvalidArgument` fırlatır.
   - **Zaman aşımı:** iş kendisi kontrol ederek durur. Süre dolunca `OnCancel` değil `OnTimeout` çalışır.
   - **Veri:** `StepResult` kilitsizdir, yalnız pipeline içinde kullanın; `Data` kilitlidir.
   - **`WhenAll`:** başlatılmamış bir görev döner ve verilen görevleri kendisi başlatır; onları ayrıca başlatmayın.
@@ -1367,7 +1383,8 @@ S := Workers.GetJobStatus(Id);
 - **Dikkat:**
   - **Ömür:** `Workers` global bir nesnedir, birim kendisi oluşturup serbest bırakır.
   - **Veri kopyalanmaz:** `Post`'a verilen `IDocDict` kopyalanmaz; gerekiyorsa kopyasını verin.
-  - **`MaxWorkers`:** değiştirmek havuzu baştan kurar, ucuz değildir.
+  - **`MaxWorkers`:** değiştirmek yeni bir havuz kurar, ucuz değildir. Eski havuz kuyruğundaki işleri bitirir ve `Workers` yok edilene kadar yaşar; çok sık değiştirmeyin.
+  - **`WaitJob`:** iş zaten bittiyse hemen `True`; iptal edilmiş ya da bilinmeyen id için hemen `False`. `PostMainThread` işlerini de bekler (ana iş parçacığında `AMsgWait = True` verin, yoksa iş hiç çalışamaz). Birden çok bekleyen aynı işi bekleyebilir.
   - **Durum tablosu:** yüksek hacimde `Clear` çağırın, kendiliğinden temizlenmez.
   - **COM:** COM kullanan sürücüler için `ComInitPerWorker := True`.
   - DOĞRULANMADI: örnek maskedeki `*/5` ve `?` söz dizimi çalıştırılarak denenmedi.
@@ -1424,5 +1441,4 @@ Düzeltilen satırı buradan ve ilgili bölümden silin.
 |---|---|---|
 | `rad.rtl` `TRadActionList.OnSave` | Bildirilmiş ama hiç çağrılmıyor. | — |
 | `rad.searchexpr` | Hiçbir pakette değil. | Kaynak olarak ekleyin. |
-| `rad.db` `TRadQuery.OpenAsync` | DOĞRULANMADI: klonlanan bağlantı başarılı durumda serbest bırakılmıyor gibi. | Uzun süre çalışan uygulamada izleyin. |
 | `rad.scripting.kp` | DOĞRULANMADI: bütün görevler aynı bağlantıyı paylaşıyor. | İş parçacığı başına bağlantı hostta. |

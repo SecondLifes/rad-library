@@ -746,6 +746,66 @@ begin
   end;
 end;
 
+// SRC-03: Refresh/Stop/Free sırasında çalışan script'in paketi ve görev nesnesi yaşamalı.
+procedure TestJobsLifetime;
+var
+  LBus: TChannelBus;
+  LWorkers: TRadWorkers;
+  LJobs: TRadScriptJobs;
+  P: TRadScriptPackage;
+  LLogger: TLogger;
+  LErrors: Integer;
+  SW: TStopwatch;
+  LFreeMs: Int64;
+
+  procedure BekleLog(const AText: string);
+  begin
+    SW := TStopwatch.StartNew;
+    while (SW.ElapsedMilliseconds < 2000) and (Pos(AText, Logged) = 0) do Sleep(10);
+  end;
+
+begin
+  Writeln('--- J: KP gorevleri yasam dongusu');
+  Hazirla;
+  LLogger := TLogger.Create(nil);
+  LBus := TChannelBus.Create;
+  LWorkers := TRadWorkers.Create(1, 4);
+  try
+    P := GStore.AddPackage('kp2', 1);
+    P.AddScript('Uzun', skEvent, 'uzun.kanal',
+      'procedure Calistir(Olay: TRadScriptEvent); begin Log.Add(''bas:'' + Olay.ScriptCode); Log.Wait(500); Log.Add(''son''); end;');
+    LErrors := 0;
+    LJobs := TRadScriptJobs.Create(GStoreIntf, LBus, LWorkers, 5000);
+    try
+      LJobs.OnPrepare := procedure(AEngine: TRadScriptEngine) begin AEngine.Expose('Log', LLogger); end;
+      LJobs.OnError := procedure(AScript: TRadScript; E: Exception) begin TInterlocked.Increment(LErrors); end;
+      LJobs.Start;
+      LBus.Publish('uzun.kanal', DocDict('{}'));
+      BekleLog('bas:Uzun');
+      SW := TStopwatch.StartNew;
+      LJobs.Refresh;   // eski paketler çalışan script'in elinde; Refresh beklemez
+      Kontrol('J14 Refresh calisan script''i beklemez', SW.ElapsedMilliseconds < 300, SW.ElapsedMilliseconds.ToString);
+      BekleLog('son');
+      Kontrol('J14b eski nesil script''i hatasiz bitti', (Pos('son', Logged) > 0) and (LErrors = 0), Logged);
+      GLog.Clear;
+      LBus.Publish('uzun.kanal', DocDict('{}'));
+      BekleLog('bas:Uzun');
+      Kontrol('J14c yeni nesil calisiyor', Pos('bas:Uzun', Logged) > 0, Logged);
+    finally
+      SW := TStopwatch.StartNew;
+      LJobs.Free;      // çalışan script bitmeden bağlam serbest kalmamalı
+      LFreeMs := SW.ElapsedMilliseconds;
+    end;
+    Kontrol('J14d Free calisan script''in bitmesini bekler', Pos('son', Logged) > 0,
+      'free=' + LFreeMs.ToString + 'ms log=' + Logged);
+  finally
+    LWorkers.Free;
+    LBus.Free;
+    LLogger.Free;
+    Temizle;
+  end;
+end;
+
 begin
   ReportMemoryLeaksOnShutdown := True;
   GLog := TStringList.Create;
@@ -763,6 +823,7 @@ begin
       TestZamanAsimi;
       TestOlcum;
       TestJobs;
+      TestJobsLifetime;
     except
       on E: Exception do
       begin

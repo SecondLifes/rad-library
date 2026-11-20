@@ -23,9 +23,9 @@ type
     procedure CalistirVeGuvenliCalistir;
 
     [Test]
-    [TestCase('Buyuk Kucuk Harf Duyarsizlik 1 - Kucuk Harf', 'getid')]
-    [TestCase('Buyuk Kucuk Harf Duyarsizlik 2 - Buyuk Harf', 'GETID')]
-    [TestCase('Buyuk Kucuk Harf Duyarsizlik 3 - Karisik Harf', 'GetId')]
+    [NamedTestCase('Buyuk Kucuk Harf Duyarsizlik 1 - Kucuk Harf', 'getid')]
+    [NamedTestCase('Buyuk Kucuk Harf Duyarsizlik 2 - Buyuk Harf', 'GETID')]
+    [NamedTestCase('Buyuk Kucuk Harf Duyarsizlik 3 - Karisik Harf', 'GetId')]
     procedure AnahtarBuyukKucukHarfDuyarsiz(const ASorguIsmi: string);
 
     [Test]

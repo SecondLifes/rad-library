@@ -1,4 +1,4 @@
-program ConfigTest;
+﻿program ConfigTest;
 
 {$APPTYPE CONSOLE}
 
@@ -162,6 +162,42 @@ begin
   Chk(not LHata, '19 bos dosya sorunsuz acilir');
 end;
 
+{ SRC-10: bir dosyanın biçimi sonrakine taşınmamalı. SRC-11: var olan ama okunamayan dosyayı doğrudan
+  LoadFromFile ile açmak yazma hedefini o dosyaya çevirmemeli (sonraki kayıt üzerine yazardı). }
+procedure BicimVeHedef;
+var
+  LAyar: TConfigGenel;
+  LIni, LJson, LBozuk: string;
+begin
+  Writeln;
+  Writeln('=== Bicim ve yazma hedefi ===');
+  DosyaSil;
+  LIni := ChangeFileExt(GFile, '.bicim.ini');
+  LJson := ChangeFileExt(GFile, '.bicim.json');
+  LBozuk := ChangeFileExt(GFile, '.bozuk.json');
+  TFile.WriteAllText(LIni, '[Main]' + sLineBreak + 'Depo.DepoAdi=ini' + sLineBreak);
+  TFile.WriteAllText(LJson, '{"Depo":{"DepoAdi":"json"}}');
+  TFile.WriteAllText(LBozuk, '{ bozuk json "');
+  LAyar := TConfigGenel.Create;
+  try
+    Chk(LAyar.LoadFromFile(LIni), '21 INI okunur');
+    Chk(LAyar.LoadFromFile(LJson), '22 JSON okunur');
+    LAyar.Depo.DepoAdi := 'yeni';
+    LAyar.SaveIfNeeded;
+    Chk(TFile.ReadAllText(LJson).TrimLeft.StartsWith('{'), '23 JSON dosyasi JSON olarak kaydedilir (onceki INI bicimi tasinmaz)');
+    Chk(not LAyar.LoadFromFile(LBozuk), '24 bozuk dosya False doner');
+    LAyar.Depo.DepoAdi := 'bir daha';
+    LAyar.SaveIfNeeded;
+    Chk(TFile.ReadAllText(LBozuk) = '{ bozuk json "', '25 okunamayan dosyanin uzerine yazilmadi');
+    Chk(TFile.ReadAllText(LJson).Contains('bir daha'), '26 kayit onceki gecerli dosyaya gider');
+  finally
+    LAyar.Free;
+    TFile.Delete(LIni);
+    TFile.Delete(LJson);
+    TFile.Delete(LBozuk);
+  end;
+end;
+
 begin
   GOk := 0;
   GFail := 0;
@@ -171,6 +207,7 @@ begin
     OmurVeKayit;
     FreeKaydetmez;
     BozukDosya;
+    BicimVeHedef;
   except
     on E: Exception do
     begin

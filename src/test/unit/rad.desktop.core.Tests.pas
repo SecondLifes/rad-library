@@ -37,6 +37,7 @@ type
     [Test] procedure ArrangeIcons_ColumnsSkipFixed;
     [Test] procedure ArrangeIcons_RowsWrapAtRightEdge;
     [Test] procedure IconSize_RoundTrip_ShortcutSpans;
+    [Test] procedure FromJson_WrongTypes_KeepLayout;
     [Test] procedure IconStyle_RoundTrip_AndTwoByTwo;
     [Test] procedure ColorName_RoundTrip_AndCloned;
     [Test] procedure Settings_Palette_RoundTripAsObject;
@@ -977,6 +978,30 @@ begin
   Assert.IsTrue(R[2] = Rect(8, 0, 10, 2), 'topmost first');
   Assert.IsTrue(R[0] = Rect(10, 0, 12, 2), 'then to the right');
   Assert.IsTrue(R[1] = Rect(8, 2, 10, 4), 'the row was full: the next one');
+end;
+
+procedure TDesktopModelTests.FromJson_WrongTypes_KeepLayout;
+const
+  // Geçerli JSON ve şema, ama alan tipi yanlış: eskiden True dönüp düzeni boşaltıyordu (SRC-12).
+  BAD: array[0..2] of RawUtf8 = ('{"schema":1,"groups":{}}', '{"schema":1,"removed":"x"}',
+    '{"schema":1,"settings":[1]}');
+var
+  L: TRadDeskLayout;
+  I: Integer;
+begin
+  L := TRadDeskLayout.Create;
+  try
+    L.AddGroup('Kalsın');
+    for I := Low(BAD) to High(BAD) do
+    begin
+      Assert.IsFalse(L.FromJson(BAD[I]), string(BAD[I]));
+      Assert.AreEqual(1, L.Groups.Count, 'mevcut düzen korunmalı: ' + string(BAD[I]));
+    end;
+    Assert.IsTrue(L.FromJson('{"schema":1}'), 'grupsuz geçerli düzen kabul edilir');
+    Assert.AreEqual(0, L.Groups.Count);
+  finally
+    L.Free;
+  end;
 end;
 
 procedure TDesktopModelTests.IconSize_RoundTrip_ShortcutSpans;

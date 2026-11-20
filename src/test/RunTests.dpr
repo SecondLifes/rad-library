@@ -108,6 +108,9 @@ begin
     stopWatch := TStopWatch.StartNew;
     results := runner.Execute;
     stopWatch.Stop;
+    // Başarısız test süreç koduna yansır: CI ve run_tests.bat bunu okur.
+    if not results.AllPassed then
+      System.ExitCode := 1;
 
     {$IFNDEF CI}
     //if TDUnitX.Options.ConsoleMode <> TDunitXConsoleMode.Off then
@@ -120,7 +123,10 @@ begin
 
   except
     on E: Exception do
+    begin
       System.Writeln(E.ClassName, ': ', E.Message);
+      System.ExitCode := 2;
+    end;
   end;
   {$ENDIF}
 end.

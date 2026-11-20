@@ -15,22 +15,22 @@ type
   THelperDateTestleri = class
   public
     [Test]
-    [TestCase('ISO8601 Gidis-Donus 1','2026,7,4,12,30,0')]
-    [TestCase('ISO8601 Gidis-Donus 2','2000,1,1,0,0,0')]
-    [TestCase('ISO8601 Gidis-Donus 3','2024,2,29,23,59,59')]
+    [NamedTestCase('ISO8601 Gidis-Donus 1','2026,7,4,12,30,0')]
+    [NamedTestCase('ISO8601 Gidis-Donus 2','2000,1,1,0,0,0')]
+    [NamedTestCase('ISO8601 Gidis-Donus 3','2024,2,29,23,59,59')]
     procedure ISO8601GidisDonusTesti(const AYil, AAy, AGun, ASaat, ADakika, ASaniye: Integer);
 
     [Test]
-    [TestCase('Bilesen Erisimi 1','15.03.2026,15,3,2026')]
-    [TestCase('Bilesen Erisimi 2','01.01.2000,1,1,2000')]
-    [TestCase('Bilesen Erisimi 3','31.12.2026,31,12,2026')]
+    [NamedTestCase('Bilesen Erisimi 1','15.03.2026,15,3,2026')]
+    [NamedTestCase('Bilesen Erisimi 2','01.01.2000,1,1,2000')]
+    [NamedTestCase('Bilesen Erisimi 3','31.12.2026,31,12,2026')]
     procedure BilesenErisimiTesti(const ATarihStr: string; const ABeklenenGun, ABeklenenAy, ABeklenenYil: Integer);
 
     [Test]
-    [TestCase('Ceyrek Hesabi 1','15.01.2026,1')]
-    [TestCase('Ceyrek Hesabi 2','15.05.2026,2')]
-    [TestCase('Ceyrek Hesabi 3','15.08.2026,3')]
-    [TestCase('Ceyrek Hesabi 4','15.11.2026,4')]
+    [NamedTestCase('Ceyrek Hesabi 1','15.01.2026,1')]
+    [NamedTestCase('Ceyrek Hesabi 2','15.05.2026,2')]
+    [NamedTestCase('Ceyrek Hesabi 3','15.08.2026,3')]
+    [NamedTestCase('Ceyrek Hesabi 4','15.11.2026,4')]
     procedure CeyrekHesabi(const ATarihStr: string; const ABeklenenCeyrek: Integer);
 
     [Test(true)]
@@ -47,12 +47,12 @@ type
     procedure ArtikYilTesti(const AYil: Integer; const ABeklenenSonuc: Boolean);
 
     [Test]
-    [TestCase('ISO Hafta No 1 (2005-01-01)','2005,1,1,53')]
-    [TestCase('ISO Hafta No 2 (2007-01-01)','2007,1,1,1')]
-    [TestCase('ISO Hafta No 3 (2008-12-29)','2008,12,29,1')]
-    [TestCase('ISO Hafta No 4 (2010-01-03)','2010,1,3,53')]
-    [TestCase('ISO Hafta No 5 (2026-01-01)','2026,1,1,1')]
-    [TestCase('ISO Hafta No 6 (2026-12-31)','2026,12,31,53')]
+    [NamedTestCase('ISO Hafta No 1 (2005-01-01)','2005,1,1,53')]
+    [NamedTestCase('ISO Hafta No 2 (2007-01-01)','2007,1,1,1')]
+    [NamedTestCase('ISO Hafta No 3 (2008-12-29)','2008,12,29,1')]
+    [NamedTestCase('ISO Hafta No 4 (2010-01-03)','2010,1,3,53')]
+    [NamedTestCase('ISO Hafta No 5 (2026-01-01)','2026,1,1,1')]
+    [NamedTestCase('ISO Hafta No 6 (2026-12-31)','2026,12,31,53')]
     procedure ISOHaftaNumarasiTesti(const AYil, AAy, AGun, ABeklenenHafta: Integer);
 
     [Test(true)]
@@ -71,8 +71,8 @@ type
     procedure KarsilastirmaBuyukKucukTesti;
 
     [Test]
-    [TestCase('Ay Ekleme Tasma 1 (31 Ocak + 1 ay)','2026,1,31,2026,2,28')]
-    [TestCase('Ay Ekleme Tasma 2 (31 Mart + 1 ay)','2026,3,31,2026,4,30')]
+    [NamedTestCase('Ay Ekleme Tasma 1 (31 Ocak + 1 ay)','2026,1,31,2026,2,28')]
+    [NamedTestCase('Ay Ekleme Tasma 2 (31 Mart + 1 ay)','2026,3,31,2026,4,30')]
     procedure AyEklemeTesti(const AYil, AAy, AGun, ABeklenenYil, ABeklenenAy, ABeklenenGun: Integer);
 
     [Test]

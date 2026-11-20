@@ -68,6 +68,12 @@ type
     procedure IkinciBaslatmaCagrisiIstisnaFirlatir;
 
     [Test]
+    procedure IkinciBaslatmaBeforeCalistirmaz;
+
+    [Test]
+    procedure OnFinallyIcindenYenidenBaslatmaReddedilir;
+
+    [Test]
     [Category('İptal')]
     procedure AcikIptalIstisnasiHataDegilIptalSayilir;
 
@@ -546,6 +552,71 @@ begin
 
     Assert.IsTrue(IstisnaFirladi, 'İkinci Start çağrısı ERadTaskAlreadyStarted fırlatmadı');
     Assert.IsTrue(GorevBekle(BittiOlay, 5000), 'İlk (geçerli) çalışma tamamlanmadı');
+  finally
+    BittiOlay.Free;
+  end;
+end;
+
+procedure TRadTaskTestleri.IkinciBaslatmaBeforeCalistirmaz;
+var
+  BittiOlay: TEvent;
+  BeforeSayisi: Integer;
+begin
+  // SRC-07: reddedilen ikinci Start, çalışan görevin Before'unu ve başlangıç zamanını değiştirmemeli.
+  BittiOlay := YeniOlay;
+  try
+    BeforeSayisi := 0;
+    var Gorev := TRadTask.Create(procedure(t: TRadTask) begin Sleep(150); end)
+      .Named('CiftBaslatmaBefore')
+      .Before(procedure(t: TRadTask) begin Inc(BeforeSayisi); end)
+      .OnFinally(procedure(t: TRadTask) begin BittiOlay.SetEvent; end);
+    Gorev.Start;
+    Assert.WillRaise(procedure begin Gorev.Start; end, ERadTaskAlreadyStarted);
+    Assert.AreEqual(1, BeforeSayisi, 'Reddedilen ikinci Start Before''u yeniden çalıştırdı');
+    Assert.IsTrue(GorevBekle(BittiOlay, 5000), 'İlk (geçerli) çalışma tamamlanmadı');
+  finally
+    BittiOlay.Free;
+  end;
+end;
+
+procedure TRadTaskTestleri.OnFinallyIcindenYenidenBaslatmaReddedilir;
+var
+  BittiOlay: TEvent;
+  Calisma, Deneme: Integer;
+  Reddedildi: Boolean;
+begin
+  // SRC-07: bitişte tek kullanımlık kapı açılmamalı. OnFinally'den Start, serbest kalmak üzere
+  // olan nesnede ikinci bir iş başlatırdı. Reddedilir; callback istisnası yutulur ve loglanır.
+  BittiOlay := YeniOlay;
+  try
+    Calisma := 0;
+    Deneme := 0;
+    Reddedildi := False;
+    TRadTask.Create(procedure(t: TRadTask) begin TInterlocked.Increment(Calisma); end)
+      .Named('OnFinallyYenidenBaslat')
+      .OnFinally(procedure(t: TRadTask)
+        begin
+          if Deneme = 0 then
+          begin
+            Inc(Deneme);
+            try
+              t.Start;
+            except
+              on ERadTaskAlreadyStarted do Reddedildi := True;
+            end;
+          end;
+          BittiOlay.SetEvent;
+        end)
+      .Start;
+    Assert.IsTrue(GorevBekle(BittiOlay, 5000), 'Görev tamamlanmadı');
+    Assert.IsTrue(Reddedildi, 'OnFinally içinden Start reddedilmedi');
+    var Bos := YeniOlay;   // pompalayarak bekle: ikinci çalışma olacaksa gerçekleşsin
+    try
+      GorevBekle(Bos, 300);
+    finally
+      Bos.Free;
+    end;
+    Assert.AreEqual(1, Calisma, 'OnFinally içinden Start ikinci bir çalışma başlattı');
   finally
     BittiOlay.Free;
   end;

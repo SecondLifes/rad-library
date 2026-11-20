@@ -529,6 +529,7 @@ type
     procedure BindData;
     procedure UnbindData;
     procedure RestoreCursors;
+    procedure UnbindEngine;
     function ParamText(const AValue: Variant): string;
     function Resolve(AInteractive: Boolean; out AInfo: TRadReportInfo): Boolean;
     function PickFromMenu(const AList: TArray<TRadReportInfo>; out AInfo: TRadReportInfo): Boolean;
@@ -1785,13 +1786,22 @@ begin
   end;
 end;
 
+// İmleci geri getirmek görsel bir iş: bir veri kümesinin hatası (sağlayıcı ya da AfterScroll) diğerlerini
+// engellememeli ve dışarı çıkmamalı. Bu yordam finally bloklarından çağrılır; çıkan hata asıl hatayı ezerdi.
+// Bu yüzden her istisna yakalanır ve loglanır (temizlik sınırı, iş kodu değil).
 procedure TRadReportJob.RestoreCursors;
 var
   LMark: TRadReportCursorMark;
 begin
   for LMark in FCursors do
-    if (LMark.Bookmark <> nil) and LMark.DataSet.Active and LMark.DataSet.BookmarkValid(LMark.Bookmark) then
-      LMark.DataSet.GotoBookmark(LMark.Bookmark);
+    try
+      if (LMark.Bookmark <> nil) and LMark.DataSet.Active and LMark.DataSet.BookmarkValid(LMark.Bookmark) then
+        LMark.DataSet.GotoBookmark(LMark.Bookmark);
+    except
+      on E: Exception do
+        OutputDebugString(PChar(Format('rad.reports: %s imleci geri getirilemedi: %s: %s',
+          [LMark.DataSet.Name, E.ClassName, E.Message])));
+    end;
 end;
 
 procedure TRadReportJob.UnbindData;
@@ -1799,13 +1809,23 @@ var
   LMark: TRadReportCursorMark;
 begin
   RestoreCursors;
-  for LMark in FCursors do
-  begin
-    if LMark.Bookmark <> nil then
-      LMark.DataSet.FreeBookmark(LMark.Bookmark);
-    LMark.DataSet.EnableControls;
+  // Her veri kümesi kendi try/finally'sinde: birinin FreeBookmark/EnableControls hatası diğerlerini atlatmasın.
+  try
+    for LMark in FCursors do
+      try
+        if LMark.Bookmark <> nil then
+          LMark.DataSet.FreeBookmark(LMark.Bookmark);
+      finally
+        LMark.DataSet.EnableControls;
+      end;
+  finally
+    FCursors.Clear;
+    UnbindEngine;
   end;
-  FCursors.Clear;
+end;
+
+procedure TRadReportJob.UnbindEngine;
+begin
   if FReport <> nil then
   begin
     // Raporun kendi veri kümesi listesi her çalıştırmada yeniden kurulur; eski çalıştırmadan kalan öğe aynı adlı

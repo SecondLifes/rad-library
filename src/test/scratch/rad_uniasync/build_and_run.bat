@@ -6,7 +6,7 @@ if not exist "%RSVARS%" ( echo [HATA] rsvars yok & exit /b 2 )
 call "%RSVARS%" >nul
 
 if "%MORMOT%"=="" set MORMOT=E:\system\dev\Delphi\src\git\synopse\mORMot2\src
-if "%UNIDAC%"=="" set UNIDAC=C:\01\Devart\UniDAC13\Lib\Win32
+if "%UNIDAC%"=="" set UNIDAC=C:\01\UniDAC\13\Lib\Win32
 if "%DXLIB%"=="" set DXLIB=C:\01\DevExpress\Library\RS37\Win32
 if "%DXRES%"=="" set DXRES=C:\01\DevExpress\Library\Sources\Resources
 if not exist "%UNIDAC%\Uni.dcu" ( echo [HATA] UniDAC bulunamadi: %UNIDAC% & exit /b 4 )

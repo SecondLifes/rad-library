@@ -109,6 +109,7 @@ type
     [Test] procedure Export_RendersDataRows_EveryRun;
     [Test] procedure Design_LoadedTemplate_BandKeepsDataSet;
     [Test] procedure Export_KeepsCursorAndControls;
+    [Test] procedure Export_CursorErrorStillEnablesEveryDataSet;
     [Test] procedure AddToMenu_SubmenuOpen_DoesNotRebuild;
     [Test] procedure AddToMenu_MainMenu_RefreshesOnClick;
   end;
@@ -117,6 +118,20 @@ implementation
 
 uses
   Winapi.Windows, Winapi.Messages, System.UITypes, Vcl.ExtCtrls, rad.reports.manage;
+
+type
+  /// <summary>Kurulunca AfterScroll'da hata verir: imleci geri getirme adımında bir veri kümesinin hata vermesi.</summary>
+  TScrollTrap = class
+  public
+    Armed: Boolean;
+    procedure AfterScroll(ADataSet: TDataSet);
+  end;
+
+procedure TScrollTrap.AfterScroll(ADataSet: TDataSet);
+begin
+  if Armed then
+    raise EDatabaseError.Create('imleç geri getirilemedi');
+end;
 
 type
   /// <summary>Tasarımcı modal açıldığı için çağrı dönmez: zamanlayıcı pencereyi bulur, istenirse kaydeder ve kapatır.
@@ -201,14 +216,46 @@ begin
 end;
 
 class function TTestDb.SchemaPath: string;
+var
+  LDir: string;
 begin
-  // <spec-kits>\rad-library\src\test\RunTests.exe  ->  <spec-kits>\Rad-DB\sql\schema.sql
-  Result := TPath.GetFullPath(TPath.Combine(ExtractFilePath(ParamStr(0)), '..\..\..\Rad-DB\sql\schema.sql'));
+  // <spec-kits>\Rad-DB\sql\schema.sql: exe'nin bulunduğu klasörden yukarı doğru aranır (runner'lar farklı derinlikte).
+  LDir := ExcludeTrailingPathDelimiter(ExtractFilePath(ParamStr(0)));
+  while LDir <> '' do
+  begin
+    Result := TPath.Combine(LDir, 'Rad-DB\sql\schema.sql');
+    if TFile.Exists(Result) then
+      Exit;
+    if ExtractFileDir(LDir) = LDir then
+      Break;
+    LDir := ExtractFileDir(LDir);
+  end;
+  raise Exception.Create('Rad-DB\sql\schema.sql bulunamadı (exe klasöründen yukarı doğru arandı)');
 end;
 
 class function TTestDb.Ready: Boolean;
 begin
   Result := GetEnvironmentVariable('RAPOR_TEST_PGPWD') <> '';
+end;
+
+// ASince'ten sonraki ilk tablo/fonksiyon/görünüm tanımının yeri; yoksa metnin sonu.
+function NextObjectAfter(const AText: string; ASince: Integer): Integer;
+const
+  CStarts: array[0..3] of string = (#10 + 'CREATE TABLE ', #10 + 'CREATE OR REPLACE ', #10 + 'CREATE FUNCTION ',
+    #10 + 'CREATE VIEW ');
+var
+  S: string;
+  P: Integer;
+begin
+  Result := Length(AText);
+  if ASince < 0 then
+    Exit;
+  for S in CStarts do
+  begin
+    P := AText.IndexOf(S, ASince + 1);
+    if (P >= 0) and (P < Result) then
+      Result := P;
+  end;
 end;
 
 class procedure TTestDb.Open;
@@ -230,10 +277,12 @@ begin
   end;
   FConnection := NewConnection(FName);
   LAll := TFile.ReadAllText(SchemaPath, TEncoding.UTF8);
-  // yalnız rapor ve rapor_surum: 'CREATE TABLE rapor (' öncesindeki yorumdan 'CREATE TABLE sys_audit_log' öncesine kadar
+  // yalnız rapor ve rapor_surum: 'CREATE TABLE rapor (' öncesindeki yorumdan rapor_surum'dan sonraki ilk tablo ya da
+  // fonksiyonun yorumuna kadar. Bitişi sabit bir tablo adına bağlamak kırıldı: Rad-DB araya sys_ayar ve kasa tablosuna
+  // bakan fn_kasa_bakiye'yi ekleyince betik "kasa nesnesi mevcut değil" hatası verdi (UniDAC bunu pencereyle gösterir).
   LStart := LAll.IndexOf('CREATE TABLE rapor (');
   LStart := LAll.LastIndexOf(#10 + '--', LStart);
-  LEnd := LAll.IndexOf('CREATE TABLE sys_audit_log');
+  LEnd := NextObjectAfter(LAll, LAll.IndexOf('CREATE TABLE rapor_surum ('));
   LEnd := LAll.LastIndexOf(#10 + '--', LEnd);
   if (LStart < 0) or (LEnd <= LStart) then
     raise Exception.Create('schema.sql içinde rapor bölümü bulunamadı');
@@ -1182,6 +1231,40 @@ begin
     Assert.Contains(TFile.ReadAllText(P), 'C', 'tüm satırlar basılmalı');
   finally
     Q.Free;
+  end;
+end;
+
+procedure TRadReportsApiTests.Export_CursorErrorStillEnablesEveryDataSet;
+var
+  Q1, Q2: TUniQuery;
+  LTrap: TScrollTrap;
+begin
+  // SRC-15: bir veri kümesinin imleci geri gelmezse kalanların denetimleri yine açılmalı; imleci geri getirmek
+  // görsel bir iş olduğu için hata dışarı çıkmamalı (UnbindData finally içinde çalışır, asıl hatayı ezerdi).
+  if Skip then Exit;
+  Seed('zz.liste', ['']);
+  LTrap := TScrollTrap.Create;
+  Q1 := TUniQuery.Create(nil);
+  Q2 := TUniQuery.Create(nil);
+  try
+    Q1.Connection := TTestDb.Connection;
+    Q1.SQL.Text := 'select m as musteri, 1.50::numeric(18,2) as tutar from unnest(array[''A'',''B'']) m order by 1';
+    Q1.Open;
+    Q1.Next;
+    Q1.AfterScroll := LTrap.AfterScroll;
+    Q2.Connection := TTestDb.Connection;
+    Q2.SQL.Text := 'select 1 as n';
+    Q2.Open;
+    FReports.Report('zz.liste').Data(Q1, 'ana').Data(Q2, 'ikinci').Param('baslik', 'x')
+      .OnAfterExport(procedure(var I: TRadReportExportInfo) begin LTrap.Armed := True; end)
+      .Export(rfCsv, FOut);
+    Assert.IsFalse(Q1.ControlsDisabled, 'hata veren veri kümesinin denetimleri açılmalı');
+    Assert.IsFalse(Q2.ControlsDisabled, 'diğer veri kümesinin denetimleri açılmalı');
+  finally
+    Q1.AfterScroll := nil;
+    Q2.Free;
+    Q1.Free;
+    LTrap.Free;
   end;
 end;
 

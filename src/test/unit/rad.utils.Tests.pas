@@ -147,7 +147,7 @@ procedure TGenerateFluentCodeTestleri.NilClassVerilirseExceptionFirlatir;
 begin
   Assert.WillRaise(
     procedure begin TRadFluent.GenerateCode(TClass(nil)); end,
-    Exception,
+    EFluentCodeGen,
     'AClass=nil için anlamlı bir exception bekleniyordu');
 end;
 

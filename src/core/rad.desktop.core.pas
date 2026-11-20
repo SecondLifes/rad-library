@@ -833,6 +833,15 @@ begin
   end;
 end;
 
+// Alan yoksa ya da beklenen türdeyse True. Yanlış türdeki bir alan eskiden sessizce atlanır, düzen boşalırdı.
+function FieldKindOk(const ADoc: TDocVariantData; const AName: RawUtf8; AKind: TDocVariantKind): Boolean;
+var
+  LValue: PVariant;
+begin
+  LValue := ADoc.GetPVariantByPath(AName);
+  Result := (LValue = nil) or (_Safe(LValue^)^.Kind = AKind);
+end;
+
 function TRadDeskLayout.FromJson(const AJson: RawUtf8): Boolean;
 var
   LDoc: TDocVariantData;
@@ -840,9 +849,11 @@ var
   LSchema, LVersion, I: Integer;
 begin
   Result := IsValidJson(AJson) and LDoc.InitJson(AJson, JSON_FAST) and (LDoc.Kind = dvObject)
-    and LDoc.GetAsInteger('schema', LSchema) and (LSchema >= 1) and (LSchema <= RAD_DESK_SCHEMA);
+    and LDoc.GetAsInteger('schema', LSchema) and (LSchema >= 1) and (LSchema <= RAD_DESK_SCHEMA)
+    and FieldKindOk(LDoc, 'groups', dvArray) and FieldKindOk(LDoc, 'removed', dvArray)
+    and FieldKindOk(LDoc, 'settings', dvObject);
   if not Result then
-    Exit;
+    Exit;   // mevcut düzen olduğu gibi kalır
   Clear;
   if LDoc.GetAsInteger('baseVersion', LVersion) then
     FBaseVersion := LVersion;

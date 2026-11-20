@@ -13,30 +13,30 @@ type
   THelperStringTestleri = class
   public
     [Test]
-    [TestCase('Turkce Buyuk Harf 1','istanbul,İSTANBUL')]
-    [TestCase('Turkce Buyuk Harf 2','izmir,İZMİR')]
-    [TestCase('Turkce Buyuk Harf 3','ankara,ANKARA')]
+    [NamedTestCase('Turkce Buyuk Harf 1','istanbul,İSTANBUL')]
+    [NamedTestCase('Turkce Buyuk Harf 2','izmir,İZMİR')]
+    [NamedTestCase('Turkce Buyuk Harf 3','ankara,ANKARA')]
     procedure TurkceBuyukHarfTesti(const AMetin, ABeklenen: string);
 
     [Test]
-    [TestCase('Turkce Kucuk Harf 1','İSTANBUL,istanbul')]
-    [TestCase('Turkce Kucuk Harf 2','IZMIR,ızmır')]
+    [NamedTestCase('Turkce Kucuk Harf 1','İSTANBUL,istanbul')]
+    [NamedTestCase('Turkce Kucuk Harf 2','IZMIR,ızmır')]
     procedure TurkceKucukHarfTesti(const AMetin, ABeklenen: string);
 
     [Test]
     procedure BaslikDurumuTesti;
 
     [Test]
-    [TestCase('CamelCase 1','kullanici_adi,kullaniciAdi')]
-    [TestCase('CamelCase 2','Kullanici Soyadi,kullaniciSoyadi')]
+    [NamedTestCase('CamelCase 1','kullanici_adi,kullaniciAdi')]
+    [NamedTestCase('CamelCase 2','Kullanici Soyadi,kullaniciSoyadi')]
     procedure CamelCaseTesti(const AMetin, ABeklenen: string);
 
     [Test]
-    [TestCase('PascalCase 1','kullanici_adi,KullaniciAdi')]
+    [NamedTestCase('PascalCase 1','kullanici_adi,KullaniciAdi')]
     procedure PascalCaseTesti(const AMetin, ABeklenen: string);
 
     [Test]
-    [TestCase('SnakeCase 1','KullaniciAdi,kullanici_adi')]
+    [NamedTestCase('SnakeCase 1','KullaniciAdi,kullanici_adi')]
     procedure SnakeCaseTesti(const AMetin, ABeklenen: string);
 
     [Test]
@@ -52,13 +52,13 @@ type
     procedure TekrarVeTersCevirmeTesti;
 
     [Test]
-    [TestCase('Ensure Suffix Eksikse Ekler','help,.pas,help.pas')]
-    [TestCase('Ensure Suffix Zaten Varsa Dokunmaz','help.pas,.pas,help.pas')]
+    [NamedTestCase('Ensure Suffix Eksikse Ekler','help,.pas,help.pas')]
+    [NamedTestCase('Ensure Suffix Zaten Varsa Dokunmaz','help.pas,.pas,help.pas')]
     procedure EnsureSuffixTesti(const AMetin, AEk, ABeklenen: string);
 
     [Test]
-    [TestCase('Ensure NoPrefix Varsa Cikarir','TFoo,T,Foo')]
-    [TestCase('Ensure NoPrefix Yoksa Dokunmaz','Foo,T,Foo')]
+    [NamedTestCase('Ensure NoPrefix Varsa Cikarir','TFoo,T,Foo')]
+    [NamedTestCase('Ensure NoPrefix Yoksa Dokunmaz','Foo,T,Foo')]
     procedure EnsureNoPrefixTesti(const AMetin, AOnek, ABeklenen: string);
 
     [Test]
@@ -68,14 +68,14 @@ type
     procedure SayisalGuvenliDonusumTesti;
 
     [Test]
-    [TestCase('Alfa Testi 1','Ahmet,True')]
-    [TestCase('Alfa Testi 2','Ahmet1,False')]
-    [TestCase('Alfa Testi 3',',False')]
+    [NamedTestCase('Alfa Testi 1','Ahmet,True')]
+    [NamedTestCase('Alfa Testi 2','Ahmet1,False')]
+    [NamedTestCase('Alfa Testi 3',',False')]
     procedure IsAlphaTesti(const AMetin: string; const ABeklenenSonuc: Boolean);
 
     [Test]
-    [TestCase('Sadece Rakam Testi 1','12345,True')]
-    [TestCase('Sadece Rakam Testi 2','123a5,False')]
+    [NamedTestCase('Sadece Rakam Testi 1','12345,True')]
+    [NamedTestCase('Sadece Rakam Testi 2','123a5,False')]
     procedure IsDigitsOnlyTesti(const AMetin: string; const ABeklenenSonuc: Boolean);
 
     [Test]
@@ -88,9 +88,9 @@ type
     procedure IcerirListesiTesti;
 
     [Test]
-    [TestCase('Dogal Siralama 1','dosya2,dosya10,-1')]
-    [TestCase('Dogal Siralama 2','dosya10,dosya2,1')]
-    [TestCase('Dogal Siralama 3','dosya5,dosya5,0')]
+    [NamedTestCase('Dogal Siralama 1','dosya2,dosya10,-1')]
+    [NamedTestCase('Dogal Siralama 2','dosya10,dosya2,1')]
+    [NamedTestCase('Dogal Siralama 3','dosya5,dosya5,0')]
     procedure DogalSiralamaTesti(const AMetin1, AMetin2: string; const ABeklenenIsaret: Integer);
 
     [Test]
@@ -120,22 +120,22 @@ type
     { 2026-07-09 incelemesi (1.md/2.md, help.str.pas) sonrası eklenen testler }
 
     [Test]
-    [TestCase('Dogal Siralama Buyuk Sayi 1','dosya999999999999999999999999,dosya2,1')]
-    [TestCase('Dogal Siralama Buyuk Sayi 2','dosya0002,dosya2,0')]
+    [NamedTestCase('Dogal Siralama Buyuk Sayi 1','dosya999999999999999999999999,dosya2,1')]
+    [NamedTestCase('Dogal Siralama Buyuk Sayi 2','dosya0002,dosya2,0')]
     procedure DogalSiralamaBuyukSayiTesti(const AMetin1, AMetin2: string; const ABeklenenIsaret: Integer);
 
     [Test]
-    [TestCase('Snake Case Acronym Rakam 1','HTTPServer,http_server')]
-    [TestCase('Snake Case Acronym Rakam 2','SHA256Hash,sha256_hash')]
+    [NamedTestCase('Snake Case Acronym Rakam 1','HTTPServer,http_server')]
+    [NamedTestCase('Snake Case Acronym Rakam 2','SHA256Hash,sha256_hash')]
     procedure SnakeCaseAcronymRakamTesti(const AMetin, ABeklenen: string);
 
     [Test]
-    [TestCase('Camel Case Acronym 1','HTTPServer,httpServer')]
+    [NamedTestCase('Camel Case Acronym 1','HTTPServer,httpServer')]
     procedure CamelCaseAcronymTesti(const AMetin, ABeklenen: string);
 
     [Test]
-    [TestCase('Baslik Durumu Genisletilmis Sinir 1','merhaba-dunya,Merhaba-Dunya')]
-    [TestCase('Baslik Durumu Genisletilmis Sinir 2','foo.bar,Foo.Bar')]
+    [NamedTestCase('Baslik Durumu Genisletilmis Sinir 1','merhaba-dunya,Merhaba-Dunya')]
+    [NamedTestCase('Baslik Durumu Genisletilmis Sinir 2','foo.bar,Foo.Bar')]
     procedure BaslikDurumuGenisletilmisSinirTesti(const AMetin, ABeklenen: string);
 
     [Test]

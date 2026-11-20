@@ -166,7 +166,8 @@ type
     FWaitPool      : TBlockingProcessPool;       // WaitJob köprüsü
     FLock          : TLightLock;                 // FPending/FWaitMap korur
     FPending       : TList<PJob>;                // zamanlayıcının izlediği job'lar (Delay/Every/Plan)
-    FWaitMap       : TDictionary<TRadWorkerJobId, TBlockingProcessPoolCall>; // WaitJob eşlemesi
+    FWaitMap       : TDictionary<TRadWorkerJobId, TArray<TBlockingProcessPoolCall>>; // WaitJob: id başına tüm bekleyenler
+    FRetiredEngines: TObjectList<TLoggedWorker>; // SetMaxWorkers'ın eski motorları; Destroy'da serbest kalır
     FStatusMap     : TDictionary<TRadWorkerJobId, TRadWorkerJobStatus>; // GetJobStatus eşlemesi (FLock korur)
     FNextId        : Int64;                      // atomic job-id üreteci
     FEnabled       : Boolean;
@@ -178,6 +179,8 @@ type
     procedure DispatchJob(AJob: PJob);
     procedure ExecuteJobBody(AJob: PJob);
     procedure SetStatus(AId: TRadWorkerJobId; AStatus: TRadWorkerJobStatus);
+    procedure NotifyWaiters(AId: TRadWorkerJobId);
+    procedure RemoveWaiter(AId: TRadWorkerJobId; ACall: TBlockingProcessPoolCall);
     procedure OnBeforeTask(Sender: TObject);
     procedure OnAfterTask(Sender: TObject);
     function  GetMinWorkers: Integer;
@@ -312,7 +315,8 @@ begin
   FNextId  := 0;
   FMinWorkersValue := AMinWorkers;
   FPending := TList<PJob>.Create;
-  FWaitMap := TDictionary<TRadWorkerJobId, TBlockingProcessPoolCall>.Create;
+  FWaitMap := TDictionary<TRadWorkerJobId, TArray<TBlockingProcessPoolCall>>.Create;
+  FRetiredEngines := TObjectList<TLoggedWorker>.Create(True);
   FStatusMap := TDictionary<TRadWorkerJobId, TRadWorkerJobStatus>.Create;
   FWaitPool := TBlockingProcessPool.Create;
   FEngine  := TLoggedWorker.Create(TSynLog, AMaxWorkers);
@@ -328,6 +332,7 @@ var
 begin
   FScheduler.Free; // ExecuteLoop'u durdurup thread'i bekleyerek kapatır
   FEngine.Free;    // Terminate(true) ile bekleyen işleri sonlandırır
+  FRetiredEngines.Free;
   FWaitPool.Free;
   for I := 0 to FPending.Count - 1 do
     Dispose(FPending[I]);
@@ -347,6 +352,54 @@ begin
   FLock.Lock;
   try
     FStatusMap.AddOrSetValue(AId, AStatus);
+  finally
+    FLock.UnLock;
+  end;
+end;
+
+// Bekleyenleri id'den alıp uyandırır. FromCall(locked) + Call eşitliği: arada Reset olup slot başka
+// bir beklemeye geçtiyse yanlış bekleyen uyanmaz.
+procedure TRadWorkers.NotifyWaiters(AId: TRadWorkerJobId);
+var
+  LCalls: TArray<TBlockingProcessPoolCall>;
+  LCall: TBlockingProcessPoolCall;
+  LItem: TBlockingProcessPoolItem;
+begin
+  FLock.Lock;
+  try
+    if FWaitMap.TryGetValue(AId, LCalls) then
+      FWaitMap.Remove(AId);
+  finally
+    FLock.UnLock;
+  end;
+  for LCall in LCalls do
+  begin
+    LItem := FWaitPool.FromCall(LCall, True);
+    if LItem = nil then
+      Continue;
+    if LItem.Call = LCall then
+      LItem.NotifyFinished(True)   // kilidi kendisi bırakır
+    else
+      LItem.Unlock;
+  end;
+end;
+
+procedure TRadWorkers.RemoveWaiter(AId: TRadWorkerJobId; ACall: TBlockingProcessPoolCall);
+var
+  LCalls: TArray<TBlockingProcessPoolCall>;
+  I: Integer;
+begin
+  FLock.Lock;
+  try
+    if not FWaitMap.TryGetValue(AId, LCalls) then
+      Exit;
+    for I := High(LCalls) downto 0 do
+      if LCalls[I] = ACall then
+        Delete(LCalls, I, 1);
+    if Length(LCalls) = 0 then
+      FWaitMap.Remove(AId)
+    else
+      FWaitMap[AId] := LCalls;
   finally
     FLock.UnLock;
   end;
@@ -388,9 +441,6 @@ end;
 procedure TRadWorkers.ExecuteJobBody(AJob: PJob);
 var
   LStart, LUsed: Int64;
-  LCall: TBlockingProcessPoolCall;
-  LHasWait: Boolean;
-  LItem: TBlockingProcessPoolItem;
   LFailed: Boolean;
 begin
   LStart := GetTickCount64;
@@ -426,21 +476,7 @@ begin
       SetStatus(AJob^.Id, jsPending)
     else
       SetStatus(AJob^.Id, jsDone);
-
-    FLock.Lock;
-    try
-      LHasWait := FWaitMap.TryGetValue(AJob^.Id, LCall);
-      if LHasWait then
-        FWaitMap.Remove(AJob^.Id);
-    finally
-      FLock.UnLock;
-    end;
-    if LHasWait then
-    begin
-      LItem := FWaitPool.FromCall(LCall);
-      if Assigned(LItem) then
-        LItem.NotifyFinished;
-    end;
+    NotifyWaiters(AJob^.Id);
   end;
 end;
 
@@ -591,6 +627,7 @@ begin
           TSynLog.Add.Log(sllError, 'RadWorker PostMainThread [%] Failed: %', [LId, E.Message]);
         end;
       end;
+      NotifyWaiters(LId);   // worker işleriyle aynı bitiş: WaitJob uyanır
     end);
 end;
 
@@ -798,12 +835,25 @@ var
   LItem: TBlockingProcessPoolItem;
   LEvent: TBlockingEvent;
   LBgThread: TThread;
+  LStatus: TRadWorkerJobStatus;
+  LCalls: TArray<TBlockingProcessPoolCall>;
 begin
   LItem := FWaitPool.NewProcess(ATimeoutMs);
   if not Assigned(LItem) then Exit(False);
+  // Durum okuma ve kayıt aynı kilitte: iş bu kilitten önce bittiyse durum terminaldir, sonra
+  // biterse (SetStatus + NotifyWaiters bu kilitten sonra gelir) bu kaydı bulur.
   FLock.Lock;
   try
-    FWaitMap.AddOrSetValue(AId, LItem.Call);
+    if not FStatusMap.TryGetValue(AId, LStatus) then
+      LStatus := jsUnknown;
+    if not (LStatus in [jsPending, jsRunning]) then
+    begin
+      LItem.Reset;
+      Exit(LStatus in [jsDone, jsFailed]);   // bitmiş: True; iptal/bilinmeyen: hiç bitmeyecek
+    end;
+    if not FWaitMap.TryGetValue(AId, LCalls) then
+      LCalls := nil;
+    FWaitMap.AddOrSetValue(AId, LCalls + [LItem.Call]);
   finally
     FLock.UnLock;
   end;
@@ -844,6 +894,8 @@ begin
   end;
 
   Result := LEvent = evRaised;
+  if not Result then
+    RemoveWaiter(AId, LItem.Call);   // zaman aşımı: kayıt bir sonraki tekrar çalışmaya kalmasın
   LItem.Reset;
 end;
 
@@ -898,10 +950,12 @@ begin
     LNew.OnBeforeEachTask := OnBeforeTask;
     LNew.OnAfterEachTask  := OnAfterTask;
     FEngine := LNew;
+    // Eski motor serbest bırakılmaz: DispatchJob kilit dışında ona Run çağırıyor olabilir ve
+    // Free (Terminate) kuyruktaki işleri sessizce düşürür. Kuyruğunu bitirir, Destroy'da gider.
+    FRetiredEngines.Add(LOld);
   finally
     FEngineLock.UnLock;
   end;
-  LOld.Free; // Terminate(true): bekleyen/çalışan işlerin bitmesini bekler
 end;
 
 function TRadWorkers.GetBusyWorkers: Integer;

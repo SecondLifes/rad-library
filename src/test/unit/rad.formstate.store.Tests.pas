@@ -44,6 +44,8 @@ type
     [Test]
     procedure File_SafeSegment_HandlesWindowsNames;
     [Test]
+    procedure File_DifferentKeys_DifferentFiles;
+    [Test]
     procedure File_EmptyFolder_IsLocalAppData;
     [Test]
     procedure File_Delete_RemovesFile;
@@ -224,15 +226,30 @@ end;
 
 procedure TRadAppStorageTests.File_SafeSegment_HandlesWindowsNames;
 begin
-  Assert.AreEqual('_', TRadAppStorage.SafeSegment('..'));
-  Assert.AreEqual('_', TRadAppStorage.SafeSegment(''));
-  Assert.AreEqual('_CON', TRadAppStorage.SafeSegment('CON'));
-  Assert.AreEqual('_con.txt', TRadAppStorage.SafeSegment('con.txt'));
-  Assert.AreEqual('_LPT9', TRadAppStorage.SafeSegment('LPT9'));
-  Assert.AreEqual('a_b_c', TRadAppStorage.SafeSegment('a:b/c'));
-  Assert.AreEqual('x', TRadAppStorage.SafeSegment('x. .'));
+  Assert.AreEqual('%2E%2E', TRadAppStorage.SafeSegment('..'));
+  Assert.AreEqual('%', TRadAppStorage.SafeSegment(''));
+  Assert.AreEqual('%CON', TRadAppStorage.SafeSegment('CON'));
+  Assert.AreEqual('%con.txt', TRadAppStorage.SafeSegment('con.txt'));
+  Assert.AreEqual('%LPT9', TRadAppStorage.SafeSegment('LPT9'));
+  Assert.AreEqual('a%3Ab%2Fc', TRadAppStorage.SafeSegment('a:b/c'));
+  Assert.AreEqual('x%2E%20%2E', TRadAppStorage.SafeSegment('x. .'));
+  Assert.AreEqual('50%25', TRadAppStorage.SafeSegment('50%'));
   Assert.AreEqual('Çığ', TRadAppStorage.SafeSegment('Çığ'));
   Assert.AreEqual('CONSOLE', TRadAppStorage.SafeSegment('CONSOLE'));
+  Assert.AreEqual('a_b', TRadAppStorage.SafeSegment('a_b'));
+end;
+
+procedure TRadAppStorageTests.File_DifferentKeys_DifferentFiles;
+const
+  // Her çift eskiden aynı dosyaya düşüyordu: geçersiz karakter -> '_', sondaki nokta kırpılır, ayrılmış ada '_' eklenir.
+  PAIRS: array[0..3, 0..1] of string = (('Ops:EU\TForm', 'Ops_EU\TForm'), ('ali.\TForm', 'ali\TForm'),
+    ('CON\TForm', '_CON\TForm'), ('a?b\TForm', 'a*b\TForm'));
+var
+  I: Integer;
+begin
+  for I := Low(PAIRS) to High(PAIRS) do
+    Assert.AreNotEqual(string(FStorage.FileNameOf(PAIRS[I, 0])), string(FStorage.FileNameOf(PAIRS[I, 1])),
+      PAIRS[I, 0] + ' / ' + PAIRS[I, 1]);
 end;
 
 procedure TRadAppStorageTests.File_EmptyFolder_IsLocalAppData;

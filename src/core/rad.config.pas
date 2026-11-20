@@ -204,20 +204,25 @@ end;
 
 
 
+// Yazma hedefi ve biçim yalnız başarılı yüklemede değişir. Eskiden fsoWriteIni/fsoWriteYaml önceki
+// dosyadan kalıyordu (JSON dosyası INI olarak yazılırdı) ve okunamayan bir dosya hedef olurdu (sonraki
+// SaveIfNeeded onu varsayılanlarla ezerdi). Olmayan ya da boş dosya hedef olur: ilk çalışmada oluşturulur.
 function TRadConfig.LoadFromFile(const aFileName: TFileName; const aSectionName: string): boolean;
 var
  text: RawUtf8;
+ LOptions: TSynJsonFileSettingsOptions;
 begin
-
-  fCurrentHash := 0;
-  fFileName := aFileName;
   text := RawUtf8FromFile(aFileName); // may detect BOM
   if text = '' then
+  begin
+    fFileName := aFileName;
+    fCurrentHash := 0;
     Exit(False);
+  end;
  FSafe.WriteLock;
  try
-   //Result := LoadFromFile(aFileName,StringToUtf8(aSectionName));
-
+    LOptions := fSettingsOptions;
+    fSettingsOptions := fSettingsOptions - [fsoWriteIni, fsoWriteYaml];
     case SameExt(aFileName,
         ['yaml', 'yml', 'ini', 'json', 'jsonc', 'json5', 'hjson'], true) of
       0, 1: result := LoadFromYamlText(text);
@@ -228,6 +233,10 @@ begin
     else
       result := LoadFromText(text, StringToUtf8(aSectionName)); // detect JSON or INI
     end;
+    if result then
+      fFileName := aFileName
+    else
+      fSettingsOptions := LOptions;
 
  finally
   FSafe.WriteUnlock;

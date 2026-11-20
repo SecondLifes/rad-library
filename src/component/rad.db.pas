@@ -27,9 +27,9 @@
 
     Conn.QueryInt('SELECT COUNT(*) FROM Orders WHERE Status = :S', [1]);
 
-    Qry.OpenAsync
+    Qry.OpenAsync                      // kendi oturumunda açar; kontroller bitene kadar kapalı
        .OnSuccess(procedure(t) begin Grid.Refresh end)
-       .Start;
+       .Start;                          // dönen görev mutlaka başlatılmalı
 }
 
 interface
@@ -576,7 +576,11 @@ type
     FSetting   : TRadQuerySetting;
     FDetailSets: TList<TDataSet>;
     FUnitOfWork: TRadUnitOfWork;
+    FAsyncSource    : TRadConnection;   // OpenAsync'in klonladığı bağlantı (FreeNotification)
+    FAsyncConnection: TUniConnection;   // OpenAsync'in klonu; sorgu onda açık kalır, sorgu sahiplenir
+    FAsyncBusy      : Integer;          // OpenAsync sürerken 1
   protected
+    procedure Notification(AComponent: TComponent; Operation: TOperation); override;
     procedure DoEvent(const AEvent: TRadDSEventKind);
     procedure DoAfterDelete; override;
     procedure DoAfterEdit;   override;
@@ -641,7 +645,12 @@ type
 
     { Open/Exec }
     function OpenSelf: TRadQuery;
+    /// <summary>Sorguyu arka planda, kaynak bağlantının ayrı bir oturumunda (klon) açar. Bağlı kontroller
+    /// bitene kadar kapalıdır (DisableControls), OnFinally'de ana thread'de açılır. Dönen görev başlatılmalı;
+    /// sürerken sorgu serbest bırakılmamalı ve ikinci çağrı EDatabaseError fırlatır. Before/AfterOpen
+    /// olayları arka plan thread'inde çalışır.</summary>
     function OpenAsync: TRadTask;
+    /// <summary>SQL ve parametrelerin anlık kopyasını kaynak bağlantının ayrı bir oturumunda çalıştırır.</summary>
     function ExecAsync: TRadTask;
 
     { Bağlantı cast }
@@ -668,7 +677,11 @@ function RadFilterToSQL(const AFieldType: TFieldType; AOperation: TRadFilterOp;
 
 
 implementation
- uses help.uni;
+
+uses
+  System.SyncObjs,
+  help.uni;
+
 { ═══════════════════════════════════════════════════════════════════════════════
   Yardımcı
   ═══════════════════════════════════════════════════════════════════════════════}
@@ -1052,6 +1065,12 @@ procedure TRadUnitOfWork.RegisterDataSet(ADataSet: TDataSet; AAction: TRadWorkAc
 var
   Item: TRadWorkItem;
 begin
+  // İşlem FConnection üzerinde açılır: başka bağlantıdaki bir veri kümesi kendi başına commit eder ve
+  // geri alınamaz. Bağlantısız veri kümeleri (bellek tabloları) serbest.
+  if (FConnection <> nil) and (ADataSet is TCustomDADataSet) and
+     (TCustomDADataSet(ADataSet).Connection <> FConnection) then
+    raise EDatabaseError.CreateFmt('TRadUnitOfWork: "%s" başka bir bağlantıda; işlem "%s" üzerinde.',
+      [ADataSet.Name, FConnection.Name]);
   Item.DataSet := ADataSet;
   Item.Action  := AAction;
   Item.SQL     := '';
@@ -1297,18 +1316,29 @@ begin
     Result := Null;
 end;
 
+// Arka plan işi için AYRI oturum: ayarlar kopyalanır, bağlanmaz. AssignConnect kullanılmaz: UniDAC
+// belgesine göre o, kaynağın bağlantısını PAYLAŞIR; arka plan işi aynı oturumu başka bir thread'den
+// kullanırdı (canlı ölçüldü: pg_backend_pid aynıydı). Çağıranın thread'inde çağrılmalı.
 function TRadConnection.CloneConnection: TUniConnection;
 begin
   Result := TUniConnection.Create(nil);
-  Result.AssignConnect(Self);
-  Result.AfterConnect := Self.OnConnectSetting;
-  if Pooling then
-  begin
-    Result.Pooling := True;
-    Result.PoolingOptions.MinPoolSize        := PoolingOptions.MinPoolSize;
-    Result.PoolingOptions.MaxPoolSize        := PoolingOptions.MaxPoolSize;
-    Result.PoolingOptions.ConnectionLifetime := PoolingOptions.ConnectionLifetime;
-    Result.PoolingOptions.Validate           := PoolingOptions.Validate;
+  try
+    Result.ProviderName := ProviderName;
+    Result.ConnectString := ConnectString;
+    Result.SpecificOptions.Assign(SpecificOptions);
+    Result.LoginPrompt := False;   // arka planda diyalog açılamaz
+    Result.AfterConnect := Self.OnConnectSetting;
+    if Pooling then
+    begin
+      Result.Pooling := True;
+      Result.PoolingOptions.MinPoolSize        := PoolingOptions.MinPoolSize;
+      Result.PoolingOptions.MaxPoolSize        := PoolingOptions.MaxPoolSize;
+      Result.PoolingOptions.ConnectionLifetime := PoolingOptions.ConnectionLifetime;
+      Result.PoolingOptions.Validate           := PoolingOptions.Validate;
+    end;
+  except
+    Result.Free;
+    raise;
   end;
 end;
 
@@ -1543,19 +1573,20 @@ end;
 function TRadConnection.ExecAsync(const ASQL: string): TRadTask;
 var
   LSQL: string;
+  LConn: TUniConnection;
 begin
   LSQL := ASQL;
+  LConn := CloneConnection;   // ayarlar çağıranın thread'inde okunur
   Result := TRadTask.Create(procedure(t: TRadTask) begin
-    var conn := CloneConnection;
     try
-      conn.Connect;
+      LConn.Connect;
       try
-        conn.ExecSQL(LSQL);
+        LConn.ExecSQL(LSQL);
       finally
-        conn.Disconnect;
+        LConn.Disconnect;
       end;
     finally
-      conn.Free;
+      LConn.Free;
     end;
   end);
 end;
@@ -1564,22 +1595,23 @@ function TRadConnection.ExecAsync(const ASQL: string; const AParams: array of Va
 var
   LSQL   : string;
   LParams: TArray<Variant>;
+  LConn  : TUniConnection;
 begin
   LSQL := ASQL;
   SetLength(LParams, Length(AParams));
   for var i := 0 to High(AParams) do LParams[i] := AParams[i];
 
+  LConn := CloneConnection;
   Result := TRadTask.Create(procedure(t: TRadTask) begin
-    var conn := CloneConnection;
     try
-      conn.Connect;
+      LConn.Connect;
       try
-        conn.ExecSQL(LSQL, LParams);
+        LConn.ExecSQL(LSQL, LParams);
       finally
-        conn.Disconnect;
+        LConn.Disconnect;
       end;
     finally
-      conn.Free;
+      LConn.Free;
     end;
   end);
 end;
@@ -1726,15 +1758,32 @@ end;
 
 destructor TRadQuery.Destroy;
 begin
+  if FAsyncConnection <> nil then
+  begin
+    Close;
+    Connection := nil;
+    FreeAndNil(FAsyncConnection);
+  end;
   FSQLCommands.Free;
   FSetting.Free;
   FDetailSets.Free;
   inherited Destroy;
 end;
 
+procedure TRadQuery.Notification(AComponent: TComponent; Operation: TOperation);
+begin
+  inherited Notification(AComponent, Operation);
+  if (Operation = opRemove) and (AComponent = FAsyncSource) then
+    FAsyncSource := nil;
+end;
+
 function TRadQuery.AsCn: TRadConnection;
 begin
-  Result := TRadConnection(Connection);
+  // OpenAsync sonrası sorgu kendi klonunda açıktır; işlem ve klonlama kaynak bağlantıda kalır.
+  if (FAsyncConnection <> nil) and (Connection = FAsyncConnection) and (FAsyncSource <> nil) then
+    Result := FAsyncSource
+  else
+    Result := TRadConnection(Connection);
 end;
 
 { ── Internal transaction ─────────────────────────────────────────────────────}
@@ -2258,50 +2307,81 @@ end;
 
 function TRadQuery.OpenAsync: TRadTask;
 var
-  LCn  : TRadConnection;
-  LSQL : string;
   LQry : TRadQuery;
+  LConn: TUniConnection;
 begin
-  LCn  := AsCn;
-  LSQL := SQL.Text;
+  if TInterlocked.CompareExchange(FAsyncBusy, 1, 0) <> 0 then
+    raise EDatabaseError.CreateFmt('%s: OpenAsync zaten çalışıyor.', [Name]);
+  try
+    if Connection is TRadConnection then
+    begin
+      if FAsyncSource <> TRadConnection(Connection) then
+      begin
+        FAsyncSource := TRadConnection(Connection);
+        FAsyncSource.FreeNotification(Self);
+      end;
+    end
+    else if (Connection = nil) or (Connection <> FAsyncConnection) or (FAsyncSource = nil) then
+      raise EDatabaseError.CreateFmt('%s: OpenAsync bir TRadConnection ister.', [Name]);
+    LConn := FAsyncSource.CloneConnection;
+  except
+    TInterlocked.Exchange(FAsyncBusy, 0);
+    raise;
+  end;
+  // Ana thread'de: kapat, kontrolleri kapat, klona geç. Önceki klon sorgu kapandıktan sonra gider.
+  Close;
+  DisableControls;
+  Connection := LConn;
+  FreeAndNil(FAsyncConnection);
+  FAsyncConnection := LConn;
   LQry := Self;
-
   Result := TRadTask.Create(procedure(t: TRadTask) begin
-    var conn := LCn.CloneConnection;
-    try
-      conn.Connect;
-      LQry.Connection := conn;
-      LQry.Open;
-    except
-      conn.Free;
-      raise;
-    end;
-  end);
+      LConn.Connect;
+      LQry.Open;   // kontroller kapalı: bağlı kontrollere bu thread'den bildirim gitmez
+    end)
+    .OnFinally(procedure(t: TRadTask) begin   // ana thread
+      LQry.EnableControls;
+      TInterlocked.Exchange(LQry.FAsyncBusy, 0);
+    end);
 end;
 
 function TRadQuery.ExecAsync: TRadTask;
 var
-  LCn  : TRadConnection;
-  LSQL : string;
+  LSQL   : string;
+  LParams: TParams;
+  LConn  : TUniConnection;
 begin
-  LCn  := AsCn;
+  // SQL, parametreler ve bağlantı ayarları çağıranın thread'inde kopyalanır; iş kendi oturumunda koşar.
   LSQL := SQL.Text;
-
-  Result := TRadTask.Create(procedure(t: TRadTask) begin
-    var conn := LCn.CloneConnection;
-    try
-      conn.Connect;
+  LParams := TParams.Create(nil);
+  try
+    LParams.Assign(Params);
+    LConn := AsCn.CloneConnection;
+  except
+    LParams.Free;
+    raise;
+  end;
+  Result := TRadTask.Create(procedure(t: TRadTask)
+    var
+      LQ: TUniQuery;
+    begin
       try
-        conn.ExecSQL(LSQL);
+        LConn.Connect;
+        LQ := TUniQuery.Create(nil);
+        try
+          LQ.Connection := LConn;
+          LQ.SQL.Text := LSQL;
+          LQ.Params.Assign(LParams);
+          LQ.Execute;
+        finally
+          LQ.Free;
+          LConn.Disconnect;
+        end;
       finally
-        conn.Disconnect;
-        conn.Free;
+        LConn.Free;
+        LParams.Free;
       end;
-    except
-      conn.Free;
-      raise;
-    end;
-  end);
+    end);
 end;
 
 { ── TRadFieldCascade ──────────────────────────────────────────────────────── }

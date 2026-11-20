@@ -59,7 +59,9 @@ type
     function FileNameOf(const AKey: string): TFileName;
     /// <summary>%LOCALAPPDATA%\exe name\state (the exe folder when the variable is not set).</summary>
     class function DefaultFolder: TFileName; static;
-    /// <summary>One path segment safe as a Windows file name; never empty, never '..'.</summary>
+    /// <summary>One path segment safe as a Windows file name, one-to-one: '%' and every character Windows
+    /// refuses (invalid ones, controls, trailing dots and spaces) become %XX; a reserved device name gets a
+    /// leading '%'; an empty segment is '%'. Two different segments never give the same name.</summary>
     class function SafeSegment(const ASegment: string): string; static;
     /// <summary>The first TRadAppStorage created at runtime; nil when there is none.</summary>
     class property Default: TRadAppStorage read FDefault;
@@ -95,21 +97,21 @@ const
 
 { file names }
 
-function ReplaceInvalidChars(const AText: string): string;
+// Percent-encoding, not replacement: replacing with '_' and trimming made 'Ops:EU' and 'Ops_EU' (or 'ali.' and
+// 'ali') share one state file. '%' itself is encoded, so an encoded name never matches a plain one.
+function EncodeSegment(const AText: string): string;
 var
-  I: Integer;
+  I, LKeep: Integer;
 begin
-  Result := AText;
-  for I := 1 to Length(Result) do
-    if (Result[I] < ' ') or CharInSet(Result[I], INVALID_FILE_CHARS) then
-      Result[I] := '_';
-end;
-
-function TrimTrailingDots(const AText: string): string;
-begin
-  Result := AText;
-  while (Result <> '') and CharInSet(Result[Length(Result)], ['.', ' ']) do
-    SetLength(Result, Length(Result) - 1);
+  LKeep := Length(AText);   // trailing dots and spaces: Windows drops them from file names
+  while (LKeep > 0) and CharInSet(AText[LKeep], ['.', ' ']) do
+    Dec(LKeep);
+  Result := '';
+  for I := 1 to Length(AText) do
+    if (AText[I] < ' ') or (AText[I] = '%') or CharInSet(AText[I], INVALID_FILE_CHARS) or (I > LKeep) then
+      Result := Result + '%' + IntToHex(Ord(AText[I]), 2)
+    else
+      Result := Result + AText[I];
 end;
 
 function IsReservedName(const AText: string): Boolean;
@@ -164,11 +166,13 @@ end;
 
 class function TRadAppStorage.SafeSegment(const ASegment: string): string;
 begin
-  Result := TrimTrailingDots(ReplaceInvalidChars(ASegment));
+  Result := EncodeSegment(ASegment);
+  // '%' alone and '%' + letter are never produced by EncodeSegment (it writes '%' + two hex digits, and a
+  // reserved name starts with a non-hex letter pair), so neither can collide with an encoded segment.
   if Result = '' then
-    Result := '_'
+    Result := '%'
   else if IsReservedName(Result) then
-    Result := '_' + Result;
+    Result := '%' + Result;
 end;
 
 function TRadAppStorage.Root: TFileName;
@@ -227,7 +231,8 @@ begin
     Exit(True);
   end;
   LFile := FileNameOf(AKey);
-  LTemp := LFile + TEMP_EXT;
+  // Own temp name per writer: a shared one let a failing writer delete another writer's half-written file.
+  LTemp := LFile + '.' + TGUID.NewGuid.ToString.Substring(1, 8) + TEMP_EXT;
   // Readers see the old file or the new one, never a half-written one. A folder that cannot be
   // written (the exe under Program Files) is logged, not raised: closing a form must not fail.
   Result := ForceDirectories(ExtractFilePath(LFile)) and FileFromString(AData^, LTemp) and

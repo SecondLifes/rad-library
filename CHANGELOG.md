@@ -24,6 +24,31 @@ that break something else in the kit.
 
 ## [Unreleased]
 
+### Fixed — Codex src raporu (analysis/result/src): ömür, eşzamanlılık ve veri bütünlüğü
+
+Her madde önce kırmızı bir testle ölçüldü (Win32 + Win64), sonra düzeltildi.
+
+- `rad.script.jobs` (SRC-03): `Refresh`/`Stop` çalışan script'in paketini serbest bırakıyordu; eski kodda test 2 `EAccessViolation` üretti. Her `Start` paketleri referans sayılı bir nesle verir; closure'lar ve çalışan script nesli tutar. Yeni `WaitIdle(ms)`; `Destroy` çalışanları bekler. `TRadScriptingKp.Kapat` bağlamı yalnız iş bitince serbest bırakır.
+- `rad.thread` `TRadTask` (SRC-04, SRC-07): COM temizliği tamamlanma sinyalinden önce (Wait sonrası serbest belleğe yazma); tek kullanımlık kapı `Before`'dan önce alınır ve bitişte açılmaz (`OnFinally`'den yeniden başlatma serbest kalan nesnede ikinci iş açıyordu).
+- `rad.worker` (SRC-05, SRC-06): `SetMaxWorkers` eski motoru serbest bırakmaz (gönderim kilit dışında ona gidiyor, `Free` kuyruğu düşürüyordu); `WaitJob` bitmiş işte `True`, iptal/bilinmeyende hemen `False`, `PostMainThread` işlerini de bekler, birden çok bekleyeni uyandırır, zaman aşımında kaydını siler.
+- `rad.db` (SRC-01, SRC-02, SRC-14, yeni bulgu):
+  - `CloneConnection` `AssignConnect` ile kaynağın oturumunu PAYLAŞIYORDU (canlı ölçüm: `pg_backend_pid` aynı); bütün async işler ana bağlantıyı başka bir iş parçacığından kullanıyordu. Artık ayarları kopyalanmış ayrı bir oturum.
+  - `TRadQuery.ExecAsync` hata yolunda bağlantıyı iki kez serbest bırakıyordu ("Invalid pointer operation") ve parametreleri göndermiyordu.
+  - `OpenAsync` klonu sızdırıyordu ve bağlı kontrolleri arka plandan sürüyordu: kontroller kapalı açılır, klon sorguya ait, ikinci çağrı reddedilir, `AsCn` kaynak bağlantıyı döner.
+  - `TRadUnitOfWork.RegisterDataSet` başka bağlantıdaki veri kümesini reddeder.
+- `rad.eventbus` (SRC-22 ve yeni bulgu): her `Publish` teslimat closure'larını sızdırıyordu (aynı çerçevede iki closure, kendine referans; 5000 yayında 480 KB). Debounce abone başına tek zamanlayıcı kullanır (eskiden yayın başına uyuyan görev: 400 yayında +56 thread).
+- `rad.reports` (SRC-15): imleç geri getirme hatası kalan veri kümelerinin kontrollerini kapalı bırakıp sonra AV'ye yol açıyordu; her veri kümesi kendi temizliğinde, imleç hatası loglanır.
+- `rad.formstate.store` (SRC-08, SRC-09): dosya adı bire bir kodlanır (`%XX`); `Ops:EU`/`Ops_EU`, `ali.`/`ali`, `CON`/`_CON` aynı dosyaya düşüyordu. Bu karakterleri içeren eski anahtarların kaydı bir kez okunmaz. Her yazar kendi geçici dosyasını kullanır.
+- `rad.config` (SRC-10, SRC-11): biçim seçenekleri önceki dosyadan taşınmaz; okunamayan dosya yazma hedefi olmaz.
+- `rad.desktop.core` (SRC-12): `FromJson` yanlış türdeki `groups`/`removed`/`settings`'te `False` döner, düzeni korur.
+
+### Changed — testler
+
+- Yeni koşucular: `src/test/scratch/rad_units` (help.date, help.str, rad.cmd, rad.eventbus, rad.thread, rad.utils, yeni rad.worker testleri; 215 test) ve `src/test/scratch/rad_reports` (rad.reports + canlı PG; 70 test). Bu testler yalnız derlenmeyen `src/test/RunTests.dpr`'de kayıtlıydı, hiç çalışmıyordu (SRC-20). Yeni `src/test/scratch/rad_dbasync` (canlı PG async/UoW sözleşmesi).
+- DUnitX'in yeni `TestCase` sözleşmesi: 52 test `NamedTestCase`'e çevrildi; bir test `EFluentCodeGen` bekliyor.
+- `rad.reports.db.Tests`: şema yolu exe'den yukarı aranır; rapor bölümünün sonu rapor_surum'dan sonraki ilk nesne (Rad-DB araya `fn_kasa_bakiye` ekleyince betik "kasa nesnesi mevcut değil" penceresi açıyordu). Koşucu `Application.OnException` kurar.
+- `src/test/RunTests.dpr` ve `run_tests.bat` başarısız testi süreç koduna yansıtır (SRC-21); giriş yolları hâlâ eski makineye bağlı, derlenmiyor.
+
 ### Fixed — üretici kullanıcı dosyalarını siliyordu, doğrulama dosya yazıyordu, alias döngüsü
 
 - `tools/generate-ai-configs.ps1`:

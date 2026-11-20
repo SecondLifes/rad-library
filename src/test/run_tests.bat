@@ -21,5 +21,10 @@ if %ERRORLEVEL% NEQ 0 (
 
 echo [2/2] Testler calistiriliyor...
 ".\RunTests.exe" -xml:".\test_results.xml"
+set RC=%ERRORLEVEL%
+if %RC% NEQ 0 (
+    echo [HATA] Testler basarisiz ^(cikis kodu %RC%^).
+    exit /b %RC%
+)
 echo Test tamamlandi. Raporlar scr\test altinda.
 

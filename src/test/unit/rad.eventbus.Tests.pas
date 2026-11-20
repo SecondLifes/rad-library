@@ -30,9 +30,9 @@ type
     procedure SenkronYayinAboneyeHemenUlasir;
 
     [Test]
-    [TestCase('Kanal Adi Buyuk Harf', 'SIPARIS.ISLEM')]
-    [TestCase('Kanal Adi Bosluklu', ' siparis.islem ')]
-    [TestCase('Kanal Adi Karisik Harf', 'Siparis.Islem')]
+    [NamedTestCase('Kanal Adi Buyuk Harf', 'SIPARIS.ISLEM')]
+    [NamedTestCase('Kanal Adi Bosluklu', ' siparis.islem ')]
+    [NamedTestCase('Kanal Adi Karisik Harf', 'Siparis.Islem')]
     procedure KanalAdiBuyukKucukHarfVeBoslukDuyarsiz(const AYayinKanali: string);
 
     [Test]
@@ -135,6 +135,14 @@ type
     procedure DebounceSifirsaHerOlaydaCalisir;
 
     [Test]
+    [Category('Debounce')]
+    procedure DebounceYogunYayindaThreadSayisiSismez;
+
+    [Test]
+    [Category('Bellek')]
+    procedure PublishBellekBirakmaz;
+
+    [Test]
     [Category('MainSync Timeout')]
     procedure MainSyncTimeoutSuresindeGeriDoner;
 
@@ -148,6 +156,10 @@ type
   end;
 
 implementation
+
+uses
+  Winapi.Windows,
+  Winapi.TlHelp32;
 
 function TChannelBusTestleri.GorevBekle(AOlay: TEvent; AZamanAsimiMs: Integer): Boolean;
 var
@@ -964,6 +976,109 @@ begin
     Assert.AreEqual(5, SonDeger, 'Çalışan değer EN SON gönderilen olmalıydı');
   finally
     BittiOlay.Free;
+    Bus.Free;
+  end;
+end;
+
+// Bu sürecin thread sayısı (Toolhelp anlık görüntüsü).
+function SurecThreadSayisi: Integer;
+var
+  LSnap: THandle;
+  LEntry: TThreadEntry32;
+begin
+  Result := 0;
+  LSnap := CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+  if LSnap = INVALID_HANDLE_VALUE then
+    Exit;
+  try
+    LEntry.dwSize := SizeOf(LEntry);
+    if Thread32First(LSnap, LEntry) then
+      repeat
+        if LEntry.th32OwnerProcessID = GetCurrentProcessId then
+          Inc(Result);
+      until not Thread32Next(LSnap, LEntry);
+  finally
+    CloseHandle(LSnap);
+  end;
+end;
+
+procedure TChannelBusTestleri.DebounceYogunYayindaThreadSayisiSismez;
+var
+  Bus: TChannelBus;
+  BittiOlay: TEvent;
+  CagriSayaci, SonDeger, i, LBaslangic, LTepe: Integer;
+  Olay: TDenemeOlayi;
+begin
+  // SRC-22: eskiden her yayın debounce süresince uyuyan ayrı bir görev açıyordu; yoğun yayında
+  // havuz thread eklerdi. Abone başına tek ertelenmiş tetikleyici olmalı.
+  Bus := TChannelBus.New;
+  BittiOlay := TEvent.Create(nil, True, False, '');
+  try
+    CagriSayaci := 0;
+    Bus.Subscribe<TDenemeOlayi>('debounce.yogun', dmAsync,
+      procedure(const AEvent: TDenemeOlayi)
+      begin
+        TInterlocked.Increment(CagriSayaci);
+        SonDeger := AEvent.Deger;
+        BittiOlay.SetEvent;
+      end, INFINITE, 300);
+    Sleep(100);
+    LBaslangic := SurecThreadSayisi;
+    LTepe := LBaslangic;
+    for i := 1 to 400 do
+    begin
+      Olay.Deger := i;
+      Bus.Publish<TDenemeOlayi>('debounce.yogun', Olay);
+      if i mod 20 = 0 then
+      begin
+        Sleep(5);
+        if SurecThreadSayisi > LTepe then LTepe := SurecThreadSayisi;
+      end;
+    end;
+    Assert.IsTrue(GorevBekle(BittiOlay, 5000), 'Sessizlik sonunda handler çalışmadı');
+    Sleep(400);
+    Assert.AreEqual(1, CagriSayaci, 'Handler tam olarak BİR kez çalışmalıydı');
+    Assert.AreEqual(400, SonDeger, 'Çalışan değer EN SON gönderilen olmalıydı');
+    Assert.IsTrue(LTepe - LBaslangic <= 6, Format('Yoğun yayında thread sayısı %d arttı', [LTepe - LBaslangic]));
+  finally
+    BittiOlay.Free;
+    Bus.Free;
+  end;
+end;
+
+procedure TChannelBusTestleri.PublishBellekBirakmaz;
+var
+  Bus: TChannelBus;
+  Olay: TDenemeOlayi;
+  i: Integer;
+  LOnce, LSonra: Int64;
+
+  function Ayrilan: Int64;
+  var
+    S: TMemoryManagerState;
+    B: Integer;
+  begin
+    GetMemoryManagerState(S);
+    Result := Int64(S.TotalAllocatedMediumBlockSize) + Int64(S.TotalAllocatedLargeBlockSize);
+    for B := Low(S.SmallBlockTypeStates) to High(S.SmallBlockTypeStates) do
+      Inc(Result, Int64(S.SmallBlockTypeStates[B].AllocatedBlockCount) * S.SmallBlockTypeStates[B].UseableBlockSize);
+  end;
+
+begin
+  // Her Publish'te teslimat closure'ları kendi çerçevelerini tutup sızıyordu (DispatchOne'da iki
+  // closure aynı çerçevede ve biri diğerini yakalıyordu: kendine referans döngüsü).
+  Bus := TChannelBus.New;
+  try
+    Bus.Subscribe<TDenemeOlayi>('bellek.kanal', dmSync, procedure(const AEvent: TDenemeOlayi) begin end);
+    for i := 1 to 200 do
+      Bus.Publish<TDenemeOlayi>('bellek.kanal', Olay);   // ısınma
+    LOnce := Ayrilan;
+    for i := 1 to 5000 do
+      Bus.Publish<TDenemeOlayi>('bellek.kanal', Olay);
+    LSonra := Ayrilan;
+    Assert.IsTrue(LSonra - LOnce < 64 * 1024,
+      Format('5000 Publish sonrası %d bayt bellek geri verilmedi', [LSonra - LOnce]));
+  finally
     Bus.Free;
   end;
 end;

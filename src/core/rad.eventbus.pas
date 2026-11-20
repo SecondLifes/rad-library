@@ -158,12 +158,14 @@ type
         // debounce KULLANMADIĞI için normal aboneliklere ekstra maliyet bindirilmez).
         FDebounceMs        : Cardinal;
         FDebounceLock      : TCriticalSection;
-        FDebounceGeneration: Integer;
+        FDebounceDue       : UInt64;   // TThread.GetTickCount64 tabanlı teslim anı
+        FDebounceTimerOn   : Boolean;  // bu abone için uyuyan tek zamanlayıcı görevi var
         FPendingProc       : TProc;
         // Wildcard ('*'/'?') kanal deseni için önceden derlenmiş maske — yalnızca
         // desenli kanallarda ayrılır (bkz. Create), her Publish'te MatchesMask ile
         // yeniden parse etmemek için.
         FMask              : TMask;
+        procedure DebounceLoop;
       public
         constructor Create(const AChannel: string; ATypeInfo: PTypeInfo; ADelivery: TChannelDelivery;
           const AHandler: IInterface; AMainSyncTimeoutMs: Cardinal; ADebounceMs: Cardinal);
@@ -296,6 +298,10 @@ type
     /// normal (hatasız) akışta TValue.From<T>'nin RTTI maliyetine hiç girilmez.
     procedure DispatchOne(const AGetData: TChannelDataProvider; const ASub: IChannelSubscription;
       const AProc: TProc; ADelivery: TChannelDelivery);
+    function MakeWrapped(const AGetData: TChannelDataProvider; const ASub: IChannelSubscriptionInternal;
+      const AChannel: string; const AProc: TProc): TProc;
+    function MakeDelivery(const AWrapped: TProc; const ASub: IChannelSubscriptionInternal;
+      ADelivery: TChannelDelivery): TProc;
     /// Subscribe<T>/Subscribe(Dyn)/Subscribe(Json)'ın ortak, kutulama sonrası adımı —
     /// ATypeInfo, Publish tarafında hangi payload "türüne" ait olduğunu filtrelemek için
     /// kullanılan etikettir (generic T için System.TypeInfo(T); dinamik/JSON overload'lar
@@ -487,7 +493,9 @@ end;
 
 procedure TChannelBus.TChannelSubscription.ScheduleOrRun(const AFinalDispatch: TProc);
 var
-  LGeneration: Integer;
+  LStart: Boolean;
+  LKeep: IInterface;
+  LSelf: TChannelSubscription;
 begin
   if FDebounceMs = 0 then
   begin
@@ -495,47 +503,56 @@ begin
     Exit;
   end;
 
-  // "En son gelen kazanır": FPendingProc + FDebounceGeneration'ı bir kilit altında
-  // güncelleyip, DebounceMs kadar uyuyacak bir arka plan görevi başlatıyoruz. Uyandığında
-  // kendi üretlildiği andaki nesil hâlâ GÜNCELse (aradan daha yeni bir çağrı gelmediyse)
-  // AFinalDispatch'i çalıştırıyor; aksi halde sessizce hiçbir şey yapmıyor (daha yeni bir
-  // görev zaten onun yerini almıştır). Bu sayede kalıcı bir thread tutmadan gerçek
-  // "sessizlik sonunda bir kez çalış" (debounce) semantiği elde ediliyor.
+  // "En son gelen kazanır", abone başına TEK zamanlayıcıyla: her yayın yalnız bekleyen işi ve teslim
+  // anını günceller; zamanlayıcı yoksa bir tane başlar. Eskiden her yayın DebounceMs uyuyan ayrı bir
+  // görev açıyordu: 400 yayında süreç 56 thread ekledi (rad.eventbus.Tests, DebounceYogunYayinda...).
   FDebounceLock.Enter;
   try
     FPendingProc := AFinalDispatch;
-    Inc(FDebounceGeneration);
-    LGeneration := FDebounceGeneration;
+    FDebounceDue := TThread.GetTickCount64 + FDebounceMs;
+    LStart := not FDebounceTimerOn;
+    FDebounceTimerOn := True;
   finally
     FDebounceLock.Leave;
   end;
-
+  if not LStart then
+    Exit;
+  LKeep := Self;   // arayüz referansı: zamanlayıcı uyurken abonelik serbest kalmasın
+  LSelf := Self;
   TTask.Run(
     procedure
-    var
-      LProcToRun: TProc;
-      LShouldRun: Boolean;
     begin
-      Sleep(FDebounceMs);
-      FDebounceLock.Enter;
-      try
-        LShouldRun := FDebounceGeneration = LGeneration;
-        if LShouldRun then
-        begin
-          LProcToRun := FPendingProc;
-          // FPendingProc, ScheduleOrRun'un kendi Self'ini (LSub üzerinden) yakalayan
-          // closure'ı tutuyordu — burada TEMİZLENMEZSE kalıcı bir self-reference
-          // döngüsü oluşur ve bu abonelik hiçbir zaman serbest kalmaz (memory leak).
-          // Yalnızca GERÇEKTEN çalıştırılacaksa (bu nesil hâlâ güncelse) temizlenir;
-          // daha yeni bir çağrı FPendingProc'u zaten kendi closure'ıyla değiştirmiştir.
-          FPendingProc := nil;
-        end;
-      finally
-        FDebounceLock.Leave;
-      end;
-      if LShouldRun then
-        LProcToRun();
+      if LKeep <> nil then
+        LSelf.DebounceLoop;
     end);
+end;
+
+// Teslim anına kadar uyur; arada yeni yayın geldiyse an ileri kaymıştır, yeniden uyur.
+procedure TChannelBus.TChannelSubscription.DebounceLoop;
+var
+  LWait: Int64;
+  LProc: TProc;
+begin
+  repeat
+    FDebounceLock.Enter;
+    try
+      LWait := Int64(FDebounceDue) - Int64(TThread.GetTickCount64);
+      if LWait <= 0 then
+      begin
+        // FPendingProc, LSub üzerinden bu aboneliği yakalayan closure'ı tutar; burada
+        // temizlenmezse kendine referans döngüsü kalır. Unsubscribe de temizler.
+        LProc := FPendingProc;
+        FPendingProc := nil;
+        FDebounceTimerOn := False;
+      end;
+    finally
+      FDebounceLock.Leave;
+    end;
+    if LWait > 0 then
+      Sleep(Cardinal(LWait));
+  until LWait <= 0;
+  if Assigned(LProc) then
+    LProc();
 end;
 
 procedure TChannelBus.TChannelSubscription.Unsubscribe;
@@ -1061,23 +1078,35 @@ begin
   LEventRef.GetEvent.WaitFor(ATimeoutMs);
 end;
 
+// İki closure (sarmalayıcı ve teslimat) AYRI fonksiyonlarda kurulur. Aynı yordamda olduklarında
+// derleyici ikisini tek çerçeve nesnesinde tutuyordu; teslimat closure'ı sarmalayıcıyı (yani o
+// çerçevenin kendisini) yakaladığı için çerçeve kendine referans verip her Publish'te sızıyordu:
+// 5000 Publish'te 480.000 bayt (rad.eventbus.Tests, PublishBellekBirakmaz).
 procedure TChannelBus.DispatchOne(const AGetData: TChannelDataProvider; const ASub: IChannelSubscription;
   const AProc: TProc; ADelivery: TChannelDelivery);
 var
-  LWrapped       : TProc;
+  LSub: IChannelSubscriptionInternal;
+begin
+  LSub := ASub as IChannelSubscriptionInternal; // interface-to-interface: her zaman güvenli
+  LSub.ScheduleOrRun(MakeDelivery(MakeWrapped(AGetData, LSub, ASub.Channel, AProc), LSub, ADelivery));
+end;
+
+function TChannelBus.MakeWrapped(const AGetData: TChannelDataProvider; const ASub: IChannelSubscriptionInternal;
+  const AChannel: string; const AProc: TProc): TProc;
+var
   LSub           : IChannelSubscriptionInternal;
   LChannel       : string;
   LOnError       : TChannelErrorHandler;
   LErrorIsolation: Boolean;
 begin
-  LSub := ASub as IChannelSubscriptionInternal; // interface-to-interface: her zaman güvenli
+  LSub := ASub;
   LErrorIsolation := FErrorIsolation;
   if LErrorIsolation then
   begin
-    LChannel := ASub.Channel;
+    LChannel := AChannel;
     LOnError := FOnError;
   end;
-  LWrapped :=
+  Result :=
     procedure
     begin
       if LSub.BeginWork then
@@ -1102,12 +1131,20 @@ begin
         end;
     end;
 
-  // LDoDispatch: ADelivery'ye göre GERÇEK teslimatı yapan adım (dmSync/dmMainSync/
-  // dmMainAsync/dmAsync case-of'u). Debounce KAPALIYSA hemen çalışır; AÇIKSA
-  // LSub.ScheduleOrRun bunu "en son gelen" olarak saklayıp sessizlik süresi dolunca
-  // (varsa) bir kez çalıştırır — yani debounce, NE'nin (ADelivery) değil, NE ZAMAN
-  // çalışacağının önüne geçer.
-  var LDoDispatch: TProc :=
+end;
+
+// ADelivery'ye göre GERÇEK teslimatı yapan adım (dmSync/dmMainSync/dmMainAsync/dmAsync).
+// Debounce KAPALIYSA hemen çalışır; AÇIKSA ScheduleOrRun bunu "en son gelen" olarak saklayıp
+// sessizlik süresi dolunca bir kez çalıştırır — debounce, NE'nin değil NE ZAMAN'ın önüne geçer.
+function TChannelBus.MakeDelivery(const AWrapped: TProc; const ASub: IChannelSubscriptionInternal;
+  ADelivery: TChannelDelivery): TProc;
+var
+  LWrapped: TProc;
+  LSub    : IChannelSubscriptionInternal;
+begin
+  LWrapped := AWrapped;
+  LSub := ASub;
+  Result :=
     procedure
     begin
       case ADelivery of
@@ -1133,8 +1170,6 @@ begin
           end;
       end;
     end;
-
-  LSub.ScheduleOrRun(LDoDispatch);
 end;
 
 procedure TChannelBus.Publish<T>(const AChannel: string; const AEvent: T);

@@ -24,6 +24,15 @@ that break something else in the kit.
 
 ## [Unreleased]
 
+### Fixed — üretici kullanıcı dosyalarını siliyordu, doğrulama dosya yazıyordu, alias döngüsü
+
+- `tools/generate-ai-configs.ps1`:
+  - Kaynak skill filtresi: `.` ile başlayan klasör (rad-skill-finder karantinası), `SKILL.md`'siz klasör ve `SKILL.md`'si üretici işaretini taşıyan klasör (üretilmiş bir sarmalayıcıdan türemiş alias) skill sayılmaz. Bir komut→skill göç aracı (büyük olasılıkla Codex CLI) sarmalayıcıları `.agents/skills/source-command-*` klasörlerine çevirmiş, üretici bunları yeniden sarmalamış, üç nesilde 83 klasör birikmişti. Yeni `-ListSkills` listeyi basar.
+  - Sahiplik: her üretilmiş kural/komut kopyasının sonunda `AUTO-GENERATED from .agents/` yorumu var; yalnız işaretli dosya silinir. `.claude/skills` altında yalnız link ve `.rad-generated-copy` taşıyan yedek kopya silinir ya da değiştirilir. Elle konmuş dosya/klasör yerinde kalır, CONFLICT olarak listelenir, çıkış kodu 1. Eskiden aynı adlı gerçek klasörü ve işaretsiz her komut dosyasını uyarısız siliyordu.
+- `tools/verify-kit.ps1` artık salt okunur: üreticiyi çalışma kopyasında değil geçici bir kopyada çalıştırıp sonucu karşılaştırıyor (eskiden "doğrula" demek üreticiyi yerinde çalıştırıp dosya siliyordu; git'e de ihtiyaç kalmadı). Skill link kontrolü giriş adının yanında link hedefini ve `SKILL.md` varlığını da denetliyor; kaynaksız girişler uyarı. Frontmatter ve sayı kontrolleri yalnız kaynak skill'lere bakıyor. `.claude/skills` hiç yoksa (temiz CI klonu) uyarı.
+- `.agents/rules/sync-workflow.md` (sahiplik, kaynak skill, salt okunur doğrulama) ve `docs/proje-haritasi.md` güncellendi.
+- Üretilmiş kopyalar bu değişiklikle yeniden üretilmedi: üreticiyi çalıştırmak izlenmeyen 57 alias sarmalayıcısını ve linkini siler, bu yüzden kullanıcı onayı bekliyor. O zamana kadar `verify-kit.ps1` sapma bildirir.
+
 ### Changed — kurallar: birim yerleşimi serbest (kullanıcı kararı 2026-11-20)
 
 - "Çekirdek yalnız RTL + mORMot2'ye bağlıdır, diğer vendor'lar `src/vendor/` altında yalıtılır" kuralı kaldırıldı. Kod buna hiç uymuyordu (`src/core/` altında `help.Dev`, `help.dev.skin`, `Help.uni`, `rad.tms`; RadKon DevExpress, UniDAC, JCL/JVCL, TMS, Dext, SVGIconImageList gerektiriyor), ve kural sonraki oturumlara çalışan kodu taşımayı ya da kuralları yok saymayı öğretiyordu. Yeni ilke: birim hangi klasöre uyuyorsa oraya konur; hangi pakete girebileceğini `uses` listesi belirler.

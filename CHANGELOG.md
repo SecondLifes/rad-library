@@ -24,6 +24,10 @@ that break something else in the kit.
 
 ## [Unreleased]
 
+### Added — dm.dev: stil renkleri skin'e göre
+
+- `dm.dev`: `StyleRepository`'deki adlandırılmış renkli stiller (`@Danger` ...) skin paletinden yeniden boyanır (`AdliStilleriTopla`/`AdliStilleriBoya`; grid ve TreeList adlandırılmış rengi paletsiz, DevExpress'in sabit tablosundan okuyordu). Yeni `Tdm_dev.StilYaziRengi(stil, açık, koyu)`: stilin yazı rengini skin içerik zeminin parlaklığına göre seçer, skin değişince yeniler (`TSkinRenk.OnChanged`). `dm.dev.pas` ANSI'den UTF-8 BOM'a çevrildi.
+
 ### Fixed — TRadUnitOfWork dış işlemi bitirmez; Run eklendi
 
 - `rad.db`: `TRadUnitOfWork.Commit` açık bir işleme katıldığında o işlemi koşulsuz commit ediyor, hatada geri alıyordu (testin ya da çağıranın işlemi bitiyordu). Artık yalnız kendi başlattığı işlemi commit/rollback eder; açık işleme savepoint ile katılır, hatada yalnız kendi işini geri alır. `Rollback` bağlantının işlemine dokunmaz: önbellekli sorguların bekleyen değişikliklerini iptal edip kayıtlı işleri bırakır.

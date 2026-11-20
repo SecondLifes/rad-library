@@ -5,27 +5,27 @@ object dm_dev: Tdm_dev
   Width = 720
   object SkinController: TdxSkinController
     NativeStyle = False
-    SkinName = 'WXICompact'
-    SkinPaletteName = 'Sharpness'
-    Left = 584
-    Top = 8
+    SkinName = 'TheBezier'
+    SkinPaletteName = 'Blackberry Shake'
+    Left = 544
+    Top = 16
   end
   object cxLookAndFeelController: TcxLookAndFeelController
     NativeStyle = False
-    SkinName = 'WXICompact'
+    SkinName = 'TheBezier'
     Left = 640
     Top = 8
   end
   object dxLayoutFeel: TdxLayoutLookAndFeelList
-    Left = 520
-    Top = 16
+    Left = 480
+    Top = 24
     object dxLayoutSkin: TdxLayoutSkinLookAndFeel
       PixelsPerInch = 96
     end
   end
   object EditRepository: TcxEditRepository
-    Left = 576
-    Top = 72
+    Left = 536
+    Top = 104
     PixelsPerInch = 96
     object Stil_Password: TcxEditRepositoryTextItem
       Properties.PasswordChar = '*'
@@ -37,12 +37,39 @@ object dm_dev: Tdm_dev
   end
   object StyleRepository: TcxStyleRepository
     Left = 648
-    Top = 64
+    Top = 112
     PixelsPerInch = 96
+    object stilDefault: TcxStyle
+    end
+    object stilDanger: TcxStyle
+      AssignedValues = [svColor]
+      ColorType = NamedColor
+      ColorValue = 1
+    end
+    object stilPrimary: TcxStyle
+      AssignedValues = [svColor]
+      ColorType = NamedColor
+      ColorValue = 2
+    end
+    object stilQuestion: TcxStyle
+      AssignedValues = [svColor]
+      ColorType = NamedColor
+      ColorValue = 3
+    end
+    object stilSuccess: TcxStyle
+      AssignedValues = [svColor]
+      ColorType = NamedColor
+      ColorValue = 4
+    end
+    object stilWarning: TcxStyle
+      AssignedValues = [svColor]
+      ColorType = NamedColor
+      ColorValue = 5
+    end
   end
   object DefaultEditStyle: TcxDefaultEditStyleController
-    Left = 640
-    Top = 152
+    Left = 632
+    Top = 192
     PixelsPerInch = 96
   end
 end

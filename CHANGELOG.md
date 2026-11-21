@@ -24,6 +24,24 @@ that break something else in the kit.
 
 ## [Unreleased]
 
+### Added — `TRadEventHandler.Query` ve scroll olayları
+
+- `rad.db` `TRadEventHandler.Query: TRadQuery` (published): handler çalışma anında kendini o sorgunun `Setting.EventHandlers` listesine ekler (zaten varsa eklemez), `Query` değişince ya da handler free olunca kendini siler. Sorgu başka bir formda olabilir, handler'ı bilmesi gerekmez. IDE'de hiçbir şey eklenmez (karşı formun DFM'si değişmez).
+- `TRadEventHandlers.AddHandler`, `RemoveHandler`, `IndexOfHandler`.
+- `TRadDSEventKind`'e `evBeforeScroll`, `evAfterScroll` (listenin sonuna; mevcut sıra numaraları değişmedi).
+
+### Changed — `GlobalEvent` scroll'da da çağrılır
+
+- Bağlantının `GlobalEvent`'i artık her kayıt hareketinde `evBeforeScroll`/`evAfterScroll` ile çağrılır. Olay türüne bakmadan iş yapan bir host işleyicisi `while not Eof do Next`, `Each`, `_ToList` döngülerinde satır başına çalışır; işleyicide `AEvent`'e bakın.
+- Aynı handler'ı ikinci bir öğeye elle atamak (`Item.Handler := H`) artık `EArgumentException` fırlatır. DFM yüklenirken fırlatmaz: eski DFM'lerdeki çiftler yüklenir, olay handler'a bir kez gider.
+
+### Fixed — `TRadQuery` olay işleyici listesi
+
+- Handler sorgudan önce free olursa öğe silinmiş nesneyi tutuyor, sonraki olayda AV oluyordu. Sorgu öğenin handler'ını `FreeNotification` ile izler ve handler free olunca öğeyi siler; sorgu önce free olursa handler'ın `Query`'si nil olur.
+- Handler'ı boş öğe `DoEvent`'te AV veriyordu; artık atlanır.
+- `OnEvent` içinde başka bir handler free edilince sonraki handler atlanıyordu (liste indeksle geziliyordu, ölçüm: `1K` yerine `1K3`). Dağıtım önce handler'ların anlık kopyasını alır, her çağrıdan önce listede olup olmadığına bakar. Aynı handler'ı tutan iki öğe olayı iki kez çağırıyordu; artık bir kez.
+- Testler: `src/test/unit/rad.db.eventhandler.Tests.pas` (22 test, 6'sı canlı PG), koşucu `src/test/scratch/rad_eventhandler/` (`build_and_run.bat [Win32|Win64]`, `test-db.env`'i yükler). Win32 + Win64 yeşil.
+
 ### Fixed — masaüstü menü ağacı menü sırasını izler
 
 - `rad.desktop.menutree`: ağaç, bağlandığı `TcxTreeList` sütununun sıralamasına göre (ERPPlus DFM'inde `SortOrder = soAscending`) düğümleri alfabetik diziyordu. `Doldur` `ClearSorting` çağırır, `Bagla` `OptionsBehavior.Sorting`'i kapatır. Test: `Doldur_SiraliSutundaBileMenuSirasi`.

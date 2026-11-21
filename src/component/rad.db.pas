@@ -5,7 +5,8 @@
   TAksa* → TRad* migration, Aksa.*/sdk bağımlılıkları temizlendi.
 
   Bileşenler:
-    TRadEventHandler    — paylaşılan dataset event handler component
+    TRadEventHandler    — paylaşılan dataset event handler component; Query ile kendini
+                          sorgunun EventHandlers listesine ekler, free olunca siler
     TRadAutoValueItem   — event bazlı otomatik alan doldurma
     TRadFilterItem      — design-time filtre tanımı
     TRadUnitOfWork      — birden fazla dataset/SQL tek transaction'da
@@ -80,7 +81,8 @@ type
     evBeforeEdit,   evAfterEdit,
     evBeforePost,   evAfterPost,
     evBeforeDelete, evAfterDelete,
-    evError
+    evError,
+    evBeforeScroll, evAfterScroll   // appended last so existing ordinals keep their values
   );
   TRadDSEventKinds = set of TRadDSEventKind;
 
@@ -244,24 +246,36 @@ type
     FEnabled : Boolean;
     FEvents  : TRadDSEventKinds;
     FOnEvent : TRadDSNotifyEvent;
+    FQuery   : TRadQuery;
+    procedure SetQuery(const AValue: TRadQuery);
+    procedure Attach;
+    procedure Detach;
+  protected
+    procedure Notification(AComponent: TComponent; Operation: TOperation); override;
+    procedure Loaded; override;
   public
     constructor Create(AOwner: TComponent); override;
+    destructor  Destroy; override;
   published
     property Enabled: Boolean          read FEnabled  write FEnabled default True;
     property Events:  TRadDSEventKinds read FEvents   write FEvents;
     property OnEvent: TRadDSNotifyEvent read FOnEvent write FOnEvent;
+    /// <summary>At run time the handler adds itself to this query's Setting.EventHandlers and removes
+    /// itself when freed or reassigned. Nothing is added in the IDE.</summary>
+    property Query:   TRadQuery        read FQuery    write SetQuery;
   end;
 
   TRadEventHandlerItem = class(TCollectionItem)
   strict private
     FEnabled : Boolean;
     FHandler : TRadEventHandler;
+    procedure SetHandler(const AValue: TRadEventHandler);
   public
     constructor Create(Collection: TCollection); override;
     procedure Assign(Source: TPersistent); override;
   published
     property Enabled: Boolean          read FEnabled write FEnabled default True;
-    property Handler: TRadEventHandler read FHandler write FHandler;
+    property Handler: TRadEventHandler read FHandler write SetHandler;
   end;
 
   TRadEventHandlers = class(TCollection)
@@ -279,10 +293,17 @@ type
   private
     FOwner: TPersistent;
     function GetItem(Index: Integer): TRadEventHandlerItem;
+    function OwnerQuery: TRadQuery;
   public
     constructor Create(AOwner: TPersistent);
     function GetOwner: TPersistent; override;
     function Add: TRadEventHandlerItem;
+    /// <summary>Index of the first item holding AHandler, or -1. Compares pointers only.</summary>
+    function IndexOfHandler(AHandler: TRadEventHandler): Integer;
+    /// <summary>Adds an item for AHandler; returns the existing item when there is one.</summary>
+    function AddHandler(AHandler: TRadEventHandler): TRadEventHandlerItem;
+    /// <summary>Deletes every item holding AHandler.</summary>
+    procedure RemoveHandler(AHandler: TRadEventHandler);
     function GetEnumerator: TEnumerator;
     property Items[Index: Integer]: TRadEventHandlerItem read GetItem; default;
   end;
@@ -582,12 +603,14 @@ type
   protected
     procedure Notification(AComponent: TComponent; Operation: TOperation); override;
     procedure DoEvent(const AEvent: TRadDSEventKind);
+    procedure DispatchHandlers(const AEvent: TRadDSEventKind);
     procedure DoAfterDelete; override;
     procedure DoAfterEdit;   override;
     procedure DoAfterInsert; override;
     procedure DoAfterOpen;   override;
     procedure DoAfterPost;   override;
     procedure DoAfterScroll; override;
+    procedure DoBeforeScroll; override;
     procedure DoBeforeDelete; override;
     procedure DoBeforeEdit;   override;
     procedure DoBeforeInsert; override;
@@ -682,6 +705,9 @@ uses
   System.SyncObjs,
   help.uni;
 
+resourcestring
+  SRadHandlerTwice = 'Event handler "%s" is already in this query''s EventHandlers.';
+
 { ═══════════════════════════════════════════════════════════════════════════════
   Yardımcı
   ═══════════════════════════════════════════════════════════════════════════════}
@@ -740,6 +766,56 @@ begin
   FEvents  := [];
 end;
 
+destructor TRadEventHandler.Destroy;
+begin
+  Detach;
+  inherited Destroy;
+end;
+
+procedure TRadEventHandler.SetQuery(const AValue: TRadQuery);
+begin
+  if AValue = FQuery then
+    Exit;
+  if FQuery <> nil then
+  begin
+    Detach;
+    FQuery.RemoveFreeNotification(Self);
+  end;
+  FQuery := AValue;
+  if FQuery = nil then
+    Exit;
+  FQuery.FreeNotification(Self);
+  if not (csLoading in ComponentState) then
+    Attach;
+end;
+
+procedure TRadEventHandler.Attach;
+begin
+  // Run time only: in the IDE the item would be written into the other form's DFM.
+  if (FQuery <> nil) and not (csDesigning in ComponentState) then
+    FQuery.Setting.EventHandlers.AddHandler(Self);
+end;
+
+procedure TRadEventHandler.Detach;
+begin
+  // A destroying query has already freed (or is freeing) its Setting.
+  if (FQuery <> nil) and not (csDestroying in FQuery.ComponentState) then
+    FQuery.Setting.EventHandlers.RemoveHandler(Self);
+end;
+
+procedure TRadEventHandler.Notification(AComponent: TComponent; Operation: TOperation);
+begin
+  inherited Notification(AComponent, Operation);
+  if (Operation = opRemove) and (AComponent = FQuery) then
+    FQuery := nil;
+end;
+
+procedure TRadEventHandler.Loaded;
+begin
+  inherited Loaded;
+  Attach;
+end;
+
 { ── TRadEventHandlerItem ─────────────────────────────────────────────────────}
 
 constructor TRadEventHandlerItem.Create(Collection: TCollection);
@@ -757,10 +833,29 @@ begin
   begin
     Src      := TRadEventHandlerItem(Source);
     FEnabled := Src.FEnabled;
-    FHandler := Src.FHandler;
+    Handler  := Src.FHandler;
   end
   else
     inherited Assign(Source);
+end;
+
+procedure TRadEventHandlerItem.SetHandler(const AValue: TRadEventHandler);
+var
+  LHandlers: TRadEventHandlers;
+  LQuery: TRadQuery;
+begin
+  if AValue = FHandler then
+    Exit;
+  LHandlers := TRadEventHandlers(Collection);
+  LQuery := LHandlers.OwnerQuery;
+  // Old DFMs may hold the same handler twice; loading them must not fail (dispatch calls it once).
+  if (AValue <> nil) and (LHandlers.IndexOfHandler(AValue) >= 0)
+    and not ((LQuery <> nil) and (csLoading in LQuery.ComponentState)) then
+    raise EArgumentException.CreateFmt(SRadHandlerTwice, [AValue.Name]);
+  FHandler := AValue;
+  // The query deletes this handler's items in its Notification when the handler is freed.
+  if (LQuery <> nil) and (AValue <> nil) then
+    LQuery.FreeNotification(AValue);
 end;
 
 { ── TRadEventHandlers ────────────────────────────────────────────────────────}
@@ -784,6 +879,41 @@ end;
 function TRadEventHandlers.GetItem(Index: Integer): TRadEventHandlerItem;
 begin
   Result := TRadEventHandlerItem(inherited GetItem(Index));
+end;
+
+function TRadEventHandlers.OwnerQuery: TRadQuery;
+begin
+  Result := nil;
+  if (FOwner is TRadQuerySetting) and (TRadQuerySetting(FOwner).GetOwner is TRadQuery) then
+    Result := TRadQuery(TRadQuerySetting(FOwner).GetOwner);
+end;
+
+function TRadEventHandlers.IndexOfHandler(AHandler: TRadEventHandler): Integer;
+begin
+  for Result := 0 to Count - 1 do
+    if Items[Result].Handler = AHandler then
+      Exit;
+  Result := -1;
+end;
+
+function TRadEventHandlers.AddHandler(AHandler: TRadEventHandler): TRadEventHandlerItem;
+var
+  LIdx: Integer;
+begin
+  LIdx := IndexOfHandler(AHandler);
+  if LIdx >= 0 then
+    Exit(Items[LIdx]);
+  Result := Add;
+  Result.Handler := AHandler;
+end;
+
+procedure TRadEventHandlers.RemoveHandler(AHandler: TRadEventHandler);
+var
+  I: Integer;
+begin
+  for I := Count - 1 downto 0 do
+    if Items[I].Handler = AHandler then
+      Delete(I);
 end;
 
 function TRadEventHandlers.GetEnumerator: TEnumerator;
@@ -1758,6 +1888,7 @@ end;
 
 destructor TRadQuery.Destroy;
 begin
+  Destroying;   // csDestroying before FSetting goes, so handlers detaching now leave it alone
   if FAsyncConnection <> nil then
   begin
     Close;
@@ -1765,7 +1896,7 @@ begin
     FreeAndNil(FAsyncConnection);
   end;
   FSQLCommands.Free;
-  FSetting.Free;
+  FreeAndNil(FSetting);
   FDetailSets.Free;
   inherited Destroy;
 end;
@@ -1773,8 +1904,12 @@ end;
 procedure TRadQuery.Notification(AComponent: TComponent; Operation: TOperation);
 begin
   inherited Notification(AComponent, Operation);
-  if (Operation = opRemove) and (AComponent = FAsyncSource) then
+  if Operation <> opRemove then
+    Exit;
+  if AComponent = FAsyncSource then
     FAsyncSource := nil;
+  if (AComponent is TRadEventHandler) and (FSetting <> nil) and not (csDestroying in ComponentState) then
+    FSetting.EventHandlers.RemoveHandler(TRadEventHandler(AComponent));
 end;
 
 function TRadQuery.AsCn: TRadConnection;
@@ -1913,7 +2048,6 @@ end;
 procedure TRadQuery.DoEvent(const AEvent: TRadDSEventKind);
 var
   Itm : TRadAutoValueItem;
-  HItm: TRadEventHandlerItem;
   fld : TField;
   vr  : Variant;
 begin
@@ -1937,9 +2071,30 @@ begin
       end;
     end;
 
-  for HItm in FSetting.EventHandlers do
-    if HItm.Enabled and (AEvent in HItm.Handler.Events) and Assigned(HItm.Handler.OnEvent) then
-      HItm.Handler.OnEvent(AEvent, Self, []);
+  DispatchHandlers(AEvent);
+end;
+
+procedure TRadQuery.DispatchHandlers(const AEvent: TRadDSEventKind);
+var
+  LList: TList<TRadEventHandler>;
+  HItm: TRadEventHandlerItem;
+  LHandler: TRadEventHandler;
+begin
+  if FSetting.EventHandlers.Count = 0 then
+    Exit;   // scroll events arrive per row: no allocation when nothing listens
+  // Snapshot first: an OnEvent may free a handler, and the item list shrinks under the loop.
+  LList := TList<TRadEventHandler>.Create;
+  try
+    for HItm in FSetting.EventHandlers do
+      if HItm.Enabled and (HItm.Handler <> nil) and not LList.Contains(HItm.Handler) then
+        LList.Add(HItm.Handler);
+    for LHandler in LList do
+      if (FSetting.EventHandlers.IndexOfHandler(LHandler) >= 0) and LHandler.Enabled
+        and (AEvent in LHandler.Events) and Assigned(LHandler.OnEvent) then
+        LHandler.OnEvent(AEvent, Self, []);
+  finally
+    LList.Free;
+  end;
 end;
 
 { ── TDataSet override'ları ───────────────────────────────────────────────────}
@@ -1948,7 +2103,8 @@ procedure TRadQuery.DoAfterDelete;  begin inherited DoAfterDelete;  DoEvent(evAf
 procedure TRadQuery.DoAfterInsert;  begin _DetailsOpen; DoEvent(evAfterInsert); inherited DoAfterInsert; end;
 procedure TRadQuery.DoAfterOpen;    begin _DetailsOpen; DoEvent(evAfterOpen);   inherited DoAfterOpen;   end;
 procedure TRadQuery.DoAfterPost;    begin _DetailsPost; DoEvent(evAfterPost);   inherited DoAfterPost;   end;
-procedure TRadQuery.DoAfterScroll;  begin _DetailsOpen; inherited DoAfterScroll; end;
+procedure TRadQuery.DoAfterScroll;  begin _DetailsOpen; DoEvent(evAfterScroll); inherited DoAfterScroll; end;
+procedure TRadQuery.DoBeforeScroll; begin DoEvent(evBeforeScroll); inherited DoBeforeScroll; end;
 
 procedure TRadQuery.DoAfterEdit;
 begin

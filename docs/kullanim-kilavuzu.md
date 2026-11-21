@@ -577,9 +577,35 @@ end;
 ### TRadEventHandler ve TRadFieldCascade (`rad.db`)
 
 **TRadEventHandler** birden çok sorgunun paylaştığı olay işleyicisidir.
-- **Kurulum:** Forma bırakın; `Events := [evBeforePost]` ayarlayın, `OnEvent`'i doldurun. Sorguya `Qry.Setting.EventHandlers.Add.Handler := EvH` ile bağlayın.
+- **Kurulum:** Forma bırakın; `Events := [evBeforePost]` ayarlayın, `OnEvent`'i doldurun, `Query`'ye sorguyu seçin
+  (sorgu başka bir formda/data module'de olabilir). Çalışma anında handler kendini sorgunun `Setting.EventHandlers`
+  listesine ekler; `Query` değişince ya da handler free olunca kendini siler. Kodla: `EvH.Query := dm.qryCari;`.
+- **Birden çok sorgu:** `Query` tek sorgudur. Diğerlerine `Qry.Setting.EventHandlers.AddHandler(EvH)` ile bağlayın
+  (zaten varsa mevcut öğeyi döner). Bu öğeler de handler free olunca silinir.
 - **OnEvent imzası:** `procedure(const AEvent: TRadDSEventKind; ADataSet: TDataSet; const AArgs: TArray<TValue>) of object`. `AArgs` her zaman boştur.
-- **Çağrı sırası:** önce bağlantının `GlobalEvent`'i, sonra `AutoValues`, sonra `EventHandlers`.
+- **Olaylar:** `evBeforeOpen`, `evAfterOpen` (`evBeforeOpen` yalnız `GlobalEvent`'e gider), `evBefore/AfterInsert`,
+  `evBefore/AfterEdit`, `evBefore/AfterPost`, `evBefore/AfterDelete`, `evBeforeScroll`, `evAfterScroll`.
+  `evLoaded` ve `evError` tanımlı ama hiçbir yerde tetiklenmiyor.
+- **Çağrı sırası:** önce bağlantının `GlobalEvent`'i, sonra `AutoValues`, sonra `EventHandlers`. Olay yalnız sorgu
+  açıkken dağıtılır.
+
+| Üye | İmza | Ne yapar |
+|---|---|---|
+| `TRadEventHandler.Query` | `property Query: TRadQuery` | Çalışma anında bu sorguya kendini ekler; free olunca siler. |
+| `TRadEventHandlers.AddHandler` | `function AddHandler(AHandler: TRadEventHandler): TRadEventHandlerItem;` | Öğe ekler; varsa mevcut öğeyi döner. |
+| `TRadEventHandlers.RemoveHandler` | `procedure RemoveHandler(AHandler: TRadEventHandler);` | Handler'ı tutan bütün öğeleri siler. |
+| `TRadEventHandlers.IndexOfHandler` | `function IndexOfHandler(AHandler: TRadEventHandler): Integer;` | İlk öğenin indeksi, yoksa -1. |
+
+**Tuzaklar:**
+- IDE'de `Query` seçmek sorguya öğe eklemez; öğe yalnız çalışma anında, `Loaded`'da (ya da formlar arası referans
+  çözülünce) eklenir. Tasarımda sorgunun `EventHandlers` listesinde görünmez.
+- `Query`'yi değiştirmek ya da nil yapmak, eski sorgudaki bu handler'a ait **bütün** öğeleri siler (elle eklenmiş olanlar dahil).
+- Aynı handler'ı ikinci bir öğeye `Item.Handler := EvH` ile atamak `EArgumentException` fırlatır; `AddHandler` kullanın.
+  DFM yüklenirken fırlatmaz; eski DFM'deki çift öğeler handler'ı yine bir kez çağırır.
+- `OnEvent` içinde bir handler'ı free etmek güvenlidir: free edilen çağrılmaz, diğerleri atlanmaz.
+- Scroll olayları her kayıt hareketinde gelir; `DisableControls` bunları durdurmaz. `while not Eof do Next`, `Each`
+  ve `_ToList` döngülerinde satır başına çalışırlar; `GlobalEvent` de bunları alır, işleyicide `AEvent`'e bakın.
+- `AutoValues`'a scroll olayı bağlamayın: alana yazmak kaydı Edit durumuna sokar.
 
 **TRadFieldCascade** bir alan düzenlenince zincirde ondan sonra gelen alanları siler.
 - **Kurulum:** `ADataSource := dsSirket`; `AChains` listesine her satıra bir zincir yazın (`'ulke;sehir;ilce'`).

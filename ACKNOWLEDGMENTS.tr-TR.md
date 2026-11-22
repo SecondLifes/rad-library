@@ -19,3 +19,9 @@ kuralları — `help.*` unit adlandırması, `TRAD` component prefix'i,
 o projenin gerçek, üretimdeki konvansiyonlarından modellenip burada
 biçimlendirilmiştir. Çalışan repo'nun sahipliği ve üzerindeki gelecek
 değişiklikler bu kit'ten bağımsızdır.
+
+## `src/vendor/` altındaki üçüncü taraf kaynak
+
+- `src/vendor/ArrayHelper.pas` — ArrayHelper 1.3, Copyright (c) 2017 Willi Commer. Dosya başlığında yalnızca
+  "Licence GNU" yazıyor; hangi GNU lisansı (GPL mi LGPL mi) doğrulanmadı. `Entegre.Banka` kullandığı için sahibin
+  kararıyla (2026-11-23) eklendi; bununla derlenen bir ikiliyi dağıtmadan önce lisansı doğrulayın.

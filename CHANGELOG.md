@@ -36,6 +36,7 @@ that break something else in the kit.
 - `rad.desktop.menutree`: menü ağacında `HotTrack` kapatıldı.
 - `src/asset/permissions.json`, `permissions.schema.json`, `PERMISSIONS.md` — yetki ağacı ve düzenleme kuralları.
 - `src/test/scratch/rad_bindtable/` — `Help.DB` `TBindTable` testi.
+- `src/vendor/ArrayHelper.pas` — ArrayHelper 1.3 (Willi Commer); `Entegre.Banka` kullanır. Lisans başlıkta yalnız "GNU": GPL/LGPL doğrulanmadı (ACKNOWLEDGMENTS).
 
 ### Added — açık bankacılık sağlayıcıları (`Entegre.Banka`)
 

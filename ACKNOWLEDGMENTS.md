@@ -19,3 +19,9 @@ isolated-vendors stance — were originally
 modeled on that project's real, in-production conventions before being
 formalized here. Ownership and any further changes to the working
 repository remain independent of this kit.
+
+## Third-party source in `src/vendor/`
+
+- `src/vendor/ArrayHelper.pas` — ArrayHelper 1.3, Copyright (c) 2017 Willi Commer. The file header says only
+  "Licence GNU"; which GNU license (GPL or LGPL) is unverified. Committed on the owner's decision (2026-11-23)
+  because `Entegre.Banka` uses it; confirm the license before distributing a binary built with it.

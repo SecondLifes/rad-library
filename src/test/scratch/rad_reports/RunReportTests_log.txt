@@ -1,0 +1,16 @@
+===== Win64 RunReportTests ===== 
+Embarcadero Delphi for Win64 compiler version 37.0
+Copyright (c) 1983,2026 Embarcadero Technologies, Inc.
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\share\rad.reports.pas(1871) Hint: H2077 Value assigned to 'LChosen' never used
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\share\rad.reports.pas(2418) Hint: H2443 Inline function 'TCustomAction.SetCustomActionList' has not been expanded because unit 'System.Actions' is not specified in USES list
+29527 lines, 1.58 seconds, 43413332 bytes code, 7098200 bytes data.
+DUnitX - [RunReportTests.exe] - Starting Tests.
+
+............................................................................................................................................
+
+Tests Found   : 70
+Tests Ignored : 0
+Tests Passed  : 70
+Tests Leaked  : 0
+Tests Failed  : 0
+Tests Errored : 0

@@ -35,6 +35,7 @@ that break something else in the kit.
 - `help.Dev`: `TcxVerticalGrid._Add`, `TcxEditorRow._SetName` yardımcıları.
 - `rad.desktop.menutree`: menü ağacında `HotTrack` kapatıldı.
 - `src/asset/permissions.json`, `permissions.schema.json`, `PERMISSIONS.md` — yetki ağacı ve düzenleme kuralları.
+- `src/test/scratch/rad_bindtable/` — `Help.DB` `TBindTable` testi.
 
 ### Added — açık bankacılık sağlayıcıları (`Entegre.Banka`)
 

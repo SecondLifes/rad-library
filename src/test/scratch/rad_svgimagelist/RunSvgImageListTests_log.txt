@@ -1,0 +1,16 @@
+Embarcadero Delphi for Win32 compiler version 37.0
+Copyright (c) 1983,2026 Embarcadero Technologies, Inc.
+C:\01\SVGIconImageList\Source\SVGInterfaces.pas(282) Hint: H1054 Use Delphi native Image32 SVG-Engine for SVGIconImageList
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\test\unit\rad.svgimagelist.Tests.pas(233) Hint: H2443 Inline function 'TCustomAction.SetCustomActionList' has not been expanded because unit 'System.Actions' is not specified in USES list
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\test\unit\rad.svgimagelist.Tests.pas(252) Hint: H2443 Inline function 'TCustomAction.SetCustomActionList' has not been expanded because unit 'System.Actions' is not specified in USES list
+80231 lines, 0.56 seconds, 12245408 bytes code, 488204 bytes data.
+DUnitX - [RunSvgImageListTests.exe] - Starting Tests.
+
+....................
+
+Tests Found   : 10
+Tests Ignored : 0
+Tests Passed  : 10
+Tests Leaked  : 0
+Tests Failed  : 0
+Tests Errored : 0

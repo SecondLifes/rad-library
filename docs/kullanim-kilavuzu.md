@@ -1019,6 +1019,7 @@ if TKasa_K._Modal = mrOk then ...                         // yaratır, gösterir
 | `_Modal` | `class function _Modal(const APosition:TPosition = TPosition.poScreenCenter; const AOnCreate:TProc<TCustomForm>=nil; const AOnBeforeFree:TProc<TCustomForm>=nil):TModalResult` | Yaratır (sahipsiz), modal gösterir, kapanınca serbest bırakır |
 | `_SetAutoFree` | `function _SetAutoFree(const aAutoFree:Boolean):TCustomForm` | `TRadFormBase` kapanınca kendini serbest bıraksın |
 | `_SetStateMaximized` | `function _SetStateMaximized:TCustomForm` | Pencereyi büyütür (zincirlenir) |
+| `_Active` | `function _Active: TCustomForm` | Görünen formu etkinleştirir. MDI çocukta ana forma odak verir (çocuğun kendi `SetFocus`'u bir şey yapmaz); `TFormFactory.GetForm` her dönüşte çağırır |
 | `TFormFactory.Get<T>` | `function Get<T: TForm>(const AUniqueName: string = ''; const AFormStyle: TFormStyle = fsNormal; AOwner: TComponent = nil): T` | `AUniqueName` boşsa tek örnek (anahtar sınıf adı), doluysa o adla ayrı örnek |
 | `TFormFactory.GetForm` | `function GetForm(AClass: TFormClass; const AUniqueName: string = ''; const AFormStyle: TFormStyle = fsNormal; AOwner: TComponent = nil): TForm` | `Get<T>`'nin sınıf referanslı hâli; `Get<T>` ve `_Singleton` bunu kullanır |
 | `TFormFactory.New<T>` / `NewForm` | `function NewForm(AClass: TFormClass; const AFormStyle: TFormStyle; AOwner: TComponent = nil): TForm` | `_New` + AutoFree; düz `TForm`'a olay köprüsü takar |
@@ -1031,6 +1032,8 @@ if TKasa_K._Modal = mrOk then ...                         // yaratır, gösterir
   - `GlobalFormFactory` kurulmamışsa `_Singleton` açık bir hata verir; `_New` ve `_Modal` fabrikasız çalışır.
   - Aynı `AUniqueName` farklı bir sınıfla kullanılırsa `Get<T>`/`GetForm` hata verir (yanlış tipte form dönmez).
   - Modal formu `_Singleton` ile açmayın; `_Modal` formu kendi serbest bırakır.
+  - `TRadFormBase` artık `TdxForm`'dan türer (`dxForms`). `TRadFormBaseMDI`: MDI çocukken sistem menüsü yoktur
+    (büyütülünce simge ve düğmeler ana menü çubuğuna gelmez), büyütme kutusu kalır.
   - Spec: yok. Davranış testleri `src/test/scratch/rad_formfactory` (31 kontrol).
 
 ### TRadFormTabs (`rad.tms.formtabs`)
@@ -1045,7 +1048,10 @@ FormTabs1.Attach(Form2);
 
 - **Özellikler:**
   - `AutoAttach` (False).
-  - `HideInactive` (False): çoklu monitörde False bırakın.
+  - `HideInactive` (False): sekmeli bir form etkinleşince MDI olmayan diğer sekmeli formlar gizlenir, sekmeleri
+    kalır. Modal pencere ve sekmesi olmayan pencere (bekleme formu, ileti kutusu) gizletmez: modalın sahibi
+    gizlenseydi modal kapanınca geri gelmezdi. Sekmeye bağlandığı an zaten etkin olan form (DFM'inde
+    `fsMDIChild` + `Visible`) bağlanınca diğerlerini gizler. Çoklu monitörde False bırakın.
   - `OnAcceptForm(Sender; AForm: TForm; var AAccept: Boolean)`.
 - **Metotlar:** `Detach`, `ActivateForm`, `TabOf`, `FormOf`.
 - **Dikkat:**

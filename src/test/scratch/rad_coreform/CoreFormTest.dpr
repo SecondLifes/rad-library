@@ -1,4 +1,4 @@
-program CoreFormTest;
+﻿program CoreFormTest;
 
 {$APPTYPE CONSOLE}
 
@@ -294,6 +294,33 @@ begin
   end;
 end;
 
+{ TRadFormBaseMDI: MDI cocugunda sistem menusu yok, buyutme kutusu var. CreateParams
+  override degilse VCL onu hic cagirmaz ve stil Windows varsayilaninda kalir. }
+procedure MdiCocukStili;
+var
+  LF: TMdiTest;
+  LC: TRadFormBaseMDI;
+  LStil: NativeInt;
+begin
+  Writeln;
+  Writeln('=== TRadFormBaseMDI cocuk stili ===');
+  Application.CreateForm(TMdiTest, LF);
+  try
+    LF.SetBounds(100, 100, 900, 600);
+    LF.FormStyle := fsMDIForm;
+    LF.Show;
+    LC := TRadFormBaseMDI.CreateNew(LF);
+    LC.FormStyle := fsMDIChild;
+    LC.Show;
+    Bekle(200);
+    LStil := GetWindowLongPtr(LC.Handle, GWL_STYLE);
+    Chk(LStil and WS_SYSMENU = 0, '23 MDI cocugunda sistem menusu yok');
+    Chk(LStil and WS_MAXIMIZEBOX <> 0, '24 MDI cocugunda buyutme kutusu var');
+  finally
+    LF.Free;
+  end;
+end;
+
 begin
   GOk := 0;
   GFail := 0;
@@ -319,6 +346,7 @@ begin
     MdiOlmayanForm;
     GercekAkis;
     KenarlikAyari;
+    MdiCocukStili;
   except
     on E: Exception do
     begin

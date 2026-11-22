@@ -7,6 +7,7 @@ uses
   Vcl.ActnList, System.Rtti, vcl.Forms, Vcl.Menus, Vcl.Dialogs,System.Threading
   ,mormot.core.base
   ,rad.core
+  ,dxForms
   ;
 
 type
@@ -43,7 +44,7 @@ type
 
     Ikisini birden takmak CIFT TETIKLEME uretirdi: Activate hem kendi
     olayini hem koprunun CM_ACTIVATE dalini calistirirdi. }
-  TRadFormBase = class(TForm)
+  TRadFormBase = class(TdxForm)
   private
     FAutoFree   : Boolean;
     FIsShow     : Boolean;
@@ -93,6 +94,13 @@ type
     /// <summary>Sekme cubugu (TRadFormTabs) bu formu sekme yapsin mi.</summary>
     property ShowInTabs: Boolean read GetShowInTabs write SetShowInTabs default True;
   end;
+
+  TRadFormBaseMDI = class (TRadFormBase)
+   protected
+    procedure CreateParams(var Params: TCreateParams); override;
+  end;
+
+
 
   TPersistentHack = class(TPersistent)
   public
@@ -278,6 +286,7 @@ type
    function  _SetAutoFree(const aAutoFree:Boolean):TCustomForm;
 
    //function _Modal(const AOnClose:TProc<TCustomForm>=nil):TModalResult; overload;
+   function _Active: TCustomForm;
    function _Show: TCustomForm;
    function _ShowWait: TCustomForm;
    function _Hide: TCustomForm;
@@ -448,6 +457,22 @@ end;
 
 { TFormHelper }
 
+
+function TFormHelper._Active: TCustomForm;
+begin
+ Result := Self;
+  if not Self.Visible then
+    Exit;   // _Show gösterir ve etkinleştirir
+  if Self.FormStyle = fsMDIChild then
+  begin
+    // MDI çocuk çerçeve etkin değilken de kendini etkin sayar (FActive): kendi SetFocus'u bir şey yapmaz.
+    // Çerçeve odak alınca etkin MDI çocuğa verir; CM_ACTIVATE gelir, sekme gizlemesi çalışır.
+    if (Application.MainForm <> nil) and Application.MainForm.CanFocus then
+      Application.MainForm.SetFocus;
+  end
+  else if Self.CanFocus then
+    Self.SetFocus;
+end;
 
 function TFormHelper._AnimateShow(AFadeDuration: Integer):TCustomForm;
 const
@@ -683,7 +708,7 @@ Result := Self;
     LGorunurdu := Self.Visible;
     Self.Hide;   // stil degisimindeki gorsel titremeyi onler
     Self.FormStyle := fsMDIChild;
-    Self.Visible := LGorunurdu;
+    //Self.Visible := LGorunurdu;
   end;
 end;
 
@@ -829,13 +854,15 @@ begin
 
   if LNeedStyleChange then
   begin
-    if Result.Visible then Result.Hide;
-    Result.FormStyle := AFormStyle;
+    //if Result.Visible then Result.Hide;
+
     if AFormStyle = fsMDIChild then
     begin
-      Result.Visible := True;
-      Result.BringToFront;
+      //Result.Visible := True;
+      //Result.BringToFront;
     end;
+   Result.FormStyle := AFormStyle;
+
   end;
   finally
    _MainFormUnLock;
@@ -1348,8 +1375,7 @@ begin
   Result := GetForm(T, AUniqueName, AFormStyle, AOwner) as T;
 end;
 
-function TFormFactory.GetForm(AClass: TFormClass; const AUniqueName: string; const AFormStyle: TFormStyle;
-  AOwner: TComponent): TForm;
+function TFormFactory.GetForm(AClass: TFormClass; const AUniqueName: string; const AFormStyle: TFormStyle; AOwner: TComponent): TForm;
 var
   LKey: string;
   LExisting: TCustomForm;
@@ -1386,6 +1412,8 @@ begin
     // Dictionary'ye kaydet
     FForms.Add(LKey, Result);
   end;
+
+  Result._Active;
 end;
 
 
@@ -2119,8 +2147,7 @@ procedure TRadFormBase.ClientWndProc(var Message: TMessage);
 var
   ExStyle: NativeInt;
 begin
-  if (FormStyle = fsMDIForm) and (Message.Msg = WM_MDICLIENT_FRAMECALC)
-    and not FMDIClientEdge then
+  if (FormStyle = fsMDIForm) and (Message.Msg = WM_MDICLIENT_FRAMECALC) and not FMDIClientEdge then
   begin
     if ClientHandle <> 0 then
     begin
@@ -2140,7 +2167,6 @@ begin
       depoda CustomTitleBar kullanilmiyor, kullanilirsa buraya eklenmeli. }
     Exit;
   end;
-
   inherited;
 end;
 
@@ -2161,6 +2187,7 @@ begin
     uretir; yalnizca bu mesaj gelir. }
   NotifyEvent(fetCaptionChange);
 end;
+
 
 procedure TRadFormBase.Activate;
 begin
@@ -2287,6 +2314,17 @@ begin
     Application.ProcessMessages;
     Sleep(1);   { bosa donup cekirdegi %100 mesgul etmemek icin }
   end;
+end;
+
+{ TRadFormBaseMDI }
+
+procedure TRadFormBaseMDI.CreateParams(var Params: TCreateParams);
+begin
+  inherited;
+  // Sistem menüsü yok: büyütülünce simgesi ve düğmeleri ana menü çubuğuna gelmez.
+  // Büyütme kutusu kalmalı: yoksa sekme değişince bütün MDI pencereler küçülür.
+  if FormStyle = fsMDIChild then
+    Params.Style := (Params.Style and not WS_SYSMENU) or WS_MAXIMIZEBOX;
 end;
 
 initialization

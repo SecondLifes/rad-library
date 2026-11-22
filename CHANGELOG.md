@@ -24,6 +24,13 @@ that break something else in the kit.
 
 ## [Unreleased]
 
+### Changed — formlar, sekmeler, yardımcılar
+
+- `TRadFormTabs.HideInactive`: modal ya da sekmesiz pencere diğer formları gizletmez (modalın sahibi gizlenince
+  modal kapanınca geri gelmiyordu). Bağlandığında zaten etkin olan form diğerlerini gizler.
+- `Help.vcl`: `TRadFormBase` `TdxForm`'dan türer; yeni `TRadFormBaseMDI` (MDI çocukta sistem menüsü yok, büyütme
+  kutusu var); yeni `TFormHelper._Active`, `TFormFactory.GetForm` dönen formu etkinleştirir.
+
 ### Added — açık bankacılık sağlayıcıları (`Entegre.Banka`)
 
 - `src/core/Entegre.Banka.pas` — sağlayıcı kayıt defteri (`TBankaEntegrasyon`), ortak temel (`TBankaProvider`), ayar

@@ -44,6 +44,7 @@ type
     FSyncing: Integer;
     procedure DoDeferredClose;
     procedure FormEvent(const AControl: TForm; const AEvent: TFormEventType);
+    function CanHideOthers(AForm: TForm): Boolean;
     procedure HideOthers(AKeep: TForm);
     function HostForm: TCustomForm;
     procedure RemoveTab(AForm: TForm);
@@ -74,7 +75,8 @@ type
     function FormOf(ATabIndex: Integer): TForm;
   published
     property AutoAttach: Boolean read FAutoAttach write SetAutoAttach default False;
-    /// <summary>True: etkin olmayan formlar gizlenir. Coklu monitorde False birakin.</summary>
+    /// <summary>True: sekmeli bir form etkinlesince MDI olmayan diger sekmeli formlar gizlenir, sekmeleri kalir
+    /// (sekme secilince geri gelir). Modal ya da sekmesiz pencere gizletmez. Coklu monitorde False birakin.</summary>
     property HideInactive: Boolean read FHideInactive write FHideInactive default False;
     property OnAcceptForm: TRadAcceptFormEvent read FOnAcceptForm write FOnAcceptForm;
   end;
@@ -279,8 +281,14 @@ begin
     Result := AdvOfficeTabs.Add;
     Result.Caption := AForm.Caption;
     Result.TabObject := AForm;
+    { Zaten etkin form (DFM'inde fsMDIChild + Visible olan form, Create icinde etkinlesir; sekmeye sonra baglanir)
+      su an etkinlesmis gibi davranir: sekmesi secilir, HideInactive digerlerini gizler. }
     if Screen.ActiveForm = AForm then
+    begin
       SelectTab(Result);
+      if CanHideOthers(AForm) then
+        HideOthers(AForm);
+    end;
   finally
     Dec(FSyncing);
   end;
@@ -324,6 +332,14 @@ begin
   end;
 end;
 
+function TRadFormTabs.CanHideOthers(AForm: TForm): Boolean;
+begin
+  { Modal pencere ve sekmesi olmayan pencere (bekleme formu, ileti kutusu) digerlerini gizlemez:
+    modalin sahibi gizlenirse modal kapaninca ekrandan kaybolur. fsModal, ShowModal'da Show'dan once konur. }
+  Result := FHideInactive and (AForm <> nil) and not (fsModal in AForm.FormState) and
+    (TabOf(AForm) <> nil);
+end;
+
 procedure TRadFormTabs.HideOthers(AKeep: TForm);
 var
   LLink: TRadFormTabLink;
@@ -343,7 +359,7 @@ begin
   Inc(FSyncing);   // Show/Hide/aktivasyon geri bildirimleri yok sayilir
   try
     SelectTab(TabOf(AForm));
-    if FHideInactive then
+    if CanHideOthers(AForm) then
       HideOthers(AForm);
     if not AForm.Visible then
       AForm.Show;
@@ -421,7 +437,7 @@ begin
   Inc(FSyncing);
   try
     SelectTab(TabOf(ALink.Form));
-    if FHideInactive then
+    if CanHideOthers(ALink.Form) then
       HideOthers(ALink.Form);
   finally
     Dec(FSyncing);

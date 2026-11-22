@@ -536,12 +536,57 @@ begin
   end;
 end;
 
+{ HideInactive acikken modal pencere ve sekmesiz pencere digerlerini gizlemez: modalin sahibi
+  gizlenirse modal kapaninca geri gelmez (ERPPlus, kasa karti -> kasa hareketi modal). }
+procedure ModalKoruma;
+var
+  LHost: TForm;
+  LTabs: TAdvOfficeTabSet;
+  LMgr : TRadFormTabs;
+  F1, F2, F3: TTestForm;
+  LIcerde: Boolean;
+begin
+  Writeln;
+  Writeln('=== HideInactive: modal ve sekmesiz pencere gizlemez ===');
+  LHost := YeniHost(LTabs, LMgr);
+  F1 := YeniForm('Sahip');
+  F2 := TTestForm.Create(nil);
+  F2.Caption := 'Modal';
+  F2.SetBounds(150, 150, 300, 200);
+  F3 := YeniForm('Sekmesiz');
+  try
+    LMgr.HideInactive := True;
+    LMgr.Attach(F1);
+    LMgr.Attach(F2);   // ERPPlus base.form her formu (modal da) DoCreate'te baglar
+    LMgr.ActivateForm(F1);
+    LMgr.ActivateForm(F3);
+    Chk(F1.Visible, '56 sekmesi olmayan form etkinlesince sekmeli form gizlenmez');
+    LIcerde := False;
+    TThread.ForceQueue(nil,
+      procedure
+      begin
+        LIcerde := True;
+        LMgr.ActivateForm(F2);   // ERPPlus'ta fetActivate bu yolu cagirir
+        Chk(F1.Visible, '57 modal acikken sahibi gorunur kalir');
+        F2.ModalResult := mrOk;
+      end);
+    F2.ShowModal;
+    Chk(LIcerde, '58 modal icindeki denetim calisti');
+    Chk(F1.Visible, '59 modal kapaninca sahibi gorunur');
+  finally
+    F3.Free;
+    F2.Free;
+    F1.Free;
+    LHost.Free;
+  end;
+end;
+
 procedure MdiCocuk;
 var
   LHost: TForm;
   LTabs: TAdvOfficeTabSet;
   LMgr : TRadFormTabs;
-  C1, C2: TTestForm;
+  C1, C2, C3, N: TTestForm;
 begin
   Writeln;
   Writeln('=== MDI cocuk aktivasyonu ===');
@@ -574,6 +619,42 @@ begin
     LTabs.ActiveTabIndex := 1;
     Bekle(100);
     Chk(LHost.ActiveMDIChild = C2, '50 diger sekme -> diger MDI cocuk (C2)');
+    { Odak normal bir formdayken MDI cocuk ancak CERCEVE odak alinca etkinlesir: cocuk kendini zaten etkin sayar
+      (FActive, WM_MDIACTIVATE), kendi SetFocus'u bir sey yapmaz. Cerceve odagi etkin cocuga verir, CM_ACTIVATE gelir. }
+    N := YeniForm('Normal');
+    try
+      LMgr.HideInactive := True;
+      LMgr.Attach(N);
+      N.SetFocus;
+      Bekle(100);
+      Chk(N.Visible and (Screen.ActiveForm = N), '60 normal form etkin');
+      C2.SetFocus;   // TFormFactory'nin eski yolu (BringToFront) gibi: cocuk etkin sayildigi icin hicbir sey olmaz
+      Bekle(100);
+      Chk(N.Visible, '61 MDI cocugun kendi SetFocus''u normal formu gizlemez (sorunun kendisi)');
+      LHost.SetFocus;
+      Bekle(100);
+      Chk(Screen.ActiveForm = C2, '62 cerceve odak alinca etkin MDI cocuk etkin form oldu');
+      Chk(not N.Visible, '63 normal form gizlendi (HideInactive)');
+      Chk(LMgr.TabOf(N) <> nil, '64 gizlenen formun sekmesi kaldi');
+      { DFM'inde FormStyle=fsMDIChild, Visible=True olan form Create icinde (DFM okunurken) gosterilip etkinlesir;
+        sekmeye ancak sonra (ERPPlus base.form.DoCreate) baglanir. Etkinlesme aninda sekmesi yoktu: baglaninca
+        o an etkinlesmis gibi digerlerini gizlemeli (ERPPlus doviz.kur.liste, 2026-11-19). }
+      LMgr.ActivateForm(N);
+      Bekle(100);
+      Chk(N.Visible, '65 normal form yeniden gorunur');
+      C3 := TTestForm.Create(LHost);
+      C3.FormStyle := fsMDIChild;
+      C3.Caption := 'C3';
+      C3.Show;
+      LHost.SetFocus;
+      Bekle(100);
+      Chk((Screen.ActiveForm = C3) and N.Visible, '66 sekmesiz MDI cocuk etkin, normal form henuz gorunur');
+      LMgr.Attach(C3);
+      Bekle(50);
+      Chk(not N.Visible, '67 zaten etkin form sekmeye baglaninca normal form gizlendi');
+    finally
+      N.Free;
+    end;
   finally
     LHost.Free;
   end;
@@ -599,6 +680,7 @@ begin
     YokOlma;
     Kapatma;
     TekPencere;
+    ModalKoruma;
     Ilke;
     OmurSirasi;
     RadFormBaseEntegrasyon;

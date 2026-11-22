@@ -1,0 +1,54 @@
+{
+    "$schema": "./permissions.schema.json",
+    "version": 1,
+    "sablon": [
+        {
+            "id": "crud",
+            "name": "Ekle - Sil - Düzenle",
+            "child": [
+                { "id": "ekle",    "name": "Ekle",    "esanlam": ["new", "add", "insert", "yeni", "create"] },
+                { "id": "sil",     "name": "Sil",     "esanlam": ["del", "delete", "remove"] },
+                { "id": "duzenle", "name": "Düzenle", "esanlam": ["edit", "update", "guncelle", "degistir", "modify"] }
+            ]
+        }
+    ],
+    "permission": [
+        {
+            "id": "kasa",
+            "name": "Kasa",
+            "child": [
+                { "id": "gor",     "name": "Görüntüle" },
+                { "id": "ekle",    "name": "Ekle" },
+                { "id": "sil",     "name": "Sil" },
+                { "id": "duzenle", "name": "Düzenle" }
+            ]
+        },
+        {
+            "id": "doviz",
+            "name": "Döviz",
+            "child": [
+                { "id": "ekle",    "name": "Ekle" },
+                { "id": "sil",     "name": "Sil" },
+                { "id": "duzenle", "name": "Düzenle" },
+                {
+                    "id": "kur",
+                    "name": "Döviz Kurları",
+                    "child": [
+                        { "id": "ekle",    "name": "Ekle" },
+                        { "id": "sil",     "name": "Sil" },
+                        { "id": "duzenle", "name": "Düzenle" }
+                    ]
+                }
+            ]
+        },
+        {
+            "id": "stok",
+            "name": "Stok",
+            "child": [
+                { "id": "sil",     "name": "Sil" },
+                { "id": "duzenle", "name": "Düzenle" },
+                { "id": "ekle",    "name": "Yeni Kayıt" }
+            ]
+        }
+    ]
+}

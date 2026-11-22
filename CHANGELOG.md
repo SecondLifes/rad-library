@@ -34,6 +34,7 @@ that break something else in the kit.
   `TRadConvert.CurrencyFormat` simgedeki biçim karakterlerini literal yazar (SRC-17), `TStr.ToFloat`.
 - `help.Dev`: `TcxVerticalGrid._Add`, `TcxEditorRow._SetName` yardımcıları.
 - `rad.desktop.menutree`: menü ağacında `HotTrack` kapatıldı.
+- `src/asset/permissions.json`, `permissions.schema.json`, `PERMISSIONS.md` — yetki ağacı ve düzenleme kuralları.
 
 ### Added — açık bankacılık sağlayıcıları (`Entegre.Banka`)
 

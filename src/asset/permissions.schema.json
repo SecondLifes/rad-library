@@ -1,0 +1,84 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "permissions.schema.json",
+    "title": "ERP Yetki Ağacı",
+    "description": "Yetki ağacı tanımı. Kurallar: PERMISSIONS.md. 'sablon' yalnızca tasarım zamanı sözlüğüdür; çalışma zamanında okunmaz. Kardeş id tekrarı ve şablon id uyumu validate_permissions.py ile denetlenir.",
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["version", "sablon", "permission"],
+    "properties": {
+        "$schema": { "type": "string" },
+        "version": {
+            "description": "Dosya formatı sürümü.",
+            "type": "integer",
+            "const": 1
+        },
+        "sablon": {
+            "description": "TASARIM ZAMANI sözlüğü. Ağaca bir şablon eylemi eklenirken buradaki id aynen kullanılır. Düğümler şablona referans vermez; eylemler 'permission' ağacına açıkça yazılır.",
+            "type": "array",
+            "items": { "$ref": "#/$defs/template" }
+        },
+        "permission": {
+            "description": "Çalışma zamanında okunan yetki ağacı. Tamamen açık yazılır.",
+            "type": "array",
+            "items": { "$ref": "#/$defs/node" }
+        }
+    },
+    "$defs": {
+        "id": {
+            "description": "Kalıcı anahtar. Küçük harf ASCII, rakam, alt çizgi. Nokta YASAK. Yayınlandıktan sonra DEĞİŞTİRİLMEZ.",
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*$",
+            "maxLength": 40
+        },
+        "name": {
+            "description": "Ekranda görünen Türkçe ad. Serbestçe değiştirilebilir.",
+            "type": "string",
+            "minLength": 1
+        },
+        "templateAction": {
+            "description": "Şablon eylemi. 'esanlam': bu eylem için KULLANILMAMASI gereken alternatif id'ler.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "name"],
+            "properties": {
+                "id":      { "$ref": "#/$defs/id" },
+                "name":    { "$ref": "#/$defs/name" },
+                "esanlam": {
+                    "type": "array",
+                    "uniqueItems": true,
+                    "items": { "type": "string" }
+                }
+            }
+        },
+        "template": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "name", "child"],
+            "properties": {
+                "id":    { "$ref": "#/$defs/id" },
+                "name":  { "$ref": "#/$defs/name" },
+                "child": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": { "$ref": "#/$defs/templateAction" }
+                }
+            }
+        },
+        "node": {
+            "description": "'child' varsa grup (modül/alt modül), yoksa yaprak eylem.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "name"],
+            "properties": {
+                "id":    { "$ref": "#/$defs/id" },
+                "name":  { "$ref": "#/$defs/name" },
+                "child": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": { "$ref": "#/$defs/node" }
+                }
+            }
+        }
+    }
+}

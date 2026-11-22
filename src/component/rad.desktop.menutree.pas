@@ -134,7 +134,7 @@ begin
   FTree.OptionsData.Editing := False;
   FTree.OptionsData.Deleting := False;
   FTree.OptionsSelection.CellSelect := False;
-  FTree.OptionsBehavior.HotTrack := True;
+  //FTree.OptionsBehavior.HotTrack := True;
   // Grup tek tıklamayla açılıp kapanır; çift tıklama ikinci kez çevirmesin.
   FTree.OptionsBehavior.ExpandOnDblClick := False;
   // Ağaç menünün sırasını gösterir: kullanıcı başlıktan sıralayamaz (sıralama Doldur'da da temizlenir).

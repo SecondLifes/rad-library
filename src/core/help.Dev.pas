@@ -156,7 +156,20 @@ type
     class function EditGetValue(AEdit: TcxCustomEdit): Variant; static;
     /// <summary>_EditGetValue degerini editore yazar; JSON'dan metin donen tarihi (yyyy-mm-dd...) TDate'e cevirir.</summary>
     class procedure EditSetValue(AEdit: TcxCustomEdit; const AValue: Variant); static;
+
+
   end;
+
+  TcxEditorRowHelp = class helper for TcxEditorRow
+  public
+   function _SetName(const aName:string):TcxEditorRow;
+  end;
+
+  TcxVerticalGridHelp = class helper for TcxVerticalGrid
+  public
+    function _Add(const ACaption:string):TcxEditorRow;
+  end;
+
 
 function _OwnProperties(AConsumer: TComponent): TcxCustomEditProperties; deprecated 'Use TDev.OwnProperties';
 function _ActiveProperties(AConsumer: TComponent): TcxCustomEditProperties; deprecated 'Use TDev.ActiveProperties';
@@ -221,7 +234,7 @@ var
 
 implementation
  uses
- Vcl.Forms, System.Variants, cxCheckComboBox, cxCalendar, cxGraphics, cxGeometry,
+ Vcl.Forms, System.Variants, cxCheckComboBox, cxCalendar, cxGraphics, cxGeometry,cxFormats,
 
  rad, rad.rtl,
  mormot.core.base,mormot.core.variants, mormot.core.text
@@ -541,6 +554,7 @@ begin
     LView.DataController.PostEditingData;
   end;
 end;
+
 
 class procedure TDev.CancelEdit(AEdit: TcxCustomEdit);
 var
@@ -958,6 +972,22 @@ begin
   end;
   SetLength(Result, N);
 
+end;
+
+{ TcxVerticalGridHelp }
+
+function TcxVerticalGridHelp._Add(const ACaption: string): TcxEditorRow;
+begin
+ Result := Self.Add(TcxEditorRow) as TcxEditorRow;
+ Result.Properties.Caption:=ACaption;
+end;
+
+{ TcxEditorRowHelp }
+
+function TcxEditorRowHelp._SetName(const aName: string): TcxEditorRow;
+begin
+ Result:=Self;
+ Self.Name:=aName;
 end;
 
 initialization

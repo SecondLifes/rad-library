@@ -32,6 +32,8 @@ that break something else in the kit.
   kutusu var); yeni `TFormHelper._Active`, `TFormFactory.GetForm` dönen formu etkinleştirir.
 - `rad.utils`: `TRadFluent` üreticisi `src/core/rad.utils.fluent.inc` dosyasına taşındı (davranış aynı); yeni
   `TRadConvert.CurrencyFormat` simgedeki biçim karakterlerini literal yazar (SRC-17), `TStr.ToFloat`.
+- `help.Dev`: `TcxVerticalGrid._Add`, `TcxEditorRow._SetName` yardımcıları.
+- `rad.desktop.menutree`: menü ağacında `HotTrack` kapatıldı.
 
 ### Added — açık bankacılık sağlayıcıları (`Entegre.Banka`)
 

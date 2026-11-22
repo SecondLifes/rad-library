@@ -83,16 +83,15 @@ object F_Setting: TF_Setting
       ParentColor = False
       TabOrder = 2
       Properties.CustomButtons.Buttons = <>
-      ClientRectBottom = 512
-      ClientRectLeft = 1
-      ClientRectRight = 443
-      ClientRectTop = 1
+      ClientRectBottom = 511
+      ClientRectLeft = 2
+      ClientRectRight = 442
+      ClientRectTop = 2
     end
     object lytSettingGroup_Root: TdxLayoutGroup
       AlignHorz = ahClient
       AlignVert = avClient
       Hidden = True
-      ItemIndex = 1
       ShowBorder = False
       Index = -1
     end

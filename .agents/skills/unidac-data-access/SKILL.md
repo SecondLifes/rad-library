@@ -14,6 +14,11 @@ not a defect (`.agents/rules/vendor-integration.md`).
 > use it without explicit user approval. Docs:
 > [docs.devart.com/unidac](https://docs.devart.com/unidac/basics.htm).
 
+> **Installed source first:** the licensed UniDAC source is on this machine. Resolve its
+> folder from the hub's `settings.json` → `delphi.sources.UniDAC` (`Source\` holds the
+> units, `Source\UniProviders\` the providers, `Source\Delphi37\` the Delphi 13 packages)
+> and read the real code before the web docs; cite the file you read.
+
 ## Usage
 
 | You say | What happens |

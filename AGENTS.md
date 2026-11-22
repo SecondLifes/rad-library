@@ -1,11 +1,13 @@
 # RAD Library AI Spec-Kit — AGENTS.md
 
-> This file is automatically recognized by **Codex CLI**, **Antigravity**, **GitHub Copilot**, **Cursor** and **Kiro**.
-> It defines the universal rules for Delphi library/component development with AI. For the
+> This kit supports two AI coding tools. **Codex** reads this file directly (from the
+> Git root down to the working directory); **Claude Code** reads `.claude/CLAUDE.md`,
+> which restates the same rules in its own format — it does not override this file.
+> It defines the rules for Delphi library/component development with AI. For the
 > detailed, per-topic version of these rules, see `.agents/rules/*.md`; for skills, see
-> `.agents/skills/*/SKILL.md` — read from that shared location by every tool above
-> plus Claude Code (the Agent Skills open standard; exact discovery/invocation
-> details vary per tool — see `.agents/rules/sync-workflow.md`).
+> `.agents/skills/*/SKILL.md` — Codex reads that folder directly, Claude Code
+> reaches it through generated links under `.claude/skills/` (see
+> `.agents/rules/sync-workflow.md`).
 >
 > If `.agents/skills/rad-prompt-studio/` is referenced or pointed at in any
 > way — by name, by folder, or by a request it naturally matches (designing,
@@ -754,30 +756,28 @@ Always load, regardless of tool:
 - `docs/**/*.md` — documentation
 
 Skills are shared: `.agents/skills/**/SKILL.md` is the single editable copy —
-no tool ever gets its own duplicate of a SKILL.md. Claude Code does need its
-own *entry point*, because it discovers skills only under `.claude/skills/`;
-`tools/generate-ai-configs.ps1` creates one junction/symlink there per skill,
-pointing back at `.agents/skills/`. Those links are generated, gitignored, and
-never hand-made. (Corrected: this section previously claimed every tool reads
-`.agents/skills/` natively as a fallback location — it does not, and the
-result was that no skill in this kit ever triggered on its own.)
+no tool ever gets its own duplicate of a SKILL.md. Codex reads
+`.agents/skills/` directly (in every directory from the working directory up
+to the repo root). Claude Code needs its own *entry point*, because it
+discovers skills only under `.claude/skills/`; `tools/generate-ai-configs.ps1`
+creates one junction/symlink there per skill, pointing back at
+`.agents/skills/`. Those links are generated, gitignored, and never hand-made.
+(Corrected: this section previously claimed every tool reads `.agents/skills/`
+natively as a fallback location — Claude Code does not, and the result was that
+no skill in this kit ever triggered on its own there.)
 
 For rules, load **only the format that matches the tool you are running as**:
 
 | If you are... | Load |
 |---|---|
 | Claude Code | `.claude/CLAUDE.md` + `.claude/rules/**/*.md` (generated from `.agents/rules/`) |
-| Cursor | `.cursor/rules/**/*.md` (generated from `.agents/rules/`) |
-| Codex CLI | `AGENTS.md` (no per-topic rules folder support — this file is the full ceiling) |
-| GitHub Copilot | `.github/copilot-instructions.md` |
-| Gemini / Antigravity | `.gemini/rules/project-rules.md` |
-| Kiro | `.kiro/steering/**/*.md` |
+| Codex | `AGENTS.md` (no per-topic rules folder support — this file is the full ceiling) |
 
-`.claude/rules/**/*.md` and `.cursor/rules/**/*.md` are **generated copies** of
+`.claude/rules/**/*.md` are **generated copies** of
 `.agents/rules/**/*.md` (single source of truth) — see
 `.agents/rules/sync-workflow.md` for how they're kept in sync. Do not hand-edit
-the generated copies, and do not load more than one tool's rule set in the
-same session — they're mirrors of the same content, not additive.
+the generated copies. (Cursor, GitHub Copilot, Gemini/Antigravity and Kiro
+support was removed on 2026-11-20.)
 
 ### Files AI Must Never Use as Context
 
@@ -787,4 +787,5 @@ same session — they're mirrors of the same content, not additive.
 - Secrets: `*.key`, `*.pfx`, `*.p12`, `.env`, `.env.*`
 - Noise: `*.log`, `*.dmp`, `*.bak`, `*.tmp`
 
-See `.cursorignore`, `.gitignore` and `.vscode/settings.json` for the enforced patterns.
+See `.gitignore` and `.vscode/settings.json` for the enforced patterns. Neither
+supported tool has a repo-level ignore file — see `docs/ai-ignore-strategy.md`.

@@ -7,24 +7,22 @@
     Every check here exists because the corresponding failure was actually
     observed in a shipped kit, not because it sounded prudent:
 
-      1. Generator drift      — .claude/rules, .cursor/rules and .claude/commands
-                                out of sync with .agents/ because someone edited a
+      1. Generator drift      — .claude/rules and .claude/commands out of sync
+                                with .agents/ because someone edited a
                                 generated copy, or forgot to re-run the generator.
                                 Checked by running the generator in a scratch copy
                                 and comparing, so this script writes nothing.
-      2. Cursor extension     — a rule written as .md under .cursor/rules, which
-                                Cursor silently ignores (cursor.com/docs/rules).
-      3. Claude skill links   — a .claude/skills/ entry missing, empty, or linked
+      2. Claude skill links   — a .claude/skills/ entry missing, empty, or linked
                                 to the wrong place, i.e. Claude Code not finding
                                 this kit's skills.
-      4. SKILL.md frontmatter — a `name` the Agent Skills spec rejects (anything
+      3. SKILL.md frontmatter — a `name` the Agent Skills spec rejects (anything
                                 but lowercase/digits/hyphen), a missing or
                                 over-long `description`.
-      5. Unfilled placeholders— a literal [FILL IN marker shipped to users. The
+      4. Unfilled placeholders— a literal [FILL IN marker shipped to users. The
                                 .specify/ templates are exempt: their placeholders
                                 are the product.
-      6. Dead image links     — README embedding docs/images/*.png that isn't there.
-      7. LICENSE presence     — a README license badge with no LICENSE file.
+      5. Dead image links     — README embedding docs/images/*.png that isn't there.
+      6. LICENSE presence     — a README license badge with no LICENSE file.
 
     Exits non-zero if any check fails, printing every failure rather than
     stopping at the first one.
@@ -129,7 +127,7 @@ function Get-FrontmatterValue {
 
 # --- 1. Generator drift -------------------------------------------------------
 Write-Section "Generator drift"
-$GeneratedDirs = @('.claude/rules', '.claude/commands', '.cursor/rules')
+$GeneratedDirs = @('.claude/rules', '.claude/commands')
 
 # Relative path -> SHA-256 of every file under the generated folders of $Root.
 function Get-GeneratedFileHashes {
@@ -184,21 +182,7 @@ if ($SkipDriftCheck) {
     }
 }
 
-# --- 2. Cursor rule extension -------------------------------------------------
-Write-Section "Cursor rule extension"
-$cursorRules = Join-Path $RepoRoot '.cursor/rules'
-if (Test-Path $cursorRules) {
-    $wrongExt = @(Get-ChildItem $cursorRules -File -Recurse | Where-Object { $_.Extension -ne '.mdc' })
-    if ($wrongExt.Count -gt 0) {
-        Add-Failure 'cursor-ext' "Cursor ignores anything but .mdc under .cursor/rules: $($wrongExt.Name -join ', ')"
-    } else {
-        Write-Host "  OK — $((Get-ChildItem $cursorRules -File).Count) rule(s), all .mdc"
-    }
-} else {
-    Write-Host "  skipped — no .cursor/rules"
-}
-
-# --- 3. Claude skill links ----------------------------------------------------
+# --- 2. Claude skill links ----------------------------------------------------
 Write-Section "Claude skill discovery"
 $agentsSkills = Join-Path $RepoRoot '.agents/skills'
 $claudeSkills = Join-Path $RepoRoot '.claude/skills'
@@ -238,7 +222,7 @@ if ($SourceSkillNames.Count -eq 0) {
     if ($linkProblems -eq 0) { Write-Host "  OK — $($SourceSkillNames.Count) skill(s) reachable under .claude/skills/" }
 }
 
-# --- 4. SKILL.md frontmatter --------------------------------------------------
+# --- 3. SKILL.md frontmatter --------------------------------------------------
 Write-Section "SKILL.md frontmatter"
 $skillCount = 0
 if (Test-Path $agentsSkills) {
@@ -294,7 +278,7 @@ if (Test-Path $agentsSkills) {
     Write-Host "  checked $skillCount SKILL.md file(s)"
 }
 
-# --- 5. Unfilled placeholders -------------------------------------------------
+# --- 4. Unfilled placeholders -------------------------------------------------
 Write-Section "Unfilled placeholders"
 # .specify/ templates are meant to carry placeholders — they are the deliverable.
 $placeholderHits = @(
@@ -343,7 +327,7 @@ if ($placeholderHits.Count -gt 0) {
     Write-Host "  OK — none outside .specify/"
 }
 
-# --- 6. README image links ----------------------------------------------------
+# --- 5. README image links ----------------------------------------------------
 Write-Section "README image links"
 $readmeImageProblems = 0
 Get-ChildItem $RepoRoot -File -Filter 'README*.md' | ForEach-Object {
@@ -363,7 +347,7 @@ Get-ChildItem $RepoRoot -File -Filter 'README*.md' | ForEach-Object {
 }
 if ($readmeImageProblems -eq 0) { Write-Host "  OK — every embedded docs/images/* resolves" }
 
-# --- 7. LICENSE presence ------------------------------------------------------
+# --- 6. LICENSE presence ------------------------------------------------------
 Write-Section "LICENSE"
 if (Test-Path (Join-Path $RepoRoot 'LICENSE')) {
     Write-Host "  OK"
@@ -371,7 +355,7 @@ if (Test-Path (Join-Path $RepoRoot 'LICENSE')) {
     Add-Failure 'license' "README references a license but no LICENSE file exists at the repo root"
 }
 
-# --- 8. Declared counts vs. reality -------------------------------------------
+# --- 7. Declared counts vs. reality -------------------------------------------
 # The generator's map gate only checks that each rule/skill is MENTIONED in
 # docs/proje-haritasi.md. It never checks the numbers those documents state, so
 # every kit drifted: docs claiming "16 rules" next to 18 on disk, "28 skills"
@@ -384,7 +368,7 @@ $realCounts = @{
 Write-Host ("  on disk: {0} rule(s), {1} skill(s)" -f $realCounts['rule'], $realCounts['skill'])
 
 $countDocs = @('AGENTS.md', 'README.md', 'README.tr-TR.md', 'docs/proje-haritasi.md',
-               '.claude/CLAUDE.md', '.github/copilot-instructions.md', '.gemini/rules/project-rules.md')
+               '.claude/CLAUDE.md')
 
 # A count claim is only recognized on a line that also NAMES the folder it is
 # counting. The first version of this gate matched any "N rules"/"N skills" in
@@ -396,7 +380,6 @@ $countDocs = @('AGENTS.md', 'README.md', 'README.tr-TR.md', 'docs/proje-haritasi
 $countAnchors = @(
     @{ Pattern = '\.agents/rules/';            Kind = 'rule'  },
     @{ Pattern = '\.claude/rules/';            Kind = 'rule'  },
-    @{ Pattern = '\.cursor/rules/';            Kind = 'rule'  },
     @{ Pattern = '\.agents/skills/';           Kind = 'skill' },
     @{ Pattern = '\.claude/skills/';           Kind = 'skill' },
     @{ Pattern = '\.claude/commands/<skill';   Kind = 'skill' }   # one wrapper per skill
@@ -428,13 +411,12 @@ foreach ($rel in $countDocs) {
 }
 if ($countMismatches -eq 0) { Write-Host "  OK — every path-anchored count matches disk" }
 
-# --- 9. Dead repo-relative references -----------------------------------------
+# --- 8. Dead repo-relative references -----------------------------------------
 # A backticked repo-relative path in an AI-primary file is a promise that the
 # path exists. script-expert shipped three dead .agents/** references and
 # prompt-analyzer-expert three dead ACKNOWLEDGMENTS links; nothing caught either.
 Write-Section "Dead references"
-$refDocs = @('AGENTS.md', '.claude/CLAUDE.md', '.github/copilot-instructions.md',
-             '.gemini/rules/project-rules.md', 'docs/ai-ignore-strategy.md', 'docs/proje-haritasi.md')
+$refDocs = @('AGENTS.md', '.claude/CLAUDE.md', 'docs/ai-ignore-strategy.md', 'docs/proje-haritasi.md')
 
 # Paths this kit declares it borrows from ANOTHER kit are resolved through the
 # machine-wide hub, not against this repo root. Flagging them as dead was a

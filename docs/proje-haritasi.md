@@ -1,7 +1,9 @@
 # RAD Library AI Spec-Kit — Project Map
 
-Canonical system content lives under `.agents/`; generated Claude/Cursor
-copies are maintained by `tools/generate-ai-configs.ps1`.
+Canonical system content lives under `.agents/`; generated Claude Code
+copies are maintained by `tools/generate-ai-configs.ps1`. This kit supports
+two AI tools, Claude Code and Codex (Cursor, Copilot, Gemini/Antigravity and
+Kiro support was removed on 2026-11-20).
 `tools/register.bat` registers this kit in the machine-wide `.rad`
 registry — it carries no registration logic itself, it calls the
 workspace's own `rad.ps1` through the hub root's symlink. Re-run it after
@@ -54,13 +56,10 @@ moving or re-cloning the kit.
   at `.agents/skills/<name>`. Claude Code discovers skills only under
   `.claude/skills/`, so without these none of this kit's skills trigger.
   Machine-local and gitignored; `tools/generate-ai-configs.ps1` recreates them.
-- `.cursor/rules/*.mdc` — generated. The `.mdc` extension is mandatory; Cursor
-  ignores a plain `.md` file in that folder.
-- `AGENTS.md`, `.claude/CLAUDE.md`, `.gemini/rules/project-rules.md`,
-  `.github/copilot-instructions.md` — one behavioral contract, reworded per tool.
-- `GEMINI.md` — Gemini CLI's entry point at the repo root. Gemini CLI loads the
-  `GEMINI.md` hierarchy and does not read `.gemini/rules/` on its own, so this
-  file imports `.gemini/rules/project-rules.md` rather than duplicating it.
+- `AGENTS.md`, `.claude/CLAUDE.md` — one behavioral contract, reworded per tool.
+  Codex reads `AGENTS.md` (from the Git root down to the working directory) and
+  `.agents/skills/` directly; Claude Code reads `.claude/CLAUDE.md`, the generated
+  `.claude/rules/` and the `.claude/skills/` links.
 
 ## Pending work
 
@@ -68,13 +67,13 @@ moving or re-cloning the kit.
 
 ## Tooling
 
-- `tools/generate-ai-configs.ps1` — regenerates `.claude/rules`, `.cursor/rules`
-  (`.mdc`), `.claude/commands` and the `.claude/skills` links from `.agents/`.
+- `tools/generate-ai-configs.ps1` — regenerates `.claude/rules`,
+  `.claude/commands` and the `.claude/skills` links from `.agents/`.
   Run after any change under `.agents/`, and once after cloning. Deletes only
   what it wrote (marker); anything else is a CONFLICT and exit 1. `-ListSkills`
   prints the source skills (quarantine and generated aliases excluded).
 - `tools/verify-kit.ps1` — read-only mechanical consistency gate: generator
-  drift (generator run in a scratch copy), Cursor extension, skill links (entry,
+  drift (generator run in a scratch copy), skill links (entry,
   target, `SKILL.md`), `SKILL.md` frontmatter, `[FILL IN` residue, README image
   links, `LICENSE`. Same script CI runs.
 - `.github/workflows/verify.yml` — runs that script on every push and PR.

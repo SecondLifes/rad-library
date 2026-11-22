@@ -24,6 +24,22 @@ that break something else in the kit.
 
 ## [Unreleased]
 
+### Added — açık bankacılık sağlayıcıları (`Entegre.Banka`)
+
+- `src/core/Entegre.Banka.pas` — sağlayıcı kayıt defteri (`TBankaEntegrasyon`), ortak temel (`TBankaProvider`), ayar
+  (`TBankaSetting`: `{"username", "password", "params"}`), hareket kaydı (`TBankTransaction`, tutar `Currency`) ve
+  `ParseTutar` (noktalı/virgüllü tutar; çözemezse `EBankaProviderError`, sessizce 0 dönmez).
+- `src/core/Entegre.Banka.ObiFin.pas` — ObiFin sağlayıcısı; `initialization`'da kendini kaydeder.
+- `src/core/Entegre.Banka.FinClody.pas` — FinCloudy sağlayıcısı; `initialization`'da kendini kaydeder.
+- Notlar: mORMot `IDocDict`'te eksik anahtarı `A[]`/`O[]`/`I[]` ile okumak istisna fırlatır, alanlar `Get`/`Exists`
+  ile sorulur. Bu birimlerin uygulama bölümünde `mormot.core.base` `Trim`/`UpperCase`'i `RawUtf8` sürümüyle
+  gölgelediği için RTL çağrıları `System.SysUtils.` ile nitelenir. Testleri ERPPlus `src/test/KP/Entegre.Banka.Tests.pas`.
+- `TBankaEntegrasyon.Getir(sağlayıcı, ayar, başlangıç, bitiş)`: hareketleri sağlayıcının pencere boyuyla
+  (`TBankaProviderInfo.PencereGun`; ObiFin 30 gün, FinCloudy 0 = bugüne kadar) çeker, aynı `TransactionID`'yi bir kez
+  döndürür, aralık dışını atar; her hata başarısız sonuç olarak döner. DB'ye dokunmaz.
+- `TBankaIslemTuru`'nun sonuna `bitDiger` (`DIGER`, "Diğer"). ObiFin ve FinCloudy tanımadıkları türdeki hareketi
+  **atlıyordu**; artık `bitDiger` olarak döndürür (`TBankaProviderObiFin.Tur`, `TBankaProviderFinClody.Tur`).
+
 ### Added — `TRadEventHandler.Query` ve scroll olayları
 
 - `rad.db` `TRadEventHandler.Query: TRadQuery` (published): handler çalışma anında kendini o sorgunun `Setting.EventHandlers` listesine ekler (zaten varsa eklemez), `Query` değişince ya da handler free olunca kendini siler. Sorgu başka bir formda olabilir, handler'ı bilmesi gerekmez. IDE'de hiçbir şey eklenmez (karşı formun DFM'si değişmez).
@@ -70,6 +86,33 @@ Her madde önce kırmızı bir testle ölçüldü (Win32 + Win64), sonra düzelt
 - DUnitX'in yeni `TestCase` sözleşmesi: 52 test `NamedTestCase`'e çevrildi; bir test `EFluentCodeGen` bekliyor.
 - `rad.reports.db.Tests`: şema yolu exe'den yukarı aranır; rapor bölümünün sonu rapor_surum'dan sonraki ilk nesne (Rad-DB araya `fn_kasa_bakiye` ekleyince betik "kasa nesnesi mevcut değil" penceresi açıyordu). Koşucu `Application.OnException` kurar.
 - `src/test/RunTests.dpr` ve `run_tests.bat` başarısız testi süreç koduna yansıtır (SRC-21); giriş yolları hâlâ eski makineye bağlı, derlenmiyor.
+
+### Removed — yalnız Claude Code ve Codex (sahip kararı 2026-11-20)
+
+Claude Code ve Codex dışındaki yapay zekâ araçları artık desteklenmiyor; dosyaları silindi.
+
+- `.cursor/rules/*.mdc` (17 dosya: `analysis-output`, `component-patterns`, `component-usage-guide`,
+  `delphi-conventions`, `design-patterns`, `helper-patterns`, `kit-settings`, `library-packaging`,
+  `local-machine-registry`, `memory-exceptions`, `performance-patterns`, `refactoring`, `solid-patterns`,
+  `sync-workflow`, `tdd-patterns`, `threading-patterns`, `vendor-integration`) — üretilmiş Cursor kural kopyaları.
+- `.cursorignore` — Cursor dizinleme dışlaması; Codex ve Claude Code için hiçbir şey korumuyordu.
+- `GEMINI.md`, `.gemini/rules/project-rules.md` — Gemini/Antigravity giriş noktası ve özeti.
+- `.github/copilot-instructions.md` — Copilot ön-istemi.
+- `.kiro/steering/frameworks.md`, `product.md`, `structure.md`, `tech.md` — Kiro bağlamı.
+
+### Changed — iki aracı anlatan belgeler
+
+- `tools/generate-ai-configs.ps1` artık `.cursor/rules` üretmiyor; hedefleri `.claude/rules`, `.claude/commands` ve
+  `.claude/skills` linkleri. `tools/verify-kit.ps1`: Cursor uzantı denetimi kaldırıldı.
+- `sync-workflow.md`, `analysis-output.md`, `AGENTS.md` (başlık ve "AI Context Policy" tablosu), `.claude/CLAUDE.md`,
+  README'ler, `CONTRIBUTING*`, `docs/ai-ignore-strategy.md`, `docs/proje-haritasi.md`, `rad-prompt-studio`'nun analiz
+  istemi ve `rad-repo-scaffold` skill'i (`SKILL.md` açıklaması, `references/structure-catalog.md`) iki aracı anlatıyor.
+  Codex'in okuduğu yerler resmî belgeden doğrulandı (learn.chatgpt.com, openai/codex rust-v0.165.0): `AGENTS.md` Git
+  kökünden çalışma klasörüne, skill'ler `.agents/skills/`; depo düzeyinde ignore dosyası yok (`deny_read` yalnız
+  kullanıcı/yönetici yapılandırmasında). `structure-catalog.md` artık Claude Code'un `.agents/skills/`'i doğrudan
+  okuduğunu söylemiyor.
+- Üretilmiş kopyalar (`.claude/rules`, `.claude/CLAUDE.md` dışı) üreticiyle yeniden üretildi; aşağıdaki girdide anılan
+  `source-command-*` alias klasörleri artık yok, üretici bir şey silmedi.
 
 ### Fixed — üretici kullanıcı dosyalarını siliyordu, doğrulama dosya yazıyordu, alias döngüsü
 

@@ -383,7 +383,33 @@ begin
   Assert.AreEqual('Yüz Yen', TRadYazi.Tutar(100.40, 0, 'Yen', ''));
 end;
 
+{ SRC-17: TRadConvert.CurrencyFormat — simgenin içindeki biçim karakterleri (# 0 ; " ' E+) literal kalmalı. }
+type
+  [TestFixture]
+  TCurrencyFormatTests = class
+  public
+    [Test] procedure SimgeBicimKarakteriIcerse_AynenYazilir;
+    [Test] procedure OlaganSimge_Degismez;
+  end;
+
+procedure TCurrencyFormatTests.SimgeBicimKarakteriIcerse_AynenYazilir;
+var
+  LMask: string;
+begin
+  LMask := TRadConvert.CurrencyFormat(2, 'CO#');
+  Assert.Contains(FormatFloat(LMask, 1234.5), 'CO#', LMask);
+  Assert.Contains(FormatFloat(LMask, -1234.5), 'CO#', LMask);
+  LMask := TRadConvert.CurrencyFormat(0, 'A;0');
+  Assert.Contains(FormatFloat(LMask, 7), 'A;0', LMask);
+end;
+
+procedure TCurrencyFormatTests.OlaganSimge_Degismez;
+begin
+  Assert.Contains(FormatFloat(TRadConvert.CurrencyFormat(2, 'TL'), 1234.5), 'TL');
+end;
+
 initialization
+  TDUnitX.RegisterTestFixture(TCurrencyFormatTests);
   TDUnitX.RegisterTestFixture(TGenerateFluentCodeTestleri);
   TDUnitX.RegisterTestFixture(TRadYaziTestleri);
 

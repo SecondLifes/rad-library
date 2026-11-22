@@ -30,6 +30,8 @@ that break something else in the kit.
   modal kapanınca geri gelmiyordu). Bağlandığında zaten etkin olan form diğerlerini gizler.
 - `Help.vcl`: `TRadFormBase` `TdxForm`'dan türer; yeni `TRadFormBaseMDI` (MDI çocukta sistem menüsü yok, büyütme
   kutusu var); yeni `TFormHelper._Active`, `TFormFactory.GetForm` dönen formu etkinleştirir.
+- `rad.utils`: `TRadFluent` üreticisi `src/core/rad.utils.fluent.inc` dosyasına taşındı (davranış aynı); yeni
+  `TRadConvert.CurrencyFormat` simgedeki biçim karakterlerini literal yazar (SRC-17), `TStr.ToFloat`.
 
 ### Added — açık bankacılık sağlayıcıları (`Entegre.Banka`)
 

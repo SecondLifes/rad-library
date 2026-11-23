@@ -169,5 +169,6 @@ ve Python karşılaştırması geçti; yalnız şematron düşürdü ("Geçersiz
    Kontrolü" ucu Faz 4'te değerlendirilir.
 2. `Validate` birim kodunu kod listesine karşı denetlemiyor (kırmızı kanıtında yalnız şematron yakaladı).
    Faz 1'in 7. denetimi `ProfileID`, tip, para birimi, vergi kodu ve `schemeID` ile sınırlı.
-3. `ToXml` boş `ext:ExtensionContent` yazar; EDM ve İzibiz'in bunu mu, başka bir yer tutucu mu beklediği Faz 4'te
-   WSDL ve dokümanla, Faz 5-6'da test ortamında görülür. Gerekirse provider yazma seçeneği olur (ADR-3.1).
+3. ~~`ToXml` boş `ext:ExtensionContent` yazar; EDM ve İzibiz'in bunu mu, başka bir yer tutucu mu beklediği~~ —
+   **kapandı (Faz 4):** iki entegratör de boş elemanı kabul ediyor (AkınSoft'un sahadaki kodu); değişmez.
+   `cac:Signature` yazma seçeneğiyle eklenir (`faz4-provider.md` Bölüm 11). Faz 5-6 test ortamı teyit eder.

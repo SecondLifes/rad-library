@@ -8,3 +8,5 @@ written/
 tools/
 # Sematron kaynagi ve derlenmis XSLT (GIB paketi): prepare_samples.ps1 kopyalar.
 schematron/
+# Entegrator WSDL dosyalari (test adreslerinden indirildi, Faz 4): entegratorun icerigi, dagitilmaz.
+wsdl/

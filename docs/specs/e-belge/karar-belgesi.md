@@ -299,6 +299,11 @@ Faz içi notlar:
   eklemiyor (elle kurulan fatura sıfır bulgu); Win32 ve Win64. Ölçüm yazıcıda iki kusur buldu ve Faz 1'in
   kap kuralı düzeltildi. Şematron yalnız testte, Saxon-HE ve SchXslt ile (ADR-6.4); GİB dosyası olduğu gibi
   derlenmiyor, üç yama gerekiyor. Ayrıntı: `faz3-ubl-yazma.md`.
+- **Faz 4:** **Tamamlandı (2026-11-23):** `faz4-provider.md` onaylandı (on alt karar). Entegratör soruları 7, 8,
+  10, 11 yanıtlandı; 5 ve 9 kısmen; 6 ve kalan kısımlar test ortamı gerektirdiği için Faz 5-6'nın ilk işi
+  (gerekçe spec Bölüm 12). WSDL'ler kullanıcı izniyle test adreslerinden indirildi; başka istek yok. Faz 0'ın bir
+  varsayımı düzeltildi: İzibiz'in `cac:Signature` bloğu satıcıyı değil imzalayan entegratörü adlandırır
+  (spec Bölüm 11).
 - **Faz 6:** İzibiz arayüzü kırarsa bu planlı bir revizyondur.
 - **Faz 7:** e-Müstahsil, e-Gider Pusulası ve e-Adisyon örnekleri yerel pakette yok; `CreditNote` şeması
   budanmamış.
@@ -344,15 +349,20 @@ Plana eklenenler (onaylandı):
 
 Entegratörle yanıtlanacaklar (Faz 4-5):
 
+Durumları ve yanıtları: `faz4-provider.md` Bölüm 12.
+
 5. Aynı ETTN ikinci kez gönderilince ne dönüyor? Mükerrer kodlarının (EDM 11048/11056, İzibiz
-   10009/10017/10011) tam anlamı nedir?
-6. Durum sorgusu bilinmeyen ETTN için ne dönüyor?
-7. EDM'nin test adresi, oturum süresi ve toplu gönderim sınırı nedir?
-8. İzibiz tek VKN sorgusunda sıklık sınırı var mı?
-9. İzibiz'de fatura numarası ile seri öneki birlikte verilince hangisi geçerli?
+   10009/10017/10011) tam anlamı nedir? — **Kısmen (Faz 4):** kodların anlamı dokümandan; davranış Faz 5-6'da.
+6. Durum sorgusu bilinmeyen ETTN için ne dönüyor? — **Faz 5-6'da test ortamında** (doküman bağlamıyor).
+7. EDM'nin test adresi, oturum süresi ve toplu gönderim sınırı nedir? — **Yanıtlandı (Faz 4):** test adresi
+   belgeli; diğer ikisi belgesiz ve tasarımı etkilemiyor.
+8. İzibiz tek VKN sorgusunda sıklık sınırı var mı? — **Yanıtlandı (Faz 4):** belgelenmemiş.
+9. İzibiz'de fatura numarası ile seri öneki birlikte verilince hangisi geçerli? — **Kısmen (Faz 4):** tasarım
+   ikisini birlikte göndermiyor; numarasız `cbc:ID`'nin yer tutucusu Faz 6'da.
 10. Giden ticari faturanın kabul/ret sonucunu EDM'nin durum sorgusu veriyor mu? (İzibiz için doğrulandı:
-    112 ve 120.)
-11. SOAP alan adları gerçek WSDL ile uyuşuyor mu?
+    112 ve 120.) — **Yanıtlandı (Faz 4): evet**, `RESPONSE_CODE`/`RESPONSE_DESCRIPTION`.
+11. SOAP alan adları gerçek WSDL ile uyuşuyor mu? — **Yanıtlandı (Faz 4):** dört test WSDL'i indirildi,
+    sözleşme spec Bölüm 9.2'de; zarfın şemaya karşı testi zarf koduyla Faz 5'te.
 
 Belgeyle yanıtlanacaklar:
 

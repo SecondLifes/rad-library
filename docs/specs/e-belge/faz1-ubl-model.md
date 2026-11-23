@@ -270,7 +270,7 @@ ItemInstance: TObjectList<TUblItemInstance>.
 | OrderReference | TUblOrderReference | örnek dışı, onaylı ek |
 | BillingReference | TObjectList<TUblDocumentReference> | `cac:BillingReference/cac:InvoiceDocumentReference` |
 | DespatchDocumentReference, OriginatorDocumentReference, ContractDocumentReference, AdditionalDocumentReference | TObjectList<TUblDocumentReference> | gömülü XSLT `AdditionalDocumentReference/Attachment`'ta veridir |
-| Signature [z, 1..n] | TObjectList<TUblSignature> | İzibiz'in boş imza bloğunu provider ekler (ADR-3.1) |
+| Signature [z, 1..n] | TObjectList<TUblSignature> | Provider modele eklemez; yazma seçeneğiyle (`TUblWriteOptions.SignatureVkn`) imzalayan entegratörün yer tutucu bloğunu yazdırır (Faz 4 spec Bölüm 11) |
 | AccountingSupplierParty, AccountingCustomerParty [z] | TUblParty | `.../cac:Party` |
 | BuyerCustomerParty | TUblParty | `.../cac:Party` |
 | TaxRepresentativeParty | TUblParty | |

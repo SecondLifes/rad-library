@@ -533,7 +533,7 @@ TUblIssue = record Severity: TUblSeverity; Path, Message: string; end;   // usEr
 | 4 | `CopyIndicator = False` | hata | `Common:164` |
 | 5 | `UUID` biçimi; boş UUID | hata | `Common:226`; ADR-8.3 |
 | 6 | `ID` doluysa `^[A-Z0-9]{3}20[0-9]{2}[0-9]{9}$`; boşsa sorun yok | hata | `Common:155` |
-| 7 | `ProfileID`, `InvoiceTypeCode`, para birimi, vergi kodu, `schemeID` bilinen listede değil | uyarı | ADR-2.4 (listeler değişir) |
+| 7 | `ProfileID`, `InvoiceTypeCode`, para birimi, vergi kodu, `schemeID`, birim kodu (kalem miktarı, sevkiyat ağırlığı; Faz 3) bilinen listede değil | uyarı | ADR-2.4 (listeler değişir); birim: `Common:209` |
 | 8 | senaryo-tip uyumu: `IADE` yalnız izinli senaryolarla; `EARSIVFATURA` dışında `ENERJI` ↔ `SARJ/SARJANLIK`; `TEKNOLOJIDESTEK` yalnız `EARSIVFATURA` | hata | `Common:176-178` |
 | 9 | belge para birimi TRY değilse `PricingExchangeRate.CalculationRate` > 0, en çok 6 ondalık | hata | `Common:189-190` |
 | 10 | `LegalMonetaryTotal`'ın 5 alanı ve başlık `TaxTotal.TaxAmount` en çok 2 ondalık, negatif değil | hata | `decimalCheck` |
@@ -542,6 +542,7 @@ TUblIssue = record Severity: TUblSeverity; Path, Message: string; end;   // usEr
 | 13 | kalem tutarı ≠ `Round2(miktar × fiyat) − iskonto + artırım` (0,01 tolerans) | uyarı | 9.3 |
 | 14 | kalem vergisi ≠ `Round2(matrah × oran / 100)` (0,01 tolerans) | uyarı | 9.3 |
 | 15 | başlık toplamları `CalculateTotals`'ın vereceği değerden farklı (desteklenen belgelerde) | uyarı | ADR-2.3 |
+| 16 | kalem miktarının birim kodu boş (Faz 3) | hata | `Common:411`; yazıcı boş özniteliği yazmaz |
 
 13-15 uyarıdır, hata değil: host ERP toplamını kullanabilir (ADR-2.3) ve kuruş farkları yasal olabilir.
 Taslaktaki "`YTB*` tipleri yalnız `EARSIVFATURA`" denetimi çıkarıldı: şematronda böyle bir kural yok

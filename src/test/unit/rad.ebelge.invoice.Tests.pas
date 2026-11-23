@@ -151,6 +151,10 @@ type
     [Test] procedure SchemaValidate_NotWellFormed_ReportsParseError;
     [Test] procedure SchemaValidate_NoSchemaFolder_Raises;
     [Test] procedure SchemaValidate_SignedExtension_KeptAsIs;
+    [Test] procedure Validate_UnknownUnitCode_Warns;
+    [Test] procedure Validate_EmptyLineUnitCode_Errors;
+    [Test] procedure Validate_UnknownWeightUnitCode_Warns;
+    [Test] procedure Validate_SampleWithoutUnitCode_ErrorsLikeSchematron;
   end;
 
 implementation
@@ -1335,6 +1339,104 @@ begin
   LErrors := TUblSchema.Validate(SchemaFolder, UTF8String(LXml));
   Assert.AreEqual(1, Length(LErrors), string.Join(sLineBreak, LErrors));
   Assert.Contains(LErrors[0], '/ExtensionContent[1]/Signature[1]]');
+end;
+
+function IssuesAt(const AIssues: TArray<TUblIssue>; const APath: string): TArray<TUblIssue>;
+var
+  LIssue: TUblIssue;
+begin
+  Result := nil;
+  for LIssue in AIssues do
+    if LIssue.Path = APath then
+      Result := Result + [LIssue];
+end;
+
+procedure TUblWriteTests.Validate_UnknownUnitCode_Warns;
+var
+  LInvoice: TUblInvoice;
+  LIssues: TArray<TUblIssue>;
+begin
+  // The schematron rejects a unit outside UnitCodeList (Common:209); the list changes, so a warning.
+  LInvoice := TUblInvoice.Create;
+  try
+    BuildInvoice(LInvoice);
+    LInvoice.InvoiceLine[1].InvoicedQuantityUnitCode := 'KILO';
+    LIssues := LInvoice.Validate;
+    Assert.AreEqual(1, Length(LIssues), 'bulgu sayısı');
+    Assert.AreEqual('InvoiceLine[1].InvoicedQuantityUnitCode', LIssues[0].Path);
+    Assert.IsTrue(LIssues[0].Severity = usWarning, 'uyarı olmalı');
+    Assert.Contains(LIssues[0].Message, 'KILO');
+  finally
+    LInvoice.Free;
+  end;
+end;
+
+procedure TUblWriteTests.Validate_EmptyLineUnitCode_Errors;
+var
+  LInvoice: TUblInvoice;
+  LIssues: TArray<TUblIssue>;
+begin
+  // InvoicedQuantityCheck (Common:411) needs one unitCode; the writer drops an empty attribute.
+  LInvoice := TUblInvoice.Create;
+  try
+    BuildInvoice(LInvoice);
+    LInvoice.InvoiceLine[0].InvoicedQuantityUnitCode := '';
+    LIssues := IssuesAt(LInvoice.Validate, 'InvoiceLine[0].InvoicedQuantityUnitCode');
+    Assert.AreEqual(1, Length(LIssues), 'bulgu sayısı');
+    Assert.IsTrue(LIssues[0].Severity = usError, 'hata olmalı');
+  finally
+    LInvoice.Free;
+  end;
+end;
+
+procedure TUblWriteTests.Validate_UnknownWeightUnitCode_Warns;
+var
+  LInvoice: TUblInvoice;
+  LDelivery: TUblDelivery;
+  LIssues: TArray<TUblIssue>;
+begin
+  LInvoice := TUblInvoice.Create;
+  try
+    BuildInvoice(LInvoice);
+    LDelivery := TUblDelivery.Create;
+    try
+      LInvoice.InvoiceLine[0].Delivery.Add(LDelivery);
+    except
+      LDelivery.Free;
+      raise;
+    end;
+    LDelivery.Shipment.ID := '1';
+    LDelivery.Shipment.GrossWeightMeasure := 12.5;
+    LDelivery.Shipment.GrossWeightMeasureUnitCode := 'KGM';
+    LDelivery.Shipment.NetWeightMeasure := 12;
+    LDelivery.Shipment.NetWeightMeasureUnitCode := 'KILO';
+    LIssues := LInvoice.Validate;
+    Assert.AreEqual(1, Length(LIssues), 'bulgu sayısı');
+    Assert.AreEqual('InvoiceLine[0].Delivery[0].Shipment.NetWeightMeasureUnitCode', LIssues[0].Path);
+    Assert.IsTrue(LIssues[0].Severity = usWarning, 'uyarı olmalı');
+  finally
+    LInvoice.Free;
+  end;
+end;
+
+procedure TUblWriteTests.Validate_SampleWithoutUnitCode_ErrorsLikeSchematron;
+var
+  LInvoice: TUblInvoice;
+  LIssue: TUblIssue;
+  LCount: Integer;
+begin
+  // The schematron reports 4 InvoicedQuantity elements without unitCode in HASTANE.xml (measured).
+  LInvoice := TUblInvoice.Create;
+  try
+    TUblReadSampleTests.LoadSample(LInvoice, 'HASTANE.xml');
+    LCount := 0;
+    for LIssue in LInvoice.Validate do
+      if LIssue.Path.EndsWith('.InvoicedQuantityUnitCode') and (LIssue.Severity = usError) then
+        Inc(LCount);
+    Assert.AreEqual(4, LCount);
+  finally
+    LInvoice.Free;
+  end;
 end;
 
 initialization

@@ -119,6 +119,10 @@ type
     procedure ValidateHeader(AIssues: TList<TUblIssue>);
     procedure ValidateScenario(AIssues: TList<TUblIssue>);
     procedure ValidateCodes(AIssues: TList<TUblIssue>);
+    procedure ValidateUnits(AIssues: TList<TUblIssue>);
+    procedure ValidateDeliveryUnits(AIssues: TList<TUblIssue>; ADeliveries: TObjectList<TUblDelivery>;
+      const APath: string);
+    class procedure ValidateUnitCode(AIssues: TList<TUblIssue>; const ACode, APath: string); static;
     procedure ValidateTaxCodes(AIssues: TList<TUblIssue>; ATotals: TObjectList<TUblTaxTotal>;
       const AList, APath: string);
     procedure ValidateParty(AIssues: TList<TUblIssue>; AParty: TUblParty; const APath: string);
@@ -211,6 +215,7 @@ resourcestring
   SInvScheme = 'Kimlik için schemeID zorunlu';
   SInvVkn = 'VKN 10 haneli olmalı';
   SInvTckn = 'TCKN 11 haneli olmalı';
+  SInvNoUnit = 'Miktarın birim kodu (unitCode) zorunlu';
   SInvVknTckn = 'VKN_TCKN 10 ya da 11 haneli olmalı';
   SInvDecimals = 'En çok 2 ondalık, negatif olmayan tutar olmalı';
   SInvLineAmount = 'Kalem tutarı miktar x fiyat - iskonto + artırım ile tutmuyor (beklenen %s)';
@@ -1137,6 +1142,49 @@ begin
   end;
 end;
 
+class procedure TUblInvoice.ValidateUnitCode(AIssues: TList<TUblIssue>; const ACode, APath: string);
+begin
+  // Schematron GeneralUnitCodeCheck (Common:209); the list changes, so a warning.
+  if (ACode <> '') and not TUblCodes.Contains(TUblCodes.UnitCodes, ACode) then
+    AIssues.Add(TUblIssue.Warning(APath, Format(SInvUnknownCode, [ACode])));
+end;
+
+procedure TUblInvoice.ValidateDeliveryUnits(AIssues: TList<TUblIssue>; ADeliveries: TObjectList<TUblDelivery>;
+  const APath: string);
+var
+  LIndex: Integer;
+  LPath: string;
+begin
+  for LIndex := 0 to ADeliveries.Count - 1 do
+  begin
+    LPath := JoinPath(APath, LIndex) + '.Shipment.';
+    ValidateUnitCode(AIssues, ADeliveries[LIndex].Shipment.GrossWeightMeasureUnitCode,
+      LPath + 'GrossWeightMeasureUnitCode');
+    ValidateUnitCode(AIssues, ADeliveries[LIndex].Shipment.NetWeightMeasureUnitCode,
+      LPath + 'NetWeightMeasureUnitCode');
+  end;
+end;
+
+procedure TUblInvoice.ValidateUnits(AIssues: TList<TUblIssue>);
+var
+  LIndex: Integer;
+  LLine: TUblInvoiceLine;
+  LPath: string;
+begin
+  ValidateDeliveryUnits(AIssues, FDelivery, 'Delivery');
+  for LIndex := 0 to FInvoiceLine.Count - 1 do
+  begin
+    LLine := FInvoiceLine[LIndex];
+    LPath := JoinPath('InvoiceLine', LIndex);
+    // InvoicedQuantityCheck (Common:411) wants one unitCode, and an empty one is not written.
+    if LLine.InvoicedQuantityUnitCode = '' then
+      AIssues.Add(TUblIssue.Error(LPath + '.InvoicedQuantityUnitCode', SInvNoUnit))
+    else
+      ValidateUnitCode(AIssues, LLine.InvoicedQuantityUnitCode, LPath + '.InvoicedQuantityUnitCode');
+    ValidateDeliveryUnits(AIssues, LLine.FDelivery, LPath + '.Delivery');
+  end;
+end;
+
 procedure TUblInvoice.ValidateParty(AIssues: TList<TUblIssue>; AParty: TUblParty; const APath: string);
 var
   LIndex: Integer;
@@ -1260,6 +1308,7 @@ begin
     ValidateHeader(LIssues);
     ValidateScenario(LIssues);
     ValidateCodes(LIssues);
+    ValidateUnits(LIssues);
     ValidateParty(LIssues, FAccountingSupplierParty, 'AccountingSupplierParty');
     ValidateParty(LIssues, FAccountingCustomerParty, 'AccountingCustomerParty');
     ValidateParty(LIssues, FBuyerCustomerParty, 'BuyerCustomerParty');

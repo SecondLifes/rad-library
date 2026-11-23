@@ -1282,8 +1282,8 @@ LWarnings := LInv2.LoadFromXml(LXml);                 // TArray<string>: bilinme
   örnekler git dışında, `src/test/scratch/rad_ebelge/prepare_samples.ps1` ile kopyalanır.
 - **Yazma ölçüldü (Faz 3):** 35 örnek ve elle kurulan bir fatura yeniden yazılır, XSD'den geçer, tekrar
   okununca aynı veriyi verir ve GİB şematronuna yeni bulgu eklemez (Win32, Win64). Şematron yalnız testte
-  çalışır; kütüphane göndermeden önce şematron denetimi yapmaz. `Validate` birim kodunu kod listesine karşı
-  denetlemez: geçersiz `unitCode`'u entegratör reddeder.
+  çalışır; kütüphane göndermeden önce şematron denetimi yapmaz. `Validate` yalnız şematronun bir alt kümesini
+  yerelde denetler; örneğin kalem miktarında boş birim kodu hata, listede olmayan birim kodu uyarıdır.
 - **Spesifikasyon:** `docs/specs/e-belge/faz1-ubl-model.md`, `docs/specs/e-belge/faz3-ubl-yazma.md`; kararlar
   `docs/specs/e-belge/karar-belgesi.md`.
 

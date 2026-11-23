@@ -167,8 +167,10 @@ ve Python karşılaştırması geçti; yalnız şematron düşürdü ("Geçersiz
 1. Şematron kütüphaneye girmez (ADR-6.4); host'un faturasını göndermeden önce şematrondan geçiren yol
    yoktur. Faz 5-6'da entegratör test ortamının ret kodu çapraz kontroldür; İzibiz'in "Şema-Şematron
    Kontrolü" ucu Faz 4'te değerlendirilir.
-2. `Validate` birim kodunu kod listesine karşı denetlemiyor (kırmızı kanıtında yalnız şematron yakaladı).
-   Faz 1'in 7. denetimi `ProfileID`, tip, para birimi, vergi kodu ve `schemeID` ile sınırlı.
+2. ~~`Validate` birim kodunu denetlemiyor~~ — **kapandı (2026-11-23):** listede olmayan birim kodu uyarı
+   (kalem miktarı, sevkiyat ağırlıkları; liste şematronun `UnitCodeList`'i, `TUblCodes.UnitCodes`), kalem
+   miktarında boş birim kodu hata (Faz 1 Bölüm 10, denetim 7 ve 16). Örneklerde şematronun birim kodsuz miktar
+   bulgusuyla aynı 5 dosya ve 10 kalem; test `HASTANE.xml`'in 4 kalemini sınar.
 3. ~~`ToXml` boş `ext:ExtensionContent` yazar; EDM ve İzibiz'in bunu mu, başka bir yer tutucu mu beklediği~~ —
    **kapandı (Faz 4):** iki entegratör de boş elemanı kabul ediyor (AkınSoft'un sahadaki kodu); değişmez.
    `cac:Signature` yazma seçeneğiyle eklenir (`faz4-provider.md` Bölüm 11). Faz 5-6 test ortamı teyit eder.

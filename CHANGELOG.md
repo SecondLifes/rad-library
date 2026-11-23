@@ -24,6 +24,14 @@ that break something else in the kit.
 
 ## [Unreleased]
 
+### Changed — e-Belge `Validate`: birim kodu
+
+- `TUblInvoice.Validate` birim kodunu denetler: kalem miktarında boş `unitCode` hata (şematron
+  `InvoicedQuantityCheck`; yazıcı boş özniteliği yazmadığı için fatura reddedilir), kalem miktarında ve sevkiyat
+  ağırlıklarında listede olmayan kod uyarı (liste değişir). Faz 3'ün şematron deneyinde geçersiz birim kodunu
+  yalnız şematron yakalamıştı.
+- `TUblCodes.UnitCodes`: şematronun `UnitCodeList`'i (2152 kod, e-Fatura Paketi 24.08.2026).
+
 ### Added — e-Belge Faz 3: şematron testi
 
 - `src/test/scratch/rad_ebelge/ebelge_schematron.py` — GİB şematronunu Saxon-HE 12.9 + SchXslt 1.10.1 ile

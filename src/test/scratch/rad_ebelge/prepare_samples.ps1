@@ -1,6 +1,6 @@
-# e-Belge Faz 2-3: copies the GİB invoice samples into src\test\data\ebelge\gib and the UBL-TR XSD set
-# (xsdrt) into src\test\data\ebelge\xsd, both git-ignored (GİB grants no redistribution), and writes
-# expected.tsv with the independent Python oracle.
+# e-Belge Faz 2-3: copies the GİB invoice samples into src\test\data\ebelge\gib, the UBL-TR XSD set
+# (xsdrt) into ...\xsd and the schematron sources into ...\schematron\src, all git-ignored (GİB grants
+# no redistribution), and writes expected.tsv with the independent Python oracle.
 # -Package: the folder holding the extracted UBLTR_1.2.1_Paketi and e-FaturaPaketi folders (from the
 # GİB zips UBL-TR1.2.1_Paketi.zip and e-FaturaPaketi (29).zip, ebelge.gib.gov.tr).
 param([Parameter(Mandatory)][string]$Package)
@@ -26,5 +26,10 @@ $xsd = Join-Path $PSScriptRoot '..\..\data\ebelge\xsd'
 if (Test-Path $xsd) { Remove-Item $xsd -Recurse -Force }
 Copy-Item (Join-Path $Package 'UBLTR_1.2.1_Paketi\xsdrt') $xsd -Recurse
 Write-Host "XSD seti kopyalandi: $xsd"
+$sch = Join-Path $PSScriptRoot '..\..\data\ebelge\schematron\src'
+if (Test-Path $sch) { Remove-Item $sch -Recurse -Force }
+New-Item -ItemType Directory -Force $sch | Out-Null
+Copy-Item (Join-Path $Package 'e-FaturaPaketi\schematron\UBL-TR_*.xml') $sch
+Write-Host "Sematron kopyalandi: $sch (araclar: get_schematron_tools.ps1)"
 python -I (Join-Path $PSScriptRoot 'ebelge_expected.py') $target
 if ($LASTEXITCODE -ne 0) { throw 'ebelge_expected.py basarisiz' }

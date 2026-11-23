@@ -1208,6 +1208,9 @@ var
 begin
   AInvoice.ProfileID := TUblProfile.TicariFatura;
   AInvoice.InvoiceTypeCode := TUblInvoiceType.Satis;
+  // The number as the provider writes it back after the integrator assigns it (ADR-3.4); left empty,
+  // the schematron's number pattern fails (measured).
+  AInvoice.ID := 'RAD2026000000001';
   AInvoice.UUID := 'f47ac10b-58cc-4372-a567-0e02b2c3d479';
   AInvoice.IssueDate := EncodeDate(2026, 11, 23);
   AInvoice.IssueTime := '14:30:00';

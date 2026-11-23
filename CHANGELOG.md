@@ -24,6 +24,19 @@ that break something else in the kit.
 
 ## [Unreleased]
 
+### Added — e-Belge Faz 3: şematron testi
+
+- `src/test/scratch/rad_ebelge/ebelge_schematron.py` — GİB şematronunu Saxon-HE 12.9 + SchXslt 1.10.1 ile
+  derler ve özgün ve yeniden yazılan faturalara uygular: yeniden yazılan örnek yeni bulgu eklemez, elle
+  kurulan fatura sıfır bulgu verir. Üç yama derleme kopyasında: `queryBinding="xslt2"`, desen dışındaki 9 genel
+  kural kendi deseninde (SchXslt onları sessizce atıyordu), e-Arşiv için `type='earchive'`. `build.bat` her test
+  koşusundan sonra çalıştırır.
+- `src/test/scratch/rad_ebelge/get_schematron_tools.ps1` — üç jar'ı Maven Central'dan indirir, sabitlenmiş SHA-1
+  ile doğrular (kullanıcı onayı); `src/test/data/ebelge/tools/` git dışı.
+- `prepare_samples.ps1` şematron kaynağını `src/test/data/ebelge/schematron/src/`'ye kopyalar (git dışı).
+- Elle kurulan test faturasına numara verildi: boş `ID` şematronun numara desenine takılıyor.
+- `docs/specs/e-belge/faz3-ubl-yazma.md` Bölüm 6 ölçümlerle yeniden yazıldı; karar belgesi açık soru 4 yanıtlandı.
+
 ### Added — e-Belge Faz 3: UBL yazmanın ölçümü
 
 - `docs/specs/e-belge/faz3-ubl-yazma.md` — Faz 3 ölçümleri: MSXML6 şema setini yüklüyor (açık soru 2),

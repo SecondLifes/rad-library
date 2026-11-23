@@ -294,11 +294,11 @@ Faz içi notlar:
 - **Faz 3:** ilk iş MSXML'in şema setini yükleyip yüklemediğini ölçmek. Şematronu XSLT'ye derleyen araç
   zinciri kurulur. Zarfa bakan ve desen dışı kalan kurallar için beklenen sonuç tanımlanır. Belgeye gömülen
   XSLT bir veri alanıdır; yazma onu taşır (doğrulandı).
-  **Kısmen tamamlandı (2026-11-23):** 35 örnek ve elle kurulan fatura yeniden yazılıyor, XSD'den geçiyor
-  (`rad.ebelge.xsd`, MSXML6) ve tekrar okununca bağımsız dökümle aynı veriyi veriyor; Win32 ve Win64.
-  Ölçüm yazıcıda iki kusur buldu ve Faz 1'in kap kuralı düzeltildi. **Şematron çalıştırılmadı:** makinede
-  XSLT 2.0 motoru yok, kullanıcı Saxon'un indirilmesini onaylamadı; beklenen sonuç tanımlandı.
-  Ayrıntı: `faz3-ubl-yazma.md`.
+  **Tamamlandı (2026-11-23):** 35 örnek ve elle kurulan fatura yeniden yazılıyor, XSD'den geçiyor
+  (`rad.ebelge.xsd`, MSXML6), tekrar okununca bağımsız dökümle aynı veriyi veriyor ve şematrona yeni bulgu
+  eklemiyor (elle kurulan fatura sıfır bulgu); Win32 ve Win64. Ölçüm yazıcıda iki kusur buldu ve Faz 1'in
+  kap kuralı düzeltildi. Şematron yalnız testte, Saxon-HE ve SchXslt ile (ADR-6.4); GİB dosyası olduğu gibi
+  derlenmiyor, üç yama gerekiyor. Ayrıntı: `faz3-ubl-yazma.md`.
 - **Faz 6:** İzibiz arayüzü kırarsa bu planlı bir revizyondur.
 - **Faz 7:** e-Müstahsil, e-Gider Pusulası ve e-Adisyon örnekleri yerel pakette yok; `CreditNote` şeması
   budanmamış.
@@ -338,9 +338,9 @@ Plana eklenenler (onaylandı):
    Tek engel xmldsig şemasının iç DTD'si; o şema önce DTD izniyle ayrıca eklenince 13 ad alanı yükleniyor.
    GİB'in 35 örneğinden 33'ü geçiyor (`HKS-Ornek1/2`'de `ExtensionContent` boş). `faz3-ubl-yazma.md` Bölüm 2.
 3. Gömülü XSLT'ler (hepsi `version="2.0"`) MSXML'de çalışıyor mu? (Faz 7 öncesi)
-4. Desen dışında kalan 9 genel şematron kuralı derlenince çalışıyor mu? (Faz 3) — **Açık:** XSLT 2.0 motoru
-   yok, indirme onaylanmadı. Beklenen sonuç tanımlandı: koşucu 9 kuralı kendi deseninde toplar.
-   `faz3-ubl-yazma.md` Bölüm 6.
+4. Desen dışında kalan 9 genel şematron kuralı derlenince çalışıyor mu? (Faz 3) — **Yanıtlandı:** hayır,
+   SchXslt onları hata vermeden atıyor. Koşucu 9 kuralı kendi deseninde toplayınca çalışıyorlar (örneklerde
+   98 `currencyID` ve 10 `unitCode` bulgusu bunlardan). `faz3-ubl-yazma.md` Bölüm 6.
 
 Entegratörle yanıtlanacaklar (Faz 4-5):
 

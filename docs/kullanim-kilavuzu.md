@@ -1280,8 +1280,10 @@ LWarnings := LInv2.LoadFromXml(LXml);                 // TArray<string>: bilinme
 - **Okuma ölçüldü (Faz 2):** GİB'in 35 fatura örneği Win32 ve Win64'te uyarısız okunur; her alan bağımsız
   bir ayrıştırıcının (Python ElementTree) çıkardığı değerle eşleşir. Test: `src/test/unit/rad.ebelge.invoice.Tests.pas`;
   örnekler git dışında, `src/test/scratch/rad_ebelge/prepare_samples.ps1` ile kopyalanır.
-- **Yazma ölçüldü (Faz 3):** 35 örnek ve elle kurulan bir fatura yeniden yazılır, XSD'den geçer ve tekrar
-  okununca aynı veriyi verir (Win32, Win64). DOĞRULANMADI: şematron; makinede XSLT 2.0 motoru yok.
+- **Yazma ölçüldü (Faz 3):** 35 örnek ve elle kurulan bir fatura yeniden yazılır, XSD'den geçer, tekrar
+  okununca aynı veriyi verir ve GİB şematronuna yeni bulgu eklemez (Win32, Win64). Şematron yalnız testte
+  çalışır; kütüphane göndermeden önce şematron denetimi yapmaz. `Validate` birim kodunu kod listesine karşı
+  denetlemez: geçersiz `unitCode`'u entegratör reddeder.
 - **Spesifikasyon:** `docs/specs/e-belge/faz1-ubl-model.md`, `docs/specs/e-belge/faz3-ubl-yazma.md`; kararlar
   `docs/specs/e-belge/karar-belgesi.md`.
 

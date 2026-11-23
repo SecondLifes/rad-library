@@ -4,3 +4,7 @@ gib/
 xsd/
 # Faz 3 testinin yazdigi faturalar (RunEBelgeTests her kosuda yeniden uretir).
 written/
+# Faz 3 sematron araclari (Saxon-HE, xmlresolver, SchXslt; Maven Central): yalniz test, kutuphaneye girmez.
+tools/
+# Sematron kaynagi ve derlenmis XSLT (GIB paketi): prepare_samples.ps1 kopyalar.
+schematron/

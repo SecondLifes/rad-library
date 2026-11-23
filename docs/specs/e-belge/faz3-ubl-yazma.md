@@ -1,8 +1,9 @@
 # Faz 3: UBL yazmanın ölçümü
 
-Durum (2026-11-23): **XSD ve gidiş-dönüş kısmı karşılandı; şematron kısmı açık.** Şematronu çalıştıracak
-XSLT 2.0 motoru makinede yok ve kullanıcı Saxon'un indirilmesini onaylamadı (Bölüm 6). Bu fazda hiçbir
-entegratör ya da GİB servisine istek gönderilmedi. Kararlar: `karar-belgesi.md`; model: `faz1-ubl-model.md`.
+Durum (2026-11-23): **ölçüt karşılandı.** XSD, gidiş-dönüş ve şematron (Bölüm 6). Şematron ilk turda
+çalıştırılamamıştı; kullanıcı aynı gün Saxon ve SchXslt'in indirilmesini onayladı ve testlere eklenmesini
+istedi. Bu fazda hiçbir entegratör ya da GİB servisine istek gönderilmedi. Kararlar: `karar-belgesi.md`;
+model: `faz1-ubl-model.md`.
 
 ## 1. Ölçüt ve sonuç
 
@@ -14,7 +15,7 @@ fatura aynı kontrollerden geçer.
 |---|---|---|---|
 | Yeniden yazılır | 35/35 | evet | `ToXml` |
 | XSD | 35/35 geçer | geçer | `TUblSchema.Validate` (MSXML6, GİB'in budanmış şeması) |
-| Şematron | **çalıştırılmadı** | **çalıştırılmadı** | Bölüm 6 |
+| Şematron | 35/35: yeni bulgu yok, kayıp yalnız imza alanında ve `xsi:schemaLocation`'da | 0 bulgu | `ebelge_schematron.py` (Saxon-HE 12.9 + SchXslt 1.10.1), Bölüm 6 |
 | Tekrar okuma, bağımsız dökümle | 35/35 aynı | aynı | Delphi: `LoadFromXml` + Faz 2 dökümü; Python: `ebelge_expected.py` + `ebelge_compare.py` |
 | Okuma uyarısı | 0 | 0 | `LoadFromXml` dönüşü |
 | İkinci yazım = ilk yazım | 35/35 | evet | `ToXml` tekrar |
@@ -99,28 +100,47 @@ Kullanıcı onayıyla eklendi (geriye uyumlu public API). Okuyucu zaten baytla �
 `TBytes` overload'udur, `UTF8String` sürümü `BytesOf` ile kopyalayıp ona verir. Neden: `UTF8String(TBytes)`
 sert dönüşümü Win64'te boş string verir (Faz 2). Başında UTF-8 BOM olan bayt da okunur (ölçüldü).
 
-## 6. Şematron (karar belgesi açık soru 4) — açık
+## 6. Şematron (karar belgesi açık soru 4)
 
-**Neden çalıştırılmadı:** şematron XPath 2.0 kullanır (`matches`, `xs:date`, `current-date`), derlenmiş XSLT
-pakette yok ve makinede XSLT 2.0 motoru yok (Java 8/21/25 var; Saxon, SchXslt, lxml, saxonche yok). Önerilen
-araçlar (Maven Central): `Saxon-HE-12.9.jar` (5,78 MB, MPL-2.0), `xmlresolver-5.3.3.jar` (168 KB),
-`schxslt-1.10.1.jar` (29 KB, MIT). Kullanıcı indirmeyi onaylamadı (2026-11-23). Araçlar kütüphaneye girmez
-(ADR-6.4); kurulursa `src/test/data/ebelge/tools/` (git dışı) önerilir.
+**Araçlar** (yalnız test, git dışı, kütüphaneye girmez, ADR-6.4): `Saxon-HE-12.9.jar` (MPL-2.0),
+`xmlresolver-5.3.3.jar`, `schxslt-1.10.1.jar` (MIT), Maven Central'dan, SHA-1 sabitlenmiş;
+`get_schematron_tools.ps1` indirir ve doğrular. Saxon 12 Java 11 ister; koşucu `RAD_JAVA`, `JAVA_HOME` ya da
+Program Files altındaki JDK'yı bulur (makinede PATH'teki `java` 8 sürümü).
 
-**Beklenen sonuç tanımı** (çalıştırıldığında ölçüt bu olacak; kural metnine dayanır, ölçülmedi):
+**GİB şematronu olduğu gibi çalışmıyor; üç ölçülmüş engel** (yama yalnız derleme kopyasında, kaynak değişmez):
 
-| Kural grubu | Zarfsız faturada | Beklenen |
+| Engel | Ölçüm | Yama |
 |---|---|---|
-| Zarf desenleri (`document`, `header`, `package`) | bağlam (`sh:StandardBusinessDocument`, `ef:Package`) eşleşmez | hiç tetiklenmez |
-| `IhracatYolcuBeraberCheck` ilk iki assert (`Common:346-347`) | `$receiverAlias` zarftan gelir, boş dizidir; `not(() = '...')` doğrudur | geçer; bu denetim zarfı kuran entegratörde kalır |
-| Aynı kuralın son iki assert'i | zarfa bakmaz | çalışır, normal denetim |
-| Desen dışındaki 9 genel kural (`Main:84-113`: `IdentificationCode`, `SourceCurrencyCode`, `TargetCurrencyCode`, `CurrencyCode`, `@currencyID`, `@unitCode`, `ChannelCode`, `IssueDate`, `@mimeCode`) | ISO Schematron'da kural desen içinde olmalı; derleyici ya reddeder ya sessizce atlar | koşucu bu 9 kuralı derlemeden önce kendi deseninde toplar ve çalıştırır; özgün dosyayla derleyicinin ne yaptığı ayrıca kayda geçer |
-| `TimeCheck` (9 kuraldan `IssueDate`) | `current-date()` kullanır | test verisinde ileri tarih yok (elle kurulan fatura 2026-11-23); test saate bağlı kalır |
-| `type` parametresi | `Main:17` tırnaksız, boş döner | `EARSIVFATURA` profilli örnekte `'earchive'`, diğerlerinde `'efatura'` verilir |
+| `queryBinding` yok | SchXslt XSLT 1.0 sayar ve derlemeyi reddeder: "The query language 'xslt' is not supported" | `queryBinding="xslt2"` |
+| 9 genel kural desen dışında (`Main:84-113`) | SchXslt hata vermeden **atar**: derlenmiş XSLT'de `//cbc:IdentificationCode` bağlamı ve `current-date()` yok | kurallar `general` adlı bir desende toplanır |
+| `type` parametresi tırnaksız (`Main:17`) | boş dizi döner; kurallar bunu e-Fatura sayar (`Common:147`) | `EARSIVFATURA` profilli faturaya `'earchive'` ile derlenmiş ikinci kopya |
 
-Örnekler için ölçüt fark üzerinden tanımlanır: GİB'in kendi örneklerinin bir kısmı kendi şematronundan
-geçmez (eski TR1.0 örnekleri, Faz 0). Yeniden yazılan örneğin şematron bulguları özgün örneğinkiyle aynı küme
-olmalı (yazma yeni bulgu eklemez); elle kurulan fatura sıfır bulgu vermeli.
+Desene alınan genel kuralların çalıştığı görülüyor: özgün örneklerdeki 98 "Geçersiz currencyID 'TRL'"
+bulgusu `//@currencyID` kuralından, 10 `unitCode` bulgusu `//@unitCode`'dan geliyor.
+
+**Zarfa bakan kurallar:** zarf desenleri zarfsız faturada eşleşmez. `IhracatYolcuBeraberCheck`'in ilk iki
+assert'i (`Common:346-347`) `$receiverAlias`'ı zarftan okur; zarfsız faturada boş dizi olur ve assert
+doğru döner. Bu denetim zarfı kuran entegratörde kalır. `TimeCheck` (`IssueDate`) `current-date()` kullanır:
+test verisinde ileri tarih yok.
+
+**Ölçüt:** GİB'in kendi örneklerinin 16'sı kendi şematronundan geçmez (35 örnekte 153 bulgu: eski TR1.0
+örnekleri, `TRL`, kur bilgisi eksik para birimi, birim kodsuz miktar, imza yapısı, numara biçimi...).
+Bu yüzden ölçüt farka göre kuruldu:
+
+- yeniden yazılan örnek özgününe **hiç yeni bulgu eklemez**;
+- özgününden yalnız yazıcının bilerek taşımadığı şeylere ait bulguları kaybedebilir: imza alanı
+  (`ext:UBLExtensions`; imzalı belgenin özgün baytını host saklar) ve `xsi:schemaLocation` (yazılmaz). Ölçümde
+  10 bulgu, 4 örnek (`1_TEMEL_FATURA`, `2_TICARI_FATURA`, `IHRACAT`, `YOLCUBERABER`);
+- elle kurulan fatura **sıfır** bulgu verir.
+
+Sonuç: 35/35 ve elle kurulan fatura geçer, iki platformda. Koşu yaklaşık 6 saniye (altı JVM başlatması:
+iki derleme, dört toplu doğrulama).
+
+**Boş `ID`:** numarasız fatura (entegratör atayacak, ADR-3.4) şematronun numara desenine takılır (ölçüldü).
+Elle kurulan faturaya bu yüzden provider'ın geri yazacağı biçimde bir numara (`RAD2026000000001`) verildi.
+
+**Kırmızı kanıtı:** elle kurulan faturada birim kodu `KGM` yerine `KILO` yapıldı. XSD, `Validate`, okuma
+ve Python karşılaştırması geçti; yalnız şematron düşürdü ("Geçersiz unitCode niteliği : 'KILO'"). Geri alındı.
 
 ## 7. Test ve kanıt
 
@@ -128,9 +148,11 @@ olmalı (yazma yeni bulgu eklemez); elle kurulan fatura sıfır bulgu vermeli.
   fatura (XSD, okuma, beş alanın metni), `TUblSchema` (eksik ve hatalı eleman, bozuk XML, şema klasörü yok,
   dolu imza alanı); `TUblReaderTests`'e `TBytes` ve boş bayt.
 - Testin yazdığı XML'ler `src/test/data/ebelge/written/` altına gider (git dışı); `build.bat` her koşudan sonra
-  `ebelge_expected.py` ile döker ve `ebelge_compare.py` ile özgün dökümle karşılaştırır: 36/36 aynı.
-- `prepare_samples.ps1` örneklerin yanında `xsdrt` klasörünü `src/test/data/ebelge/xsd/` altına kopyalar
-  (GİB dağıtım izni vermiyor, git dışı).
+  `ebelge_expected.py` ile döker ve `ebelge_compare.py` ile özgün dökümle karşılaştırır (36/36 aynı), sonra
+  `ebelge_schematron.py` şematronu özgün ve yeniden yazılan dosyalara uygular (36/36).
+- `prepare_samples.ps1` örneklerin yanında `xsdrt` klasörünü `src/test/data/ebelge/xsd/`, şematron kaynağını
+  `src/test/data/ebelge/schematron/src/` altına kopyalar (GİB dağıtım izni vermiyor, git dışı).
+  `get_schematron_tools.ps1` araçları indirir.
 - Kırmızı kanıtı (her biri geri alındı):
 
 | Bozma | Düşen |
@@ -142,7 +164,10 @@ olmalı (yazma yeni bulgu eklemez); elle kurulan fatura sıfır bulgu vermeli.
 
 ## 8. Açık kalanlar
 
-1. Şematron (Bölüm 6): araç kurulunca ölçülür; Faz 5-6'da entegratör test ortamının ret kodu ayrıca çapraz
-   kontroldür (ADR-6.4).
-2. `ToXml` boş `ext:ExtensionContent` yazar; EDM ve İzibiz'in bunu mu, başka bir yer tutucu mu beklediği Faz 4'te
+1. Şematron kütüphaneye girmez (ADR-6.4); host'un faturasını göndermeden önce şematrondan geçiren yol
+   yoktur. Faz 5-6'da entegratör test ortamının ret kodu çapraz kontroldür; İzibiz'in "Şema-Şematron
+   Kontrolü" ucu Faz 4'te değerlendirilir.
+2. `Validate` birim kodunu kod listesine karşı denetlemiyor (kırmızı kanıtında yalnız şematron yakaladı).
+   Faz 1'in 7. denetimi `ProfileID`, tip, para birimi, vergi kodu ve `schemeID` ile sınırlı.
+3. `ToXml` boş `ext:ExtensionContent` yazar; EDM ve İzibiz'in bunu mu, başka bir yer tutucu mu beklediği Faz 4'te
    WSDL ve dokümanla, Faz 5-6'da test ortamında görülür. Gerekirse provider yazma seçeneği olur (ADR-3.1).

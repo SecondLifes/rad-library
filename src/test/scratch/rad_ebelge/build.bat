@@ -2,7 +2,8 @@
 REM rad.ebelge - Win32 ve Win64 derleme ve calistirma.
 REM RunEBelgeBuild: Faz 1 cagri yolu kaniti (ToXml + LoadFromXml). RunEBelgeTests: Faz 2-3 DUnitX okuma ve
 REM yazma testleri; GIB ornekleri ve XSD seti once prepare_samples.ps1 ile src\test\data\ebelge altina kopyalanir
-REM (git disi). Her test kosusundan sonra ebelge_compare.py yazilan faturalari Python dokumuyle karsilastirir.
+REM (git disi). Her test kosusundan sonra ebelge_compare.py yazilan faturalari Python dokumuyle, ebelge_schematron.py
+REM GIB sematronuyla karsilastirir (Saxon + SchXslt, src\test\data\ebelge\tools; faz3-ubl-yazma.md Bolum 6).
 REM 1. arguman "norun" verilirse yalniz derler. -$Q+ -$R+: host (ERPPlus) ayari.
 setlocal
 pushd "%~dp0"
@@ -51,6 +52,11 @@ python -I "%~dp0ebelge_expected.py" "%DATA%\written" >> "%LOG%" 2>&1
 python -I "%~dp0ebelge_compare.py" "%DATA%\gib" "%DATA%\written" >> "%LOG%" 2>&1
 if errorlevel 1 (
   echo === PYTHON KARSILASTIRMASI BASARISIZ %~1 === >> "%LOG%"
+  set RC=1
+)
+python -I "%~dp0ebelge_schematron.py" "%DATA%" >> "%LOG%" 2>&1
+if errorlevel 1 (
+  echo === SEMATRON BASARISIZ %~1 === >> "%LOG%"
   set RC=1
 )
 goto :eof

@@ -132,16 +132,17 @@ type
   TUblWriteTests = class
   private
     FComResult: HResult;
-    class function DataFolder(const AName: string): string; static;
-    class function SchemaFolder: string; static;
     class procedure SaveWritten(const AName: string; const AXml: UTF8String); static;
     class procedure SaveModel(const AName: string; ADump: TUblModelDump); static;
     class function RoundTrip(const AFile: string): string; static;
     class function Reread(const AFile: string; const AXml: UTF8String): string; static;
-    class procedure BuildInvoice(AInvoice: TUblInvoice); static;
     class procedure AddSignature(AInvoice: TUblInvoice); static;
     class function HandBuiltXml: UTF8String; static;
   public
+    // Shared with rad.ebelge.edm.Tests (Faz 5): one valid hand-built invoice and the XSD folder.
+    class function DataFolder(const AName: string): string; static;
+    class function SchemaFolder: string; static;
+    class procedure BuildInvoice(AInvoice: TUblInvoice); static;
     [SetupFixture] procedure SetupFixture;
     [TearDownFixture] procedure TearDownFixture;
     [Test] procedure ToXml_EverySample_PassesXsdAndRereadsAsTheOracle;

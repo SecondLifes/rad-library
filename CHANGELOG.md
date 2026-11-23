@@ -24,6 +24,50 @@ that break something else in the kit.
 
 ## [Unreleased]
 
+### Added — e-Belge Faz 5: EDM provider ve ortak çekirdek (ağsız kısım)
+
+- `src/core/rad.ebelge.core.pas` — e-Belge tipleri, `IEBelgeProvider`, `TEBelgeProvider` (kilit, tembel giriş,
+  oturum düşünce tek yeniden giriş, SOAP çağrısı, Fault sınıflaması, maskeli `OnTrace`), `IEBelgeHttp` /
+  `TEBelgeHttp` (RESTRequest4D), `TCustomRadEBelge` ve oturum önbelleği.
+- `src/core/rad.ebelge.edm.pas` — `TEBelgeEdm`: EDM `EFaturaEDM.svc`, beş işlem, `'edm'` adıyla kaydolur.
+- `src/component/rad.ebelge.pas` — `TRadEBelge` (yayımlayan alt sınıf) ve Faz 5 tiplerinin takma adları;
+  `Rad.Register.pas` onu `RadKon` paletine kaydeder.
+- `src/vendor/restrequest4d/` — RESTRequest4Delphi'nin Delphi istemci yolunun yedi birimi ve `LICENSE`
+  (upstream `6f42c43`, MIT, değiştirilmeden); `ACKNOWLEDGMENTS.md` / `.tr-TR.md`'ye satır. RadKon `RESTComponents`
+  ister ve bu dokuz birimi içerir.
+- `rad.core`: `TResult<T>.ErrorCode`, `Failure(AErrorMsg, AErrorCode)` ve `SetFailure(AErrorMsg, AErrorCode)`
+  aşırı yüklemeleri. Geriye uyumlu; kodsuz çağrılar, `Success` ve `FromException` kodu temizler.
+- `rad.ebelge.ubl`: `TUblWriter.BeginDocument(ARoot, ANamespaces)` (varsayılan ad alanısız kök, SOAP zarfı) ve
+  `TUblWriter.Open(AName, AAttrs)` (öznitelikli kap).
+- `rad.ebelge.invoice`: `TUblWriteOptions` ve `TUblInvoice.ToXml(AOptions)`: numara yer tutucusu ve imzalayanın
+  yer tutucu `cac:Signature` bloğu; model değişmez.
+- `src/test/unit/rad.ebelge.edm.Tests.pas` — 28 ağsız test: zarflar EDM WSDL şemasına karşı (MSXML6, bilinen
+  sapma listesiyle), sahte `IEBelgeHttp` ile yanıt çevirisi, bileşen önbelleği. 88/88 Win32 ve Win64.
+- `src/test/scratch/rad_ebelge/RunEBelgeEdmLive.dpr` ve `run_edm_live.bat` — EDM test ortamına elle çalıştırılan
+  canlı koşu; hesap `src/Bilgiler/test.json`'dan (git dışı), istek/yanıt maskeli olarak git dışı
+  `src/test/data/ebelge/responses/`'a. Sonuç: `CheckUser`, e-Fatura ve e-Arşiv `Send`, `Status`, PDF/HTML/XML
+  `Render` çalıştı; aynı ETTN ikinci gönderim 11048 `Duplicate`, bilinmeyen ETTN 11017 `NotFound` (ADR-8.3
+  tutuyor). e-Arşiv `Cancel` test ortamında fatura işlenmediği için ölçülemedi (11049).
+- Ölçümle: `TEBelgeProvider.SendProblem` (istek ve giriş öncesi provider kuralı); EDM e-Fatura'da boş
+  `ReceiverAlias` `Rejected` (EDM 11059), e-Arşiv'de alıcı etiketi gönderilmez, etiket türü `UNIT`'ten, ayardaki
+  adresin `?...` kısmı atılır.
+- `src/test/scratch/rad_ebelge/RunEBelgeHttpProbe.dpr` ve `ebelge_http_probe.py` — `TEBelgeHttp`'nin giden
+  baytlarını yerel dinleyiciyle ölçer: tek `Content-Type`, tırnaklı `SOAPAction`, değişmeyen gövde, HTTP 500
+  yanıt olarak, ret ve zaman aşımı `Status 0`.
+- `src/test/scratch/rad_ebelge/ebelge_wsdl_schemas.py` — WSDL'in gömülü şemalarını MSXML'in yükleyebileceği XSD
+  dosyalarına ayırır (git dışı `src/test/data/ebelge/wsdl/edm/`); `build.bat` her koşuda çalıştırır.
+- Ayrıntı ve açık kalan: `faz4-provider.md` 13.3.
+
+### Fixed — `rad.core.pas` yorumundaki kayıp karakterler
+
+- `TResult<T>.Failure`'ın yorumundaki dört U+FFFD karakteri Türkçe harflerine döndü (kalır, değilse,
+  sıfırlanabilir).
+
+### Changed — kit kuralı: `class var` bloğu
+
+- `.agents/rules/delphi-conventions.md`: `class var` aynı görünürlük bölümünde ardından gelen alanları da sınıf
+  değişkeni yapar; kendi bölümünde yazılır. Faz 5'te iki provider tek kilidi paylaşıp iki kez serbest bıraktı.
+
 ### Changed — e-Belge `Validate`: birim kodu
 
 - `TUblInvoice.Validate` birim kodunu denetler: kalem miktarında boş `unitCode` hata (şematron

@@ -18,6 +18,7 @@ implementation
  ,Rad.Dev
  ,rad.tms.formtabs
  ,rad.desktop.view, rad.commands, rad.search, rad.svgimagelist
+,rad.ebelge
  //,Aksa.Collections,Aksa.BoundLabel
  //,Aksa.Vcl
 
@@ -51,6 +52,7 @@ implementation
   ,TRadExtLookupComboBox,TRadDBExtLookupComboBox,TRadPopupEdit,TRadDBPopupEdit
   ,TRadFormTabs
   ,TRADDesktopView, TRADCommands, TRadSearchBox, TRadSvgImageList
+  ,TRadEBelge
   {
   TDepoValue,TStickyLabel
   //TCommadList,

@@ -177,6 +177,7 @@ end;
   private
     FValue: T;
     FErrorMsg: string;
+    FErrorCode: string;
     FSuccess: Boolean;
     function GetValue: T;
   public
@@ -200,7 +201,9 @@ end;
     { Başarı durumunda sonuç üretir }
     class function Success(const AValue: T): TResult<T>; static;
     { Hata durumunda mesajla sonuç üretir }
-    class function Failure(const AErrorMsg: string): TResult<T>; static;
+    class function Failure(const AErrorMsg: string): TResult<T>; overload; static;
+    /// <summary>Hata sonucu; AErrorCode makinenin okuyacagi sabit koddur (ErrorCode).</summary>
+    class function Failure(const AErrorMsg, AErrorCode: string): TResult<T>; overload; static;
     { Exception durumunda otomatik hata sonucu üretir }
     class function FromException(const E: Exception): TResult<T>; static;
 
@@ -221,7 +224,9 @@ end;
     /// <summary>Kaydi BASARILI duruma alir; hata mesajini temizler.</summary>
     procedure SetSuccess(const AValue: T);
     /// <summary>Kaydi BASARISIZ duruma alir; degeri sifirlar.</summary>
-    procedure SetFailure(const AErrorMsg: string);
+    procedure SetFailure(const AErrorMsg: string); overload;
+    /// <summary>Kaydi hata koduyla BASARISIZ duruma alir.</summary>
+    procedure SetFailure(const AErrorMsg, AErrorCode: string); overload;
     /// <summary>Kaydi istisnanin mesajiyla BASARISIZ duruma alir.</summary>
     procedure SetException(const E: Exception);
 
@@ -231,6 +236,8 @@ end;
     { Özellikler }
     property Value: T read GetValue;
     property ErrorMsg: string read FErrorMsg;
+    /// <summary>Hatanin sabit kodu; kod verilmemisse ve basarida bos.</summary>
+    property ErrorCode: string read FErrorCode;
     property IsSuccess: Boolean read FSuccess;
 
   end;
@@ -630,13 +637,20 @@ begin
   FValue    := AValue;
   FSuccess  := True;
   FErrorMsg := '';
+  FErrorCode := '';
 end;
 
 procedure TResult<T>.SetFailure(const AErrorMsg: string);
 begin
+  SetFailure(AErrorMsg, '');
+end;
+
+procedure TResult<T>.SetFailure(const AErrorMsg, AErrorCode: string);
+begin
   FValue    := Default(T);   // basarisiz sonucun degeri okunmamali; yine de bayat veri birakma
   FSuccess  := False;
   FErrorMsg := AErrorMsg;
+  FErrorCode := AErrorCode;
 end;
 
 procedure TResult<T>.SetException(const E: Exception);
@@ -649,13 +663,21 @@ begin
   Result.FValue := AValue;
   Result.FSuccess := True;
   Result.FErrorMsg := '';
+  Result.FErrorCode := '';   // Result hedef degiskenin kendisi olabilir: eski kodu birakma
 end;
 
 class function TResult<T>.Failure(const AErrorMsg: string): TResult<T>;
 begin
   Result.FSuccess := False;
   Result.FErrorMsg := AErrorMsg;
+  Result.FErrorCode := '';
   // FValue default(T) olarak kalır (Managed record değilse manuel sıfırlanabilir)
+end;
+
+class function TResult<T>.Failure(const AErrorMsg, AErrorCode: string): TResult<T>;
+begin
+  Result := TResult<T>.Failure(AErrorMsg);
+  Result.FErrorCode := AErrorCode;
 end;
 
 class function TResult<T>.FromException(const E: Exception): TResult<T>;

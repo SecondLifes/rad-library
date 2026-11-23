@@ -304,6 +304,12 @@ Faz içi notlar:
   (gerekçe spec Bölüm 12). WSDL'ler kullanıcı izniyle test adreslerinden indirildi; başka istek yok. Faz 0'ın bir
   varsayımı düzeltildi: İzibiz'in `cac:Signature` bloğu satıcıyı değil imzalayan entegratörü adlandırır
   (spec Bölüm 11).
+- **Faz 5:** **Ölçütün dört işlemi tamam, iptal bekliyor (2026-11-23).** `CheckUser`, e-Fatura ve e-Arşiv
+  `Send`, `Status`, PDF/HTML/XML `Render` EDM test ortamında çalıştı. Soru 5 ve 6 ölçüldü: aynı ETTN'nin ikinci
+  gönderimi iki türde de 11048 (`Duplicate`), bilinmeyen ETTN'nin durum sorgusu iki türde de 11017 (`NotFound`);
+  reddedilen gönderim EDM'de saklanmıyor (ardından durum yine 11017). **ADR-8.3 ölçümle tutuyor; yeniden açılmaz.**
+  e-Arşiv `Cancel` 11049 döndü: EDM dokümanına göre iptal yalnız taslak, başarısız ve `SEND-SUCCEED` durumunda,
+  test ortamında faturalar `PACKAGE-PROCESSING`'den çıkmadı. Ayrıntı: `faz4-provider.md` Bölüm 13.3.
 - **Faz 6:** İzibiz arayüzü kırarsa bu planlı bir revizyondur.
 - **Faz 7:** e-Müstahsil, e-Gider Pusulası ve e-Adisyon örnekleri yerel pakette yok; `CreditNote` şeması
   budanmamış.
@@ -353,7 +359,9 @@ Durumları ve yanıtları: `faz4-provider.md` Bölüm 12.
 
 5. Aynı ETTN ikinci kez gönderilince ne dönüyor? Mükerrer kodlarının (EDM 11048/11056, İzibiz
    10009/10017/10011) tam anlamı nedir? — **Kısmen (Faz 4):** kodların anlamı dokümandan; davranış Faz 5-6'da.
-6. Durum sorgusu bilinmeyen ETTN için ne dönüyor? — **Faz 5-6'da test ortamında** (doküman bağlamıyor).
+   **EDM ölçüldü (Faz 5):** aynı ETTN ikinci kez → 11048, e-Fatura ve e-Arşiv'de. İzibiz Faz 6'da.
+6. Durum sorgusu bilinmeyen ETTN için ne dönüyor? — **EDM ölçüldü (Faz 5):** 11017 Fault'u, e-Fatura ve
+   e-Arşiv'de; bilinen ETTN'de başarılı yanıt. Ayırt edilebiliyor. İzibiz Faz 6'da.
 7. EDM'nin test adresi, oturum süresi ve toplu gönderim sınırı nedir? — **Yanıtlandı (Faz 4):** test adresi
    belgeli; diğer ikisi belgesiz ve tasarımı etkilemiyor.
 8. İzibiz tek VKN sorgusunda sıklık sınırı var mı? — **Yanıtlandı (Faz 4):** belgelenmemiş.

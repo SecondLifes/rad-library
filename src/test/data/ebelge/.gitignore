@@ -10,3 +10,7 @@ tools/
 schematron/
 # Entegrator WSDL dosyalari (test adreslerinden indirildi, Faz 4): entegratorun icerigi, dagitilmaz.
 wsdl/
+# Entegrator test ortamindan kaydedilen istek/yanit (Faz 5): hesap ve sirket verisi tasir, maskeli olsa da dagitilmaz.
+responses/
+# Canli test ciktilari (PDF/HTML/XML gorseller).
+live/

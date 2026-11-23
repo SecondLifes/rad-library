@@ -30,7 +30,7 @@ Bütün kütüphane, hostlar gibi `{$Q+}` ve `{$R+}` açıkken test edilir.
 3. Veritabanı katmanı: `TRadConnection`, `TRadQuery`, `TRadUnitOfWork`, `TRadEventHandler`, `TRadFieldCascade`, `rad.sqlfilter`, `rad.searchexpr`, özel alanlar, `Help.DB`/`Help.uni`
 4. DevExpress editörleri ve diğer görsel bileşenler: lookup/combo zinciri, check combo, `TRadSvgImageList`, `TRadPermission`, `TRadActionList`, form yaratma (`TFormHelper`, `TFormFactory`), `TRadFormTabs`
 5. Script sistemi: host tarafı kurulum
-6. e-Belge UBL modeli: `rad.ebelge` (`TUblInvoice` ve parçaları)
+6. e-Belge: `rad.ebelge` (`TUblInvoice` ve parçaları, `TRadEBelge` entegratör bileşeni)
 7. Çekirdek servisler: `rad`, `rad.core`, `rad.cache`, `rad.config`, `rad.cipher`, `rad.cmd`, `rad.eventbus`, `rad.thread`, `rad.worker`, tarih, yardımcılar
 8. Kodda bulunan ve henüz düzeltilmemiş hatalar
 
@@ -1204,7 +1204,7 @@ FScriptWidgets.Load(TRadScripting.Store, Desktop1.Widgets);  // her '<Kod>_Yenil
 
 e-Fatura ve e-Arşiv faturasını UBL-TR 1.2.1 nesnesi olarak kurar, XML'e yazar, XML'den okur. İkisi de
 aynı `TUblInvoice` class'ıdır; farkı `ProfileID` ve `InvoiceTypeCode` değeridir. Entegratöre gönderen
-`TRadEBelge` bileşeni henüz yok (Faz 4).
+bileşen `TRadEBelge`'dir (aşağıda).
 
 - **Birim:** yalnız `rad.ebelge` (giriş birimi; `rad.ebelge.ubl` ve `rad.ebelge.invoice`'ı takma adla dışa verir).
 - **Paket:** RadKon (`xmlrtl` ister). **Kurulum çağrısı yok:** `TUblInvoice.Create` / `Free`.
@@ -1236,7 +1236,8 @@ LWarnings := LInv2.LoadFromXml(LXml);                 // TArray<string>: bilinme
 
 | Üye | İmza | Ne yapar |
 |---|---|---|
-| `TUblInvoice.ToXml` | `function ToXml: UTF8String` | XML bildirimli UTF-8, BOM yok, girintisiz |
+| `TUblInvoice.ToXml` | `function ToXml: UTF8String; overload` | XML bildirimli UTF-8, BOM yok, girintisiz |
+| `TUblInvoice.ToXml` | `function ToXml(const AOptions: TUblWriteOptions): UTF8String; overload` | Aynısı, provider seçenekleriyle: `ID` doluysa modelin numarası yerine, `SignatureVkn` doluysa ve modelde imza yoksa imzalayanın yer tutucu `cac:Signature` bloğu yazılır. Model değişmez |
 | `TUblInvoice.LoadFromXml` | `function LoadFromXml(const AXml: UTF8String): TArray<string>; overload` | Modeli temizleyip okur; uyarıları döner. Bozuk XML ya da `Invoice` olmayan kök `EUblError` |
 | `TUblInvoice.LoadFromXml` | `function LoadFromXml(const AXml: TBytes): TArray<string>; overload` | Aynısı, dosyadan ya da yanıttan okunan bayt için; başta UTF-8 BOM olabilir |
 | `TUblInvoice.CalculateTotals` | `procedure CalculateTotals` | Başlık toplamlarını kalem değerlerinden toplar; çarpmaz, yuvarlamaz |
@@ -1315,6 +1316,84 @@ if Length(LErrors) > 0 then
   - İletiler MSXML'den gelir ve Windows diline göre değişir; içeriğine göre karar vermeyin, sayısına bakın.
   - Şematronun yerini tutmaz (kod listeleri, senaryo kuralları şematronda).
 
+### TRadEBelge — entegratöre gönderim (`rad.ebelge`)
+
+Beş işlem: mükellef sorgusu, gönderim, durum, e-Arşiv iptali, görüntü (PDF/HTML/imzalı XML). Entegratör
+şirket başına `OnGetSettings`'te seçilir; bugün `'edm'` var, `'izibiz'` Faz 6'da gelir.
+
+- **Birim:** yalnız `rad.ebelge`. **Paket:** RadKon (`RESTComponents` ve mORMot2 ister), palette `RadKon`.
+- **Kurulum çağrısı yok:** veri modülüne bir `TRadEBelge` bırakın, `OnGetSettings`'i bağlayın.
+
+```pascal
+uses rad.ebelge;
+
+procedure TDm.EBelge1GetSettings(Sender: TObject; const AVkn: string;
+  var ASettings: TEBelgeSettings; var AFound: Boolean);
+begin
+  AFound := SirketAyari(AVkn, ASettings);   // Provider='edm', UserName, Password, Test, Url, ChannelName, ApiKey
+end;
+
+LUser := EBelge1.CheckUser(SirketVkn, AliciVkn);                  // TEBelgeUserResult
+if LUser.IsSuccess and LUser.Value.Registered then
+  LInv.ProfileID := TUblProfile.TemelFatura
+else
+  LInv.ProfileID := TUblProfile.EArsivFatura;
+LInv.UUID := KayitliEttn;                                        // TRadEBelge.NewUuid ile üretip ÖNCE kaydedin
+LOptions.ReceiverAlias := PkEtiketi(LUser.Value.Aliases);        // EDM e-Fatura: AliasType = 'PK' olan etiket
+LSent := EBelge1.Send(SirketVkn, LInv, LOptions);                // TEBelgeSentResult
+if LSent.IsSuccess then
+  Kaydet(LSent.Value.No, LSent.Value.State)                      // No boş olabilir: Status sonra verir
+else if LSent.ErrorCode = TEBelgeErr.Uncertain then
+  LStatus := EBelge1.Status(SirketVkn, ekEFatura, LInv.UUID);    // yeniden GÖNDERMEYİN, önce sorun
+```
+
+| Üye | İmza | Ne yapar |
+|---|---|---|
+| `CheckUser` | `function CheckUser(const AVkn, AIdentifier: string; AKind: TEBelgeKind = ekEFatura): TResult<TEBelgeUser>` | `Registered = False` hata değildir; yalnız e-Fatura |
+| `Send` | `function Send(const AVkn: string; ADoc: TUblInvoice; const AOptions: TEBelgeSendOptions): TResult<TEBelgeSent>` | Tür `ProfileID`'den (`EARSIVFATURA` → e-Arşiv). Önce `ADoc.Validate`; hata varsa istek gitmez (`Rejected`). Atanan numarayı `ADoc.ID`'ye yazar; nesnede değişen tek alan |
+| `Status` | `function Status(const AVkn: string; AKind: TEBelgeKind; const AUuid: string): TResult<TEBelgeStatus>` | `State`, `Final`, ham `Code`/`Text`, GİB/alıcı `ResponseCode` |
+| `Cancel` | `function Cancel(const AVkn: string; AKind: TEBelgeKind; const AUuid: string; const AOptions: TEBelgeCancelOptions): TResult<TEBelgeStatus>` | Yalnız `ekEArsiv` |
+| `Render` | `function Render(const AVkn: string; AKind: TEBelgeKind; const AUuid: string; AFormat: TEBelgeFormat): TResult<TBytes>` | `efPdf`, `efHtml`, `efXml` (imzalı aslı) |
+| `Supports` | `function Supports(const AVkn: string; AKind: TEBelgeKind; AOperation: TEBelgeOperation): Boolean` | Entegratör bu tür/işlemi destekliyor mu |
+| `Provider` | `function Provider(const AVkn: string): TResult<IEBelgeProvider>` | Arka plan görevi için: ana thread'de alın, işlemleri görevde ondan çağırın |
+| `NewUuid` | `class function NewUuid: string; static` | 36 karakter, büyük harf, süslü parantezsiz |
+| `CloseSessions` | `procedure CloseSessions` | Oturumları kapatır; yıkıcı da çağırır |
+| `ConnectTimeout` / `ResponseTimeout` | `Integer`, varsayılan 15000 / 120000 ms | |
+| `ApplicationName` | `string`, varsayılan `'rad-library'` | İstek başlığındaki uygulama adı; `'ERPPlus-2.4.1'` gibi |
+| `OnTrace` | `TEBelgeTraceEvent` | Her HTTP çağrısının istek/yanıt baytı; şifre, `ApiKey`, oturum kimliği `***` |
+
+`ErrorCode` değerleri (`TEBelgeErr`): `NotSent` (gitmedi, yeniden denemek güvenli), `Uncertain` (sonuç
+belirsiz: aynı ETTN ile `Status` sorun, yeniden göndermeyin), `Duplicate`, `Rejected` (içerik; `ErrorMsg`
+entegratör koduyla başlar: `'11048: ...'`), `Settings` (ayar, kimlik, saat), `Unsupported`, `NotFound`
+(`Status`/`Render`: entegratör bu ETTN'yi tanımıyor).
+
+- **Tuzaklar:**
+  - ETTN'yi gönderimden önce kaydedin. Belirsiz sonuçtan sonra aynı ETTN ile `Status` sorulur; yeni ETTN ile
+    yeniden göndermek mükerrer fatura üretir.
+  - `ADoc.ID` doluysa olduğu gibi gönderilir ve seri öneki kullanılmaz (`esFailed` sonrası yeniden gönderim
+    yolu); boşsa numarayı entegratör `SeriesPrefix`'ten atar. `SeriesPrefix` üç büyük harf (A-Z) olmalı.
+  - EDM canlı adresi dokümanda yok: canlıda `Url` boşsa `Settings` döner; bayinizin verdiği adresi ayara yazın.
+    WSDL adresi (`...svc?singleWsdl`) yazılmışsa `?` sonrası atılır.
+  - EDM e-Fatura alıcının PK etiketini ister: `CheckUser(SirketVkn, AliciVkn)` sonucundan `AliasType = 'PK'`
+    olan etiketi `ReceiverAlias`'a verin; boşsa istek gitmeden `Rejected` döner. e-Arşiv'de etiket gönderilmez.
+  - `SenderAlias`'ı boş bırakın: EDM oturumun GB etiketini kullanır. Aynı VKN'nin başka bir GB etiketi 11023
+    ile reddedilir (ölçüldü).
+  - EDM e-Arşiv iptali yalnız taslak, başarısız ve `SEND-SUCCEED` durumundaki faturada çalışır; işlenen
+    (`esProcessing`) fatura 11049 ile `Rejected` döner. Önce `Status` ile durumu sorun.
+  - EDM e-Arşiv'de `Email` seçeneği desteklenmiyor (`Unsupported`), sessizce atılmaz.
+  - Thread: kütüphane thread yaratmaz. `OnGetSettings` ve `OnTrace` işlemi çağıran thread'de tetiklenir. Bir
+    provider aynı anda tek çağrı yürütür, farklı hesaplar paralel çalışır. Bileşeni yok etmeden önce arka plan
+    görevlerinizi bitirin.
+  - Ayar değişince (şifre, kanal adı, `ApiKey`) sıradaki işlem yeni oturum açar; eski oturum kapatılır.
+  - `ResponseTimeout` yaklaşık değerdir: WinHTTP adım başına uygular, 1500 ms'lik değerde zaman aşımı 4 sn'de
+    ölçüldü.
+  - `Default(TEBelgeProviderResult)` yazmayın: Delphi 37.0 derleyici iç hatası verir (F2084).
+- **Ölçüldü (Faz 5):** taşımanın baytları yerel dinleyiciyle; bütün istek zarfları EDM WSDL şemasına karşı;
+  **EDM test ortamında** `CheckUser`, e-Fatura ve e-Arşiv `Send`, `Status`, PDF/HTML/XML `Render` çalıştı. Aynı
+  ETTN'nin ikinci gönderimi `Duplicate` (11048), bilinmeyen ETTN'nin durumu `NotFound` (11017) döner.
+  `DOĞRULANMADI:` e-Arşiv `Cancel`'ın başarılı yolu; test ortamında fatura işlenmedi (`PACKAGE - PROCESSING`).
+- **Spesifikasyon:** `docs/specs/e-belge/faz4-provider.md`.
+
 ## Çekirdek servisler (RTL + mORMot2)
 
 **Paketler:**
@@ -1346,6 +1425,8 @@ begin
   R := TResult<Integer>.Success(5);       // atama şart: atamadan çağırmak derlenir ama bir şey yapmaz
   if R.IsSuccess then X := R.Value;       // başarısızsa Value EInvalidOpException
   R.SetFailure('hata');                   // yerinde değiştirir (closure'lar için)
+  R := TResult<Integer>.Failure('Bağlantı yok', 'NotSent');   // ikinci argüman: ErrorCode
+  if R.ErrorCode = 'NotSent' then Tekrarla;                    // kod makine içindir, ileti insan için
 end;
 
 type
@@ -1369,6 +1450,9 @@ end;
   - **Kilidi dışarı vermek:** record tipli bir kilit property ile dışarı verilecekse `PRadLock` (işaretçi) döndürün, değer değil (`delphi-conventions.md`).
   - **Paylaşılan veri:** veriyi paylaşan çocuk nesne `GetSafe`'i override edip kökün kilidini döndürür.
   - **`Enabled` değişimi:** kilit tutuluyorken `Enabled` değiştirmek `ERadLock` fırlatır.
+  - **`ErrorCode`:** yalnız `Failure(AErrorMsg, AErrorCode)` ve `SetFailure(AErrorMsg, AErrorCode)` doldurur;
+    kodsuz `Failure`/`SetFailure`, `Success`/`SetSuccess` ve `FromException` boş bırakır (aynı değişkene
+    yeniden atamada da). Her sistem kendi kod sabitlerini tutar (`TEBelgeErr`); kodlara sistem öneki konmaz.
 
 ### rad.cache — ISmartCache
 

@@ -252,10 +252,14 @@ type
   public
     constructor Create(const ACurrency: string);
     destructor Destroy; override;
-    procedure BeginDocument(const ARoot, ANamespace: string);
+    procedure BeginDocument(const ARoot, ANamespace: string); overload;
+    /// <summary>Root with only the given prefix-URI pairs and no default namespace (a SOAP envelope).</summary>
+    procedure BeginDocument(const ARoot: string; const ANamespaces: array of string); overload;
     function EndDocument: UTF8String;
     /// <summary>Container that is always written.</summary>
-    procedure Open(const AName: string);
+    procedure Open(const AName: string); overload;
+    /// <summary>Container that is always written, with name-value attribute pairs; empty values are dropped.</summary>
+    procedure Open(const AName: string; const AAttrs: array of string); overload;
     /// <summary>Container that is dropped with its content when nothing in it carries data.</summary>
     procedure OpenOpt(const AName: string);
     /// <summary>The next container is written even without data: an item the caller put in a list.</summary>
@@ -1031,6 +1035,25 @@ begin
     .Append(' xmlns:ext="').Append(UblNsExt).Append('">');
 end;
 
+procedure TUblWriter.BeginDocument(const ARoot: string; const ANamespaces: array of string);
+var
+  LIndex: Integer;
+begin
+  FText.Clear;
+  FCount := 0;
+  FText.Append('<?xml version="1.0" encoding="UTF-8"?>');
+  Push(ARoot, False);
+  FText.Length := FText.Length - 1;
+  LIndex := 0;
+  while LIndex < High(ANamespaces) do
+  begin
+    FText.Append(' xmlns:').Append(ANamespaces[LIndex]).Append('="').Append(Escape(ANamespaces[LIndex + 1]))
+      .Append('"');
+    Inc(LIndex, 2);
+  end;
+  FText.Append('>');
+end;
+
 function TUblWriter.EndDocument: UTF8String;
 begin
   while FCount > 0 do
@@ -1041,6 +1064,22 @@ end;
 procedure TUblWriter.Open(const AName: string);
 begin
   Push(AName, False);
+end;
+
+procedure TUblWriter.Open(const AName: string; const AAttrs: array of string);
+var
+  LIndex: Integer;
+begin
+  Push(AName, False);
+  FText.Length := FText.Length - 1;
+  LIndex := 0;
+  while LIndex < High(AAttrs) do
+  begin
+    if AAttrs[LIndex + 1] <> '' then
+      FText.Append(' ').Append(AAttrs[LIndex]).Append('="').Append(Escape(AAttrs[LIndex + 1])).Append('"');
+    Inc(LIndex, 2);
+  end;
+  FText.Append('>');
 end;
 
 procedure TUblWriter.OpenOpt(const AName: string);

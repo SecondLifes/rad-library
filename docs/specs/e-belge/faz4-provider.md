@@ -142,8 +142,8 @@ end;
 
 TEBelgeSendOptions = record
   SeriesPrefix: string;   // 3 büyük harf; boşsa entegratörün varsayılan serisi (ADR-8 kuralı)
-  ReceiverAlias: string;  // e-Fatura alıcı PK etiketi; boşsa provider'ın kuralı (Bölüm 12)
-  SenderAlias: string;    // GB etiketi; boşsa hesabın varsayılanı
+  ReceiverAlias: string;  // e-Fatura alıcı PK etiketi; EDM'de zorunlu (11059, Faz 5 ölçümü), e-Arşiv'de yok sayılır
+  SenderAlias: string;    // GB etiketi; boşsa hesabın varsayılanı (EDM: başka etiket 11023)
   Email: string;          // e-Arşiv: alıcıya e-posta ile iletim; boşsa gönderilmez
 end;
 
@@ -249,6 +249,9 @@ end;
 - `ApplicationName` uygulamanın adı ve sürümüdür (`'ERPPlus-2.4.1'`); şirkete değil uygulamaya bağlı olduğu
   için ayarda değil bileşende. `ChannelName` şirkete bağlı olduğu için ayarda (Bölüm 14, alt karar 3).
 - `HOSTNAME` provider tarafından bilgisayar adından, `REASON` işlem adından doldurulur; host vermez.
+- **Faz 5 eki: `property Http: IEBelgeHttp` (public, yayımlanmaz).** Yeni provider'lar bu taşımayla kurulur;
+  `nil` ise `TEBelgeHttp`. Bölüm 13'ün sahte taşımalı kabul testi bileşen üzerinden ancak böyle kurulur;
+  host dokunmaz.
 - **Kütüphane thread yaratmaz, zamanlayıcı tutmaz, olayı ana thread'e taşımaz** (ADR-7). `OnGetSettings` ve
   `OnTrace` işlemi çağıran thread'de tetiklenir.
 
@@ -434,13 +437,21 @@ end;
   - `AddHeader` boş ad ya da değeri **sessizce atar** (`RESTRequest4D.Request.Client.pas:267`). Yardımcı her
     başlığı göndermeden önce denetler; boş zorunlu başlık programcı hatasıdır.
   - Akış gövdesi `application/octet-stream` içerik tipiyle eklenir (`:782`); aynı istekte `Content-Type`
-    başlık parametresi varsa `TRESTRequest` onu seçer (`REST.Client.pas:3511-3516`). Gerçekte giden başlık
-    ve baytlar Faz 5'in ilk işi olarak yerel bir dinleyiciye karşı ölçülür (canlı servis değil); başlık iki
-    kez gidiyorsa gövde `AddBody(string, ctTEXT_XML)` yoluna alınır.
+    başlık parametresi varsa `TRESTRequest` onu seçer (`REST.Client.pas:3511-3516`). **Ölçüldü (Faz 5,
+    2026-11-23, Win32 ve Win64, yerel dinleyici `ebelge_http_probe.py`):** tek `Content-Type: text/xml;
+    charset=utf-8` gidiyor; `SOAPAction: "LoginRequest"` tırnaklı, boş eylem `""`; gövde baytları (Türkçe
+    harfler dahil) değişmeden, `Content-Length` ile, parçasız gidiyor; ek başlıklar `Accept: text/xml`,
+    `Accept-Charset`, `User-Agent: Embarcadero RESTClient/1.0`, `Connection: Keep-Alive`. `AddBody(TStream)`
+    yolu kalır.
   - `RaiseExceptionOn500` varsayılan `False` (`:381`): SOAP Fault taşıyan HTTP 500 istisna değil yanıt olarak
     gelir, yardımcı Fault'u ayrıştırır.
   - Ağ hatası ve zaman aşımı istisna olarak çıkar (`ExecuteRequest`, `:460-478`); `TEBelgeHttp` bunu yakalar
-    ve `Status = 0`, `Error` dolu yanıta çevirir. Taşımadan istisna çıkmaz.
+    ve `Status = 0`, `Error` dolu yanıta çevirir. Taşımadan istisna çıkmaz. **Ölçüldü:** reddedilen bağlantı
+    `ERESTException ... (12029)`, okuma zaman aşımı `(12002)` olarak `Status = 0` döner; HTTP 500 istisna değil
+    yanıttır ve gövdesi korunur. `ResponseTimeout = 1500` ms ile zaman aşımı **4014 ms**'de geldi (iki
+    platformda aynı): WinHTTP süreyi tek bir bekleme için değil adım başına uyguluyor; host süreyi üst sınır
+    değil yaklaşık değer olarak okumalı. `Error` metni Windows'un dilinde ve ANSI kod sayfasında gelir; kod
+    ona bakmaz (Bölüm 4, `NotSent`/`Uncertain`).
   - `Timeout()` bağlantı ve okuma zaman aşımını aynı değere kurar (`:734-743`); ayrı değer için
     `ConnectTimeout`/`ReadTimeout` kullanılır (Delphi 10.4+ dalı, `Request.Contract.pas:134-138`).
   - `SynchronizedEvents` varsayılan `False` (`:365, 371`): RESTRequest4D ana thread'e geçmez (ADR-7.2 ile uyumlu).
@@ -456,7 +467,10 @@ procedure BeginDocument(const ARoot: string; const ANamespaces: array of string)
 ```
 
   Yazıcının boş isteğe bağlı alanı atma, kaçış ve kap kuralları SOAP isteği için de doğrudur. Faz 1'in
-  sabit önek kuralı UBL belgesi için geçerli kalır.
+  sabit önek kuralı UBL belgesi için geçerli kalır. **Faz 5 eki:** öznitelikli kap için
+  `Open(const AName: string; const AAttrs: array of string)` aşırı yüklemesi (EDM `INVOICE TRXID="0" UUID=...`
+  hem öznitelik hem çocuk taşıyor; mevcut yöntemler yalnız yaprağa öznitelik yazabiliyordu). Boş değerli
+  öznitelik yazılmaz.
 - **Yanıt `TUblReader` ile okunur.** Okuyucu ad alanını URI ile çözer, tanımadığı URI'yi `{uri}ad` olarak
   adlandırır (`CanonicalName`, `rad.ebelge.ubl.pas:1242-1257`); SOAP yanıtındaki rastgele önekler sorun
   olmaz. Kök `Envelope`, SOAP 1.1 ad alanı.
@@ -541,9 +555,24 @@ Faz 6'da kaydedilen yanıttan okunur.
 | `SessionLost` (iç) | 10011; 11006, 11075 (etiket değişti, yeniden giriş) | 10004 (girişte değil) |
 | `Settings` | 10003-10009 başlık; 10005 saat; giriş hataları; 11003 askıda | 10002, 10005, 10006, 10012, 10016, 10018; girişte 10004 |
 | `Duplicate` | 11048, 11056 | 10009, 10017, 10011 |
-| `Rejected` | 11029 şema, 11030 şematron, diğer 110xx iş kuralı | 10003 şematron, 10013 (`Status` dışında), 10014, 10007 |
+| `Rejected` | 11029 şema, 11030 şematron, diğer 110xx iş kuralı; ölçülen: 11059 alıcı etiketi, 11023 gönderen etiketi, 11049 iptal edilemedi (işleniyor) | 10003 şematron, 10013 (`Status` dışında), 10014, 10007 |
 | `NotFound` (yalnız `Status`) | 11017 (Bölüm 12, soru 6) | 10013 "kritere uygun fatura bulunamadı" (`GetInvoiceStatusAll` sayfası); e-Arşiv 200 |
-| `NotSent` | HTTP 5xx Fault'suz | -1, 10001, 10010 |
+| `NotSent` | HTTP 5xx Fault'suz (yalnız okuma işlemlerinde; aşağıya bakın) | -1, 10001, 10010 |
+
+**Faz 5'te uygulanan ek kurallar** (ADR-8.2'nin doğrudan sonucu; tabloyu daraltır, karar değiştirmez):
+
+- Fault'suz ya da okunamayan yanıt ve kodu tabloda olmayan Fault: `Send`/`Cancel`'da `Uncertain`, okumada ve
+  girişte `NotSent`. "HTTP 5xx Fault'suz → `NotSent`" yalnız okumada doğrudur: uygulama sunucusu işi yapıp
+  sonra çökebilir, o durumda `NotSent` yeniden gönderime, yani mükerrere götürür.
+- HTTP 401, 403, 404 (Fault'suz): `Settings` (yanlış adres ya da kimlik; hiçbir şey işlenmedi).
+- Girişte her hata `Settings`'tir, taşıma hatası dışında: o `NotSent`'tir, `Send` için de (belge hiç gitmedi).
+- EDM `REQUEST_RETURN/RETURN_CODE` sıfır değilse Fault gibi sınıflanır; tanınmayan kod `Rejected`
+  (yanıt gelmiştir, istek reddedilmiştir).
+- `Render`'da belge dönmezse `NotFound` (EDM 11017 `Status` ve `Render`'da `NotFound`, diğer işlemlerde
+  `Rejected`).
+- EDM `STATUS` metni `SEND - SUCCEED` gibi boşluklu da gelebilir (AkınSoft); eşleme boşlukları atar.
+- `GetInvoiceStatus` yanıtında `INVOICE_STATUS` yoksa sonuç `esUnknown`'dır, `NotFound` değil: `NotFound`
+  hosta "yeniden gönder" der (ADR-8.3), kanıtsız söylenmez.
 
 ## 11. Yazma seçenekleri ve Faz 3'ten devredilen iki soru
 
@@ -606,8 +635,8 @@ oturumun notlar klasöründe (`faz4-entegrator-dokuman.md`, `faz4-wsdl-akinsoft.
 
 | # | Soru | Durum | Yanıt |
 |---|---|---|---|
-| 5 | Aynı ETTN ikinci kez gönderilince ne dönüyor; mükerrer kodlarının anlamı | **Kısmen.** Kodların anlamı yanıtlandı; davranış Faz 5-6'da test ortamında | EDM 11048 "daha önce gönderdiğiniz faturayı tekrar göndermeye çalıştınız" (gönderim), 11056 aynısı yüklemede. İzibiz 10009 ve 10017 aynı metin: "gönderilen belge daha önce gönderilmiş bir belge ile eşleşmektedir. ID: ve UUID:", 10011 "tekrarlanan işlem: kayıt sistemde mevcuttur". İzibiz: GİB'de hata almış fatura aynı numara ve aynı ETTN ile yeniden gönderilebilir, 1300 almış belge gönderilemez. EDM: `SEND-FAILED` "aynı fatura no ile tekrar gönderilmelidir"; aynı ETTN'nin kabul edildiği yazmıyor. Hepsi `Duplicate`'e eşlenir (Bölüm 10). |
-| 6 | Durum sorgusu bilinmeyen ETTN için ne dönüyor | **Hayır; Faz 5-6'da test ortamında** | Doküman bağlamıyor. Adaylar: EDM 11017 "fatura bulunamadı"; İzibiz e-Fatura 10013 "kritere uygun fatura bulunamadı" (yalnız `GetInvoiceStatusAll` sayfasında); İzibiz e-Arşiv durum 200 "fatura ID bulunamadı". ADR-8.3 buna dayanır: belirsiz gönderimden sonra `NotFound` "yeniden gönder", başka her sonuç "gönderme" demektir. Ayırt edilemezse ADR-8.3 yeniden açılır (karar belgesi Bölüm 8 riski). |
+| 5 | Aynı ETTN ikinci kez gönderilince ne dönüyor; mükerrer kodlarının anlamı | **EDM ölçüldü (Faz 5): 11048, iki türde de; İzibiz Faz 6.** Faz 4'teki durum: **Kısmen.** Kodların anlamı yanıtlandı; davranış Faz 5-6'da test ortamında | EDM 11048 "daha önce gönderdiğiniz faturayı tekrar göndermeye çalıştınız" (gönderim), 11056 aynısı yüklemede. İzibiz 10009 ve 10017 aynı metin: "gönderilen belge daha önce gönderilmiş bir belge ile eşleşmektedir. ID: ve UUID:", 10011 "tekrarlanan işlem: kayıt sistemde mevcuttur". İzibiz: GİB'de hata almış fatura aynı numara ve aynı ETTN ile yeniden gönderilebilir, 1300 almış belge gönderilemez. EDM: `SEND-FAILED` "aynı fatura no ile tekrar gönderilmelidir"; aynı ETTN'nin kabul edildiği yazmıyor. Hepsi `Duplicate`'e eşlenir (Bölüm 10). |
+| 6 | Durum sorgusu bilinmeyen ETTN için ne dönüyor | **EDM ölçüldü (Faz 5): 11017 Fault'u, iki türde de; ayırt edilebiliyor, ADR-8.3 tutuyor. İzibiz Faz 6.** | Doküman bağlamıyor. Adaylar: EDM 11017 "fatura bulunamadı"; İzibiz e-Fatura 10013 "kritere uygun fatura bulunamadı" (yalnız `GetInvoiceStatusAll` sayfasında); İzibiz e-Arşiv durum 200 "fatura ID bulunamadı". ADR-8.3 buna dayanır: belirsiz gönderimden sonra `NotFound` "yeniden gönder", başka her sonuç "gönderme" demektir. Ayırt edilemezse ADR-8.3 yeniden açılır (karar belgesi Bölüm 8 riski). |
 | 7 | EDM'nin test adresi, oturum süresi, toplu gönderim sınırı | **Yanıtlandı (tasarım için yeterli)** | Test: `https://test.edmbilisim.com.tr/EFaturaEDM21ea/EFaturaEDM.svc`. Canlı adres dokümanda yok; AkınSoft bayiye özel adres kullanıyor → canlıda `Url` ayarı gerekebilir (Bölüm 14, alt karar 4). Oturum süresi ve toplu sınır belgelenmemiş; ikisi de tasarımı etkilemiyor: oturum düşünce bir kez yeniden girilir (ADR-8.2), toplu gönderim kapsam dışı. `ACTION_DATE` örneği `2018-11-01T10:56:36.6274908+03:00`, tolerans yazmıyor. **Yeni bulgu:** EDM `LoginRequest`'te isteğe bağlı `SECRET_KEY` var; AkınSoft bir yazılımcı anahtarı gönderiyor (Bölüm 14, alt karar 4). |
 | 8 | İzibiz tek VKN sorgusunda sıklık sınırı | **Yanıtlandı: belgelenmemiş** | `CheckUser` için sınır yazmıyor; liste çekimi için sayfalar çelişkili ("2 saatte bir" / "günlük"). `CheckUserResponse/USER` WSDL'de çoklu: her etiket bir kayıt. Kütüphane sonucu önbelleğe almaz; aynı alıcıyı gün içinde tekrar soran host sonucu kendisi tutar. Sınır sahada görülürse Faz 6'da yeniden değerlendirilir. |
 | 9 | İzibiz'de numara ile seri öneki birlikte verilince hangisi geçerli | **Hayır; Faz 6'da test ortamında** | Dokümanda yok. AkınSoft ERP numarası + `SERI_PREFIX` gönderip yanıttaki `INVOICE_ID`'yi kaydediyor; sunucunun ön eki esas aldığına işaret, kanıt değil. Bu tasarım ikisini birlikte göndermez (Bölüm 11, numara kuralı); açık kalan, numara atanacakken `cbc:ID`'nin yer tutucusu. `SendInvoice` numarayı örnekte eşzamanlı döner, ama 140/141 durumları da var: `Send` boş numara dönebilir, `Status` sonradan verir (Bölüm 4). |
@@ -665,6 +694,52 @@ bağlı bir `eoPreview` işlemi olarak ele alınır (Bölüm 14, alt karar 7).
 - Beş işlem: `CheckUser`, e-Fatura ve e-Arşiv `Send`, `Status`, e-Arşiv `Cancel`, PDF ve HTML `Render`.
 - Soru 5 ve 6'nın ölçümleri (aynı ETTN ikinci gönderim; bilinmeyen ETTN durum sorgusu).
 - Elle kurulan faturanın entegratör şema/şematron denetiminden geçmesi (karar belgesi ADR-6.4 çapraz kontrol).
+
+### 13.3 Faz 5 durumu (2026-11-23)
+
+**Ağsız kısım bitti. Test ortamında beş işlemin dördü çalıştı; e-Arşiv iptali test ortamı faturayı işlemediği
+için ölçülemedi.**
+
+| Madde | Durum | Kanıt |
+|---|---|---|
+| `TResult<T>.ErrorCode` | bitti | `rad.ebelge.edm.Tests`: tek argümanlı `Failure`, `Success`, `SetFailure` kodu temizler (aynı değişkene atamada da) |
+| RESTRequest4D (yedi birim) ve RadKon | bitti | `src/vendor/restrequest4d/` (`6f42c43`, MIT); RadKon ve RadKonD Win32 + Win64 derlendi |
+| 13.1-1 taşıma ölçümü | bitti | `ebelge_http_probe.py`: 13 madde Win32 ve Win64'te geçti (Bölüm 9.1) |
+| 13.1-2 zarf ↔ WSDL | bitti | sekiz istek (giriş, beş işlemin yedi çağrısı, çıkış) EDM WSDL şemasına MSXML6 ile karşı; bilinen sapma listesi dışında hata yok |
+| 13.1-3 yanıt çevirisi | bitti, **WSDL'den yazılmış yanıtlarla** | durum eşlemesi, Fault sınıflaması, tek yeniden giriş, maskeleme, `Render` çözme; test ortamından kaydedilen yanıtlar geldiğinde `responses/` altına alınır |
+| 13.1-4 bileşen | bitti | önbellek, ayar değişince yeni provider ve eskisinin `Close`'u, ayar yok / provider yok, canlıda `Url` yok, yıkıcıda başarısız çıkış |
+| 13.2 test ortamı | **dört işlem bitti, iptal bekliyor** | aşağıda |
+
+Test sayısı: 88 (Faz 2-3'ün 60'ı + Faz 5'in 28'i), Win32 ve Win64 `-$Q+ -$R+`, sızıntısız.
+
+**EDM test ortamı (2026-11-23, kullanıcı izniyle, `run_edm_live.bat`; hesap `src/Bilgiler/test.json`, git dışı;
+istek ve yanıtlar maskeli olarak `src/test/data/ebelge/responses/edm/`, git dışı):**
+
+| İşlem | Sonuç |
+|---|---|
+| `CheckUser` | çalıştı; hesabın VKN'si 23 etiketle döndü. Etiket türü `UNIT` alanında (`PK`/`GB`); `DOCUMENTTYPE` boş geldi |
+| e-Fatura `Send` | çalıştı; numara yanıtta atandı (`SNF2026000000082`), durum `PACKAGE - PROCESSING`. `ReceiverAlias` boşken 11059 ("alıcının GİB posta kutusu etiketi () hatalı"); `SenderAlias` oturumun firmasının etiketi değilken 11023. Boş `SenderAlias` ile EDM oturumun GB etiketini kullanıyor |
+| e-Arşiv `Send` | çalıştı (`SNE2026000000092`); alıcı etiketi gönderilmiyor |
+| `Status` | çalıştı; `STATUS` boşluklu geliyor (`PACKAGE - PROCESSING`). Test ortamında faturalar 10 dakika sonra da bu durumda kaldı |
+| `Render` | PDF, HTML, XML (imzalı aslı) çalıştı, iki türde de; içerik sıkıştırılmadan base64 geliyor |
+| e-Arşiv `Cancel` | 11049 "faturalar iptal edilemedi". EDM dokümanı: e-Arşiv iptali yalnız taslak (`LOAD-SUCCEED`), başarısız ve `SEND-SUCCEED` durumunda. Fatura `PACKAGE - PROCESSING`'den çıkmadığı için **ölçülemedi**; zarfın kendisi WSDL'e uygun |
+| Soru 5 | aynı ETTN ikinci gönderim → 11048 (`Duplicate`), e-Fatura ve e-Arşiv |
+| Soru 6 | bilinmeyen ETTN → 11017 (`NotFound`), e-Fatura ve e-Arşiv; reddedilen gönderimden sonra da 11017 (EDM reddedileni saklamıyor). **ADR-8.3 ölçümle tutuyor** |
+
+**Faz 5'te ölçümle bulunan:** `class var` aynı görünürlük bölümünde ardından gelen alanları da sınıf değişkeni
+yapıyor; ilk taslakta her provider tek `FLock`'u paylaşıyordu ve iki provider'lı her testte `EInvalidPointer`
+verdi. Kural `.agents/rules/delphi-conventions.md`'ye işlendi. Ayrıca `Default(TResult<IEBelgeProvider>)`
+Delphi 37.0'da derleyici iç hatası veriyor (F2084 C32560); kütüphane bunu kullanmıyor.
+
+**Ölçümle değişen kod:** etiket türü `UNIT`'ten okunur; EDM e-Fatura'da boş `ReceiverAlias` istek gitmeden
+`Rejected` olur (yeni taban kancası `SendProblem`; `Email` kuralı da oraya taşındı, giriş yapılmaz); e-Arşiv'de
+alıcı etiketi gönderilmez; ayardaki adresin `?...` kısmı atılır (kullanıcının test ayarında WSDL adresi
+`...svc?singleWsdl` vardı). Elle kurulan fatura EDM'nin şema/şematron denetiminden geçti (ADR-6.4 çapraz
+kontrolü). `SENDER vkn` doldurmanın zararı görülmedi.
+
+**Hâlâ açık:** e-Arşiv iptalinin ölçümü. Test ortamında fatura `SEND - SUCCEED`'e geçince
+`RunEBelgeEdmLive.exe later <ETTN>` durum, iptal ve yeniden durum ölçer. Geçmezse EDM'ye test ortamında
+faturanın neden işlenmediği sorulur.
 
 ## 14. Kararlar (kullanıcıya sorulacak)
 

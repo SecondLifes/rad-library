@@ -186,6 +186,28 @@ if Length(LBytes) > 0 then
   Move(LBytes[0], LXml[1], Length(LBytes));
 ```
 
+## `class var` opens a block: give it its own section (measured)
+
+`class var` is not a per-line modifier. Every field declared after it in the same visibility
+section is a class variable too, until the next visibility keyword, a method, a property or `var`:
+
+```pascal
+private
+  class var FRegistry: TDictionary<string, TProviderClass>;
+  FLock: TCriticalSection;   // ALSO a class var: one lock for every instance
+```
+
+It compiles without a warning. Measured in the e-Belge provider (Faz 5): two providers shared one
+`FLock`; the first destructor freed the second one's lock, the second destructor freed it again
+(`EInvalidPointer`), and the first lock leaked. Put class vars in a section of their own:
+
+```pascal
+private
+  class var FRegistry: TDictionary<string, TProviderClass>;
+private
+  FLock: TCriticalSection;
+```
+
 ## Set constructors stop at 255 (verified by compilation)
 
 A set's element ordinal must fit in `0..255`, so an `in [...]` test against

@@ -56,6 +56,14 @@ type
     TaxAmount, Withholding: Currency;
   end;
 
+  /// <summary>What a provider changes in the written XML without touching the model.</summary>
+  TUblWriteOptions = record
+    /// <summary>Written instead of the model's ID when not empty (a number placeholder).</summary>
+    ID: string;
+    /// <summary>When not empty and the model has no cac:Signature, the signer's placeholder block is written.</summary>
+    SignatureVkn: string;
+  end;
+
   TUblInvoice = class(TUblPart)
   public const
     XmlNamespace = 'urn:oasis:names:specification:ubl:schema:xsd:Invoice-2';
@@ -83,6 +91,7 @@ type
     FTaxTotal, FWithholdingTaxTotal: TObjectList<TUblTaxTotal>;
     FLegalMonetaryTotal: TUblMonetaryTotal;
     FInvoiceLine: TObjectList<TUblInvoiceLine>;
+    FWriteOptions: TUblWriteOptions;   // set only while ToXml(AOptions) runs
     procedure CreateParts;
     procedure FreeParts;
     function GetInvoicePeriod: TUblPeriod;
@@ -97,6 +106,7 @@ type
     function GetLegalMonetaryTotal: TUblMonetaryTotal;
     procedure WriteHeader(AWriter: TUblWriter);
     procedure WriteReferences(AWriter: TUblWriter);
+    class procedure WriteSignaturePlaceholder(AWriter: TUblWriter; const AVkn: string); static;
     procedure WriteParties(AWriter: TUblWriter);
     procedure WriteTotals(AWriter: TUblWriter);
     class procedure WriteWrappedParty(AWriter: TUblWriter; const AName: string; AParty: TUblParty); static;
@@ -140,7 +150,9 @@ type
     procedure ToUbl(AWriter: TUblWriter; const AName: string); override;
     procedure FromUbl(AReader: TUblReader); override;
     procedure CheckRequired(AIssues: TList<TUblIssue>; const APath: string); override;
-    function ToXml: UTF8String;
+    function ToXml: UTF8String; overload;
+    /// <summary>Same XML with a provider's options applied; the model does not change.</summary>
+    function ToXml(const AOptions: TUblWriteOptions): UTF8String; overload;
     /// <summary>Replaces the model with AXml; returns the warnings (unknown elements, bad values).</summary>
     function LoadFromXml(const AXml: UTF8String): TArray<string>; overload;
     /// <summary>Same as the UTF8String form, for bytes read from a file or a response.</summary>
@@ -565,7 +577,10 @@ begin
   AWriter.LeafReq('cbc:UBLVersionID', FUBLVersionID);
   AWriter.LeafReq('cbc:CustomizationID', FCustomizationID);
   AWriter.LeafReq('cbc:ProfileID', FProfileID);
-  AWriter.LeafReq('cbc:ID', FID);
+  if FWriteOptions.ID <> '' then
+    AWriter.LeafReq('cbc:ID', FWriteOptions.ID)
+  else
+    AWriter.LeafReq('cbc:ID', FID);
   AWriter.Bool('cbc:CopyIndicator', FCopyIndicator);
   AWriter.LeafReq('cbc:UUID', FUUID);
   AWriter.DateReq('cbc:IssueDate', FIssueDate);
@@ -596,6 +611,34 @@ begin
   WriteList<TUblDocumentReference>(AWriter, 'cac:ContractDocumentReference', FContractDocumentReference);
   WriteList<TUblDocumentReference>(AWriter, 'cac:AdditionalDocumentReference', FAdditionalDocumentReference);
   WriteList<TUblSignature>(AWriter, 'cac:Signature', FSignature);
+  if (FSignature.Count = 0) and (FWriteOptions.SignatureVkn <> '') then
+    WriteSignaturePlaceholder(AWriter, FWriteOptions.SignatureVkn);
+end;
+
+class procedure TUblInvoice.WriteSignaturePlaceholder(AWriter: TUblWriter; const AVkn: string);
+begin
+  // Names the signer (the integrator's mali muhur), not the supplier; the address holds only
+  // the XSD's required containers (faz4-provider.md Section 11).
+  AWriter.Open('cac:Signature');
+  AWriter.LeafReq('cbc:ID', AVkn, 'schemeID', TUblScheme.VknTckn);
+  AWriter.Open('cac:SignatoryParty');
+  AWriter.Open('cac:PartyIdentification');
+  AWriter.LeafReq('cbc:ID', AVkn, 'schemeID', TUblScheme.Vkn);
+  AWriter.Close;
+  AWriter.Open('cac:PostalAddress');
+  AWriter.LeafReq('cbc:CitySubdivisionName', '');
+  AWriter.LeafReq('cbc:CityName', '');
+  AWriter.Open('cac:Country');
+  AWriter.LeafReq('cbc:Name', '');
+  AWriter.Close;
+  AWriter.Close;
+  AWriter.Close;
+  AWriter.Open('cac:DigitalSignatureAttachment');
+  AWriter.Open('cac:ExternalReference');
+  AWriter.LeafReq('cbc:URI', '#Signature');
+  AWriter.Close;
+  AWriter.Close;
+  AWriter.Close;
 end;
 
 class procedure TUblInvoice.WriteWrappedParty(AWriter: TUblWriter; const AName: string; AParty: TUblParty);
@@ -644,6 +687,16 @@ begin
     Result := LWriter.EndDocument;
   finally
     LWriter.Free;
+  end;
+end;
+
+function TUblInvoice.ToXml(const AOptions: TUblWriteOptions): UTF8String;
+begin
+  FWriteOptions := AOptions;
+  try
+    Result := ToXml;
+  finally
+    FWriteOptions := Default(TUblWriteOptions);
   end;
 end;
 

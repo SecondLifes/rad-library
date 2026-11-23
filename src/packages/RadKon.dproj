@@ -1,4 +1,4 @@
-﻿<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
     <PropertyGroup>
         <ProjectGuid>{BDE6D76F-87C9-47E3-A2C6-F641ED573E41}</ProjectGuid>
         <MainSource>RadKon.dpk</MainSource>
@@ -188,6 +188,7 @@
         <DCCReference Include="TMSVCLUIPackPkg.dcp"/>
         <DCCReference Include="SVGIconImageList.dcp"/>
         <DCCReference Include="xmlrtl.dcp"/>
+        <DCCReference Include="RESTComponents.dcp"/>
         <DCCReference Include="..\share\Kisayol.Edit.pas">
             <Form>Kisayol_Edit</Form>
         </DCCReference>
@@ -259,6 +260,15 @@
         <DCCReference Include="..\core\rad.ebelge.ubl.pas"/>
         <DCCReference Include="..\core\rad.ebelge.invoice.pas"/>
         <DCCReference Include="..\core\rad.ebelge.xsd.pas"/>
+        <DCCReference Include="..\vendor\restrequest4d\RESTRequest4D.pas"/>
+        <DCCReference Include="..\vendor\restrequest4d\RESTRequest4D.Request.Contract.pas"/>
+        <DCCReference Include="..\vendor\restrequest4d\RESTRequest4D.Request.Adapter.Contract.pas"/>
+        <DCCReference Include="..\vendor\restrequest4d\RESTRequest4D.Request.Client.pas"/>
+        <DCCReference Include="..\vendor\restrequest4d\RESTRequest4D.Response.Contract.pas"/>
+        <DCCReference Include="..\vendor\restrequest4d\RESTRequest4D.Response.Client.pas"/>
+        <DCCReference Include="..\vendor\restrequest4d\RESTRequest4D.Utils.pas"/>
+        <DCCReference Include="..\core\rad.ebelge.core.pas"/>
+        <DCCReference Include="..\core\rad.ebelge.edm.pas"/>
         <DCCReference Include="..\component\rad.ebelge.pas"/>
         <BuildConfiguration Include="Base">
             <Key>Base</Key>

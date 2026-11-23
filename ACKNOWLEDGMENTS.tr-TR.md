@@ -25,3 +25,8 @@ değişiklikler bu kit'ten bağımsızdır.
 - `src/vendor/ArrayHelper.pas` — ArrayHelper 1.3, Copyright (c) 2017 Willi Commer. Dosya başlığında yalnızca
   "Licence GNU" yazıyor; hangi GNU lisansı (GPL mi LGPL mi) doğrulanmadı. `Entegre.Banka` kullandığı için sahibin
   kararıyla (2026-11-23) eklendi; bununla derlenen bir ikiliyi dağıtmadan önce lisansı doğrulayın.
+
+- `src/vendor/restrequest4d/` — RESTRequest4Delphi, Copyright (c) 2018 HashLoad, MIT (lisans aynı klasörde
+  `LICENSE`). Varsayılan Delphi istemci yolunun yedi birimi upstream `6f42c43` commit'inden (2026-11-02) değiştirilmeden
+  kopyalandı; Indy, Synapse, ICS, NetHTTP ve FPC adaptörleri kopyalanmadı. e-Belge HTTP taşıması kullanır
+  (`docs/specs/e-belge/faz4-provider.md` Bölüm 3).

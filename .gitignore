@@ -66,7 +66,11 @@ src/test/scratch/*/bin/
 src/test/scratch/*/bin64/
 src/test/scratch/**/test_log.txt
 src/test/scratch/**/build_log.txt
+src/test/scratch/rad_ebelge/out_*.xml
 *.rsm
+
+# Kullanicinin yerel klasoru: entegrator sunucu bilgileri ve GIB paket zip'leri (GIB yeniden dagitim izni vermiyor).
+src/Bilgiler/
 
 # Delphi IDE'nin proje basina yazdigi yerel derleyici secenekleri - makineye ozgu.
 *.optset

@@ -30,8 +30,9 @@ Bütün kütüphane, hostlar gibi `{$Q+}` ve `{$R+}` açıkken test edilir.
 3. Veritabanı katmanı: `TRadConnection`, `TRadQuery`, `TRadUnitOfWork`, `TRadEventHandler`, `TRadFieldCascade`, `rad.sqlfilter`, `rad.searchexpr`, özel alanlar, `Help.DB`/`Help.uni`
 4. DevExpress editörleri ve diğer görsel bileşenler: lookup/combo zinciri, check combo, `TRadSvgImageList`, `TRadPermission`, `TRadActionList`, form yaratma (`TFormHelper`, `TFormFactory`), `TRadFormTabs`
 5. Script sistemi: host tarafı kurulum
-6. Çekirdek servisler: `rad`, `rad.core`, `rad.cache`, `rad.config`, `rad.cipher`, `rad.cmd`, `rad.eventbus`, `rad.thread`, `rad.worker`, tarih, yardımcılar
-7. Kodda bulunan ve henüz düzeltilmemiş hatalar
+6. e-Belge UBL modeli: `rad.ebelge` (`TUblInvoice` ve parçaları)
+7. Çekirdek servisler: `rad`, `rad.core`, `rad.cache`, `rad.config`, `rad.cipher`, `rad.cmd`, `rad.eventbus`, `rad.thread`, `rad.worker`, tarih, yardımcılar
+8. Kodda bulunan ve henüz düzeltilmemiş hatalar
 
 ## ERP masaüstü, komutlar ve arama
 
@@ -1198,6 +1199,74 @@ FScriptWidgets.Load(TRadScripting.Store, Desktop1.Widgets);  // her '<Kod>_Yenil
 - **Ömür:** `TRadScriptAttachment` formun sahipliğindedir. `Kapat` açık IDE ve tasarımcı oturumlarını da kapatır.
 - **Gereken paketler:** TMS Scripter (`TMSScripter`, `TMSScripter_VCL`; tasarım için `_Memo` ve `_IDE`), DevExpress, UniDAC.
 - **Spesifikasyonlar:** `docs/specs/rad.script.md`, `rad.script.hooks.md`, `rad.script.facade.md`, `rad.script.ide.md`, `rad.script.designer.md`.
+
+## e-Belge UBL modeli (`rad.ebelge`)
+
+e-Fatura ve e-Arşiv faturasını UBL-TR 1.2.1 nesnesi olarak kurar, XML'e yazar, XML'den okur. İkisi de
+aynı `TUblInvoice` class'ıdır; farkı `ProfileID` ve `InvoiceTypeCode` değeridir. Entegratöre gönderen
+`TRadEBelge` bileşeni henüz yok (Faz 4).
+
+- **Birim:** yalnız `rad.ebelge` (giriş birimi; `rad.ebelge.ubl` ve `rad.ebelge.invoice`'ı takma adla dışa verir).
+- **Paket:** RadKon (`xmlrtl` ister). **Kurulum çağrısı yok:** `TUblInvoice.Create` / `Free`.
+
+```pascal
+uses rad.ebelge;
+
+LInv := TUblInvoice.Create;
+try
+  LInv.ProfileID := TUblProfile.TemelFatura;          // e-Arşiv: TUblProfile.EArsivFatura
+  LInv.InvoiceTypeCode := TUblInvoiceType.Satis;
+  LInv.UUID := KayitliEttn;                            // host üretir ve kaydeder
+  LInv.IssueDate := Date;
+  LInv.AccountingSupplierParty.Vkn('1234567890').Name('Satıcı A.Ş.').TaxOffice('Kadıköy')
+    .Address('Moda Cd. 1', 'Kadıköy', 'İstanbul', 'Türkiye');
+  LInv.AccountingCustomerParty.Tckn('11111111111').PersonName('Ali', 'Veli')
+    .Address('Bağdat Cd. 2', 'Maltepe', 'İstanbul', 'Türkiye');
+  LInv.AddLine('Kalem', 2, 'C62', 100).AddAllowance(10).AddTax(TUblTaxType.Kdv, 20, 'KDV');
+  LInv.CalculateTotals;                                // ERP toplamını kullanan host çağırmaz
+  LIssues := LInv.Validate;                            // TArray<TUblIssue>
+  LXml := LInv.ToXml;                                  // UTF8String
+finally
+  LInv.Free;
+end;
+
+LWarnings := LInv2.LoadFromXml(LXml);                 // TArray<string>: bilinmeyen eleman, okunamayan değer
+```
+
+| Üye | İmza | Ne yapar |
+|---|---|---|
+| `TUblInvoice.ToXml` | `function ToXml: UTF8String` | XML bildirimli UTF-8, BOM yok, girintisiz |
+| `TUblInvoice.LoadFromXml` | `function LoadFromXml(const AXml: UTF8String): TArray<string>` | Modeli temizleyip okur; uyarıları döner. Bozuk XML ya da `Invoice` olmayan kök `EUblError` |
+| `TUblInvoice.CalculateTotals` | `procedure CalculateTotals` | Başlık toplamlarını kalem değerlerinden toplar; çarpmaz, yuvarlamaz |
+| `TUblInvoice.ComputeTotals` | `function ComputeTotals(out ATotals: TUblTotals): string` | Aynı hesap, modele yazmadan; desteklenmeyen belgede gerekçe döner |
+| `TUblInvoice.Validate` | `function Validate: TArray<TUblIssue>` | Yerel ön denetim; `Path` model yoludur (`InvoiceLine[0].Item.Name`) |
+| `TUblInvoice.AddLine` | `function AddLine(const AName: string; AQuantity: Double; const AUnitCode: string; APrice: Double): TUblInvoiceLine` | Kalem ekler; tutar `TUblMath.Round2(miktar × fiyat)` |
+| `TUblInvoiceLine.AddAllowance` | `function AddAllowance(AAmount: Currency; const AReason: string = ''): TUblInvoiceLine` | İskonto ekler, kalem tutarından düşer |
+| `TUblInvoiceLine.AddTax` | `function AddTax(const ATaxTypeCode: string; APercent: Double; const ATaxName: string = ''): TUblInvoiceLine` | Kalem tutarı üzerinden vergi ekler |
+| `TUblParty` | `Id`, `Vkn`, `Tckn`, `Name`, `TaxOffice`, `Address`, `PersonName`, `Phone`, `Email` | Akıcı yardımcılar, `Self` döner |
+| `TUblMath.Round2` | `class function Round2(AValue: Double): Currency` | 8 ondalığa, sonra yarım yukarı (sıfırdan uzağa) 2 ondalığa |
+| Varsayılanlar | | `UBLVersionID = '2.1'`, `CustomizationID = 'TR1.2'`, `DocumentCurrencyCode = 'TRY'`, `CopyIndicator = False` |
+
+- **Adlar:** özellik adları UBL eleman adlarıdır; liste özelliği de tekil UBL adını taşır (`InvoiceLine`,
+  `TaxTotal`). Tek değerli sarmalayıcılar düz özelliktir: `Party.PartyName` = `cac:PartyName/cbc:Name`,
+  `Party.PartyTaxScheme` = vergi dairesi, `Item.SellersItemIdentification` = stok kodu,
+  `InvoiceLine.Price` = birim fiyat. Tam liste spec'te.
+- **Tipler:** tutar `Currency`; birim fiyat, miktar, kur, oran `Double`. İsteğe bağlı sayı `TUblOptAmount` /
+  `TUblOptNumber`: atanmamışla sıfır ayrıdır (`Sub.Percent := 0` yazılır, hiç atanmayan yazılmaz).
+- **Tuzaklar:**
+  - İsteğe bağlı alt parçalar ilk okunduklarında yaratılır. Boş kalan parça XML'e yazılmaz ve `Validate`
+    onu denetlemez; okumak için dokunmak zararsızdır.
+  - `AddAllowance`, `AddTax`'tan önce çağrılır; sonra çağrılırsa `EUblError` (matrah eskirdi).
+  - `CalculateTotals` `OZELMATRAH` faturasında ve muafiyet kodlu, tutarı sıfır olmayan alt toplamda
+    `EUblError` fırlatır: bu belgelerde toplamları host verir. Kalemlerde vergi yoksa başlık `TaxTotal`'a
+    dokunmaz. Tevkifatta `TaxTotal.TaxAmount` = vergiler − tevkifat (GİB örneklerine dayanıyor).
+  - `ID` (fatura no) boş kalabilir, entegratör atar. `Signature`'ı provider ekler; `Validate` ikisini istemez.
+  - Örnek setinde olmayan eleman okunurken atlanır ve uyarıya yazılır. İmzalı gelen belgenin özgün baytını
+    host saklar; modelden yeniden üretilen XML imzayı korumaz.
+  - Thread: model nesnesi thread'e bağlı değildir ama aynı nesneyi iki thread'den kullanmayın.
+- DOĞRULANMADI: okuma GİB örnekleriyle (Faz 2), yazma XSD/şematronla (Faz 3) henüz sınanmadı. Bugünkü
+  kanıt yalnız Win32/Win64 derleme ve bir örnek faturanın yazılıp geri okunmasıdır.
+- **Spesifikasyon:** `docs/specs/e-belge/faz1-ubl-model.md`; kararlar `docs/specs/e-belge/karar-belgesi.md`.
 
 ## Çekirdek servisler (RTL + mORMot2)
 

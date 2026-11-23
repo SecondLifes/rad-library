@@ -56,7 +56,8 @@ requires
   dxSkinsCoreRS37,
   Dext.Core,
   TMSVCLUIPackPkg,
-  SVGIconImageList;
+  SVGIconImageList,
+  xmlrtl;
 
 contains
   Kisayol.Edit in '..\share\Kisayol.Edit.pas' {Kisayol_Edit},
@@ -103,7 +104,10 @@ contains
   rad.search in '..\component\rad.search.pas',
   rad.svgimagelist in '..\component\rad.svgimagelist.pas',
   rad.dev.customfields in '..\component\rad.dev.customfields.pas' {RadCustomFieldsFrame: TFrame},
-  rad.dev.customfielddesigner in '..\component\rad.dev.customfielddesigner.pas' {RadCustomFieldDesigner};
+  rad.dev.customfielddesigner in '..\component\rad.dev.customfielddesigner.pas' {RadCustomFieldDesigner},
+  rad.ebelge.ubl in '..\core\rad.ebelge.ubl.pas',
+  rad.ebelge.invoice in '..\core\rad.ebelge.invoice.pas',
+  rad.ebelge in '..\component\rad.ebelge.pas';
 
 end.
 

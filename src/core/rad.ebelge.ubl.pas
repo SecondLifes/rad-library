@@ -1,0 +1,2523 @@
+﻿unit rad.ebelge.ubl;
+
+{ UBL-TR 1.2.1 common parts, the narrow writer and reader, code lists and rounding.
+  Spec: docs/specs/e-belge/faz1-ubl-model.md. One unit on purpose: same layer, same
+  dependency (xmlrtl for the reader), and CreditNote reuses every part here. }
+
+interface
+
+uses
+  System.SysUtils, System.Classes, System.Generics.Collections,
+  Xml.xmldom;
+
+type
+  /// <summary>Programmer or input error in the UBL layer.</summary>
+  EUblError = class(Exception);
+
+  TUblSeverity = (usError, usWarning);
+
+  /// <summary>One local validation finding; Path is the model path, not an XML path.</summary>
+  TUblIssue = record
+    Severity: TUblSeverity;
+    Path: string;
+    Message: string;
+    class function Error(const APath, AMessage: string): TUblIssue; static;
+    class function Warning(const APath, AMessage: string): TUblIssue; static;
+  end;
+
+  /// <summary>Optional amount: Assigned separates zero from absent.</summary>
+  TUblOptAmount = record
+    Value: Currency;
+    Assigned: Boolean;
+    class operator Initialize(out ADest: TUblOptAmount);
+    class operator Implicit(AValue: Currency): TUblOptAmount;
+    class function Empty: TUblOptAmount; static;
+  end;
+
+  /// <summary>Optional number (rate, percent, quantity): Assigned separates zero from absent.</summary>
+  TUblOptNumber = record
+    Value: Double;
+    Assigned: Boolean;
+    class operator Initialize(out ADest: TUblOptNumber);
+    class operator Implicit(AValue: Double): TUblOptNumber;
+    class function Empty: TUblOptNumber; static;
+  end;
+
+  /// <summary>An identifier with its schemeID attribute.</summary>
+  TUblId = record
+    Value: string;
+    SchemeID: string;
+    class function Make(const AValue, ASchemeID: string): TUblId; static;
+  end;
+
+  /// <summary>Rounding and number text shared by the writer, the fluent helpers and Validate.</summary>
+  TUblMath = class abstract
+  public
+    /// <summary>Round to 8 decimals, then half away from zero to 2 decimals.</summary>
+    class function Round2(AValue: Double): Currency; static;
+    class function CurrencyText(AValue: Currency): string; static;
+    class function NumberText(AValue: Double): string; static;
+    class function HasMoreDecimals(AValue: Currency; ADecimals: Integer): Boolean; static;
+    class function DateText(AValue: TDate): string; static;
+  end;
+
+  /// <summary>Known code lists, copied from the GİB schematron (UBL-TR_Codelist.xml).</summary>
+  TUblCodes = class abstract
+  public const
+    ProfileIDs = ',TICARIFATURA,TEMELFATURA,YOLCUBERABERFATURA,IHRACAT,OZELFATURA,KAMU,HKS,ENERJI,' +
+      'ILAC_TIBBICIHAZ,YATIRIMTESVIK,IDIS,EARSIVFATURA,';
+    InvoiceTypes = ',SATIS,IADE,TEVKIFAT,TEVKIFATIADE,ISTISNA,OZELMATRAH,IHRACKAYITLI,SGK,KOMISYONCU,' +
+      'HKSSATIS,HKSKOMISYONCU,KONAKLAMAVERGISI,SARJ,SARJANLIK,TEKNOLOJIDESTEK,YTBSATIS,YTBIADE,' +
+      'YTBISTISNA,YTBTEVKIFAT,YTBTEVKIFATIADE,';
+    TaxTypes = ',0003,0015,0061,0071,0073,0074,0075,0076,0077,1047,1048,4080,4081,9015,9021,9077,' +
+      '8001,8002,8004,8005,8006,8007,8008,9040,0011,4071,4171,0021,0022,9944,0059,';
+    WithholdingTaxTypes = ',601,602,603,604,605,606,607,608,609,610,611,612,613,614,615,616,617,618,' +
+      '619,620,621,622,623,624,625,626,627,801,802,803,804,805,806,807,808,809,810,811,812,813,814,' +
+      '815,816,817,818,819,820,821,822,823,824,825,';
+    PartySchemes = ',TCKN,VKN,HIZMETNO,MUSTERINO,TESISATNO,TELEFONNO,DISTRIBUTORNO,TICARETSICILNO,' +
+      'TAPDKNO,BAYINO,ABONENO,SAYACNO,EPDKNO,SUBENO,PASAPORTNO,ARACIKURUMETIKET,ARACIKURUMVKN,' +
+      'CIFTCINO,IMALATCINO,DOSYANO,HASTANO,MERSISNO,URETICINO,GTB_REFNO,GTB_GCB_TESCILNO,' +
+      'GTB_FIILI_IHRACAT_TARIHI,ARACKIMLIKNO,PLAKA,SEVKIYATNO,';
+    Currencies = ',AED,AFN,ALL,AMD,ANG,AOA,ARS,AUD,AWG,AZN,BAM,BBD,BDT,BGN,BHD,BIF,BMD,BND,BOB,BOV,' +
+      'BRL,BSD,BTN,BWP,BYN,BZD,CAD,CDF,CHE,CHF,CHW,CLF,CLP,CNY,COP,COU,CRC,CUC,CUP,CVE,CZK,DJF,DKK,' +
+      'DOP,DZD,EEK,EGP,ERN,ETB,EUR,FJD,FKP,GBP,GEL,GHS,GIP,GMD,GNF,GTQ,GWP,GYD,HKD,HNL,HRK,HTG,HUF,' +
+      'IDR,ILS,INR,IQD,IRR,ISK,JMD,JOD,JPY,KES,KGS,KHR,KMF,KPW,KRW,KWD,KYD,KZT,LAK,LBP,LKR,LRD,LSL,' +
+      'LTL,LVL,LYD,MAD,MDL,MGA,MKD,MMK,MNT,MOP,MRU,MUR,MVR,MWK,MXN,MXV,MYR,MZN,NAD,NGN,NIO,NOK,NPR,' +
+      'NZD,OMR,PAB,PEN,PGK,PHP,PKR,PLN,PYG,QAR,RON,RSD,RUB,RWF,SAR,SBD,SCR,SDG,SEK,SGD,SHP,SLE,SLL,' +
+      'SOS,SRD,SSP,STD,STN,SVC,SYP,SZL,THB,TJS,TMT,TND,TOP,TRY,TTD,TWD,TZS,UAH,UGX,USD,USN,USS,UYI,' +
+      'UYU,UYW,UZS,VEF,VND,VUV,WST,XAD,XAF,XAG,XAU,XBA,XBB,XBC,XBD,XCD,XCG,XDR,XFU,XOF,XPD,XPF,XPT,' +
+      'XSU,XTS,XUA,XXX,VED,VES,YER,ZAR,ZMK,ZMW,ZWG,ZWL,';
+    /// <summary>True when ACode is a member of AList (comma-delimited, schematron style).</summary>
+    class function Contains(const AList, ACode: string): Boolean; static;
+  end;
+
+  TUblProfile = class abstract
+  public const
+    TemelFatura = 'TEMELFATURA';
+    TicariFatura = 'TICARIFATURA';
+    EArsivFatura = 'EARSIVFATURA';
+    Ihracat = 'IHRACAT';
+    YolcuBeraberFatura = 'YOLCUBERABERFATURA';
+    OzelFatura = 'OZELFATURA';
+    Kamu = 'KAMU';
+    Hks = 'HKS';
+    Enerji = 'ENERJI';
+    IlacTibbiCihaz = 'ILAC_TIBBICIHAZ';
+    YatirimTesvik = 'YATIRIMTESVIK';
+    Idis = 'IDIS';
+  end;
+
+  TUblInvoiceType = class abstract
+  public const
+    Satis = 'SATIS';
+    Iade = 'IADE';
+    Tevkifat = 'TEVKIFAT';
+    TevkifatIade = 'TEVKIFATIADE';
+    Istisna = 'ISTISNA';
+    OzelMatrah = 'OZELMATRAH';
+    IhracKayitli = 'IHRACKAYITLI';
+    Sgk = 'SGK';
+    Komisyoncu = 'KOMISYONCU';
+    HksSatis = 'HKSSATIS';
+    HksKomisyoncu = 'HKSKOMISYONCU';
+    KonaklamaVergisi = 'KONAKLAMAVERGISI';
+    Sarj = 'SARJ';
+    SarjAnlik = 'SARJANLIK';
+    TeknolojiDestek = 'TEKNOLOJIDESTEK';
+    YtbSatis = 'YTBSATIS';
+    YtbIade = 'YTBIADE';
+    YtbIstisna = 'YTBISTISNA';
+    YtbTevkifat = 'YTBTEVKIFAT';
+    YtbTevkifatIade = 'YTBTEVKIFATIADE';
+  end;
+
+  TUblTaxType = class abstract
+  public const
+    Kdv = '0015';
+  end;
+
+  TUblScheme = class abstract
+  public const
+    Vkn = 'VKN';
+    Tckn = 'TCKN';
+    VknTckn = 'VKN_TCKN';
+    MersisNo = 'MERSISNO';
+    TicaretSicilNo = 'TICARETSICILNO';
+    Plaka = 'PLAKA';
+  end;
+
+  /// <summary>Narrow UBL writer: fixed prefixes, XSD order is the caller's job, empty parts vanish.</summary>
+  TUblWriter = class
+  private type
+    TFrame = record
+      StartPos: Integer;
+      Name: string;
+      Optional: Boolean;
+      HasData: Boolean;
+    end;
+  private
+    FText: TStringBuilder;
+    FFrames: TArray<TFrame>;
+    FCount: Integer;
+    FCurrency: string;
+    procedure Push(const AName: string; AOptional: Boolean);
+    procedure MarkData;
+    procedure WriteLeaf(const AName, AValue: string; const AAttrs: array of string; AHasData: Boolean);
+    class function Escape(const AValue: string): string; static;
+  public
+    constructor Create(const ACurrency: string);
+    destructor Destroy; override;
+    procedure BeginDocument(const ARoot, ANamespace: string);
+    function EndDocument: UTF8String;
+    /// <summary>Container that is always written.</summary>
+    procedure Open(const AName: string);
+    /// <summary>Container that is dropped with its content when nothing in it carries data.</summary>
+    procedure OpenOpt(const AName: string);
+    procedure Close;
+    /// <summary>True when something with data was written into the open container.</summary>
+    function HasData: Boolean;
+    procedure Leaf(const AName, AValue: string); overload;
+    procedure Leaf(const AName, AValue, AAttr, AAttrValue: string); overload;
+    procedure LeafAttrs(const AName, AValue: string; const AAttrs: array of string);
+    procedure LeafReq(const AName, AValue: string); overload;
+    procedure LeafReq(const AName, AValue, AAttr, AAttrValue: string); overload;
+    procedure Amount(const AName: string; AValue: Currency);
+    procedure OptAmount(const AName: string; const AValue: TUblOptAmount);
+    /// <summary>Amount kept as Double (unit price), written with currencyID.</summary>
+    procedure AmountNumber(const AName: string; AValue: Double);
+    procedure Number(const AName: string; AValue: Double; const AUnitCode: string = '');
+    procedure OptNumber(const AName: string; const AValue: TUblOptNumber; const AUnitCode: string = '');
+    procedure Int(const AName: string; AValue: Integer);
+    procedure Date(const AName: string; AValue: TDate);
+    procedure DateReq(const AName: string; AValue: TDate);
+    procedure Bool(const AName: string; AValue: Boolean);
+  end;
+
+  /// <summary>Narrow UBL reader: iterates one element's children; names are resolved by namespace URI.</summary>
+  TUblReader = record
+  private
+    FDoc: IDOMDocument;
+    FParent: IDOMNode;
+    FCurrent: IDOMNode;
+    FName: string;
+    FPath: string;
+    FLog: TStrings;
+    FStarted: Boolean;
+    function Clean: string;
+    procedure Warn(const AReason: string);
+    class function CanonicalName(const ANode: IDOMNode): string; static;
+  public
+    /// <summary>Parses AXml; raises EUblError when it is not well formed or the root differs.</summary>
+    class function Open(const AXml: UTF8String; const ARoot, ANamespace: string; ALog: TStrings): TUblReader; static;
+    function Next: Boolean;
+    function Name: string;
+    function Text: string;
+    function Attr(const AName: string): string;
+    function AsCurrency: Currency;
+    function AsOptAmount: TUblOptAmount;
+    function AsDouble: Double;
+    function AsOptNumber: TUblOptNumber;
+    function AsInteger: Integer;
+    function AsDate: TDate;
+    function AsBoolean: Boolean;
+    function Children: TUblReader;
+    function ChildText(const AName: string): string;
+    procedure Unknown;
+  end;
+
+  TUblPart = class;
+  TUblPartClass = class of TUblPart;
+
+  /// <summary>Base of every UBL part: lazy children, list helpers, required-field checks.</summary>
+  TUblPart = class abstract
+  protected
+    class function Lazy<T: TUblPart, constructor>(var AField: T): T; static;
+    class procedure WriteList<T: TUblPart>(AWriter: TUblWriter; const AName: string;
+      AList: TObjectList<T>); static;
+    class procedure ReadItem<T: TUblPart, constructor>(AList: TObjectList<T>; AReader: TUblReader); static;
+    class procedure WriteIds(AWriter: TUblWriter; const AName: string; AList: TList<TUblId>); static;
+    class procedure WriteTexts(AWriter: TUblWriter; const AName: string; AList: TList<string>); static;
+    class procedure WriteWrapped(AWriter: TUblWriter; const AWrapper, AName, AValue: string); static;
+    class procedure Require(AIssues: TList<TUblIssue>; const AValue, APath: string); static;
+    class procedure RequirePart(AIssues: TList<TUblIssue>; APart: TUblPart; const APath: string); static;
+    /// <summary>Checks an optional part only when it carries data, by the writer's own rule.</summary>
+    class procedure CheckOptional(AIssues: TList<TUblIssue>; APart: TUblPart; const APath: string); static;
+    class procedure CheckList<T: TUblPart>(AIssues: TList<TUblIssue>; AList: TObjectList<T>;
+      const APath: string); static;
+  public
+    constructor Create; virtual;
+    procedure ToUbl(AWriter: TUblWriter; const AName: string); virtual; abstract;
+    procedure FromUbl(AReader: TUblReader); virtual; abstract;
+    /// <summary>True when ToUbl would write anything that carries data.</summary>
+    function HasData: Boolean;
+    /// <summary>Adds an error for every XSD-required field left empty under APath.</summary>
+    procedure CheckRequired(AIssues: TList<TUblIssue>; const APath: string); virtual;
+  end;
+
+  TUblParty = class;
+
+  TUblAddress = class(TUblPart)
+  private
+    FID, FRoom, FStreetName, FBlockName, FBuildingName, FBuildingNumber: string;
+    FCitySubdivisionName, FCityName, FPostalZone, FRegion, FDistrict, FCountry: string;
+  public
+    procedure ToUbl(AWriter: TUblWriter; const AName: string); override;
+    procedure FromUbl(AReader: TUblReader); override;
+    procedure CheckRequired(AIssues: TList<TUblIssue>; const APath: string); override;
+    property ID: string read FID write FID;
+    property Room: string read FRoom write FRoom;
+    property StreetName: string read FStreetName write FStreetName;
+    property BlockName: string read FBlockName write FBlockName;
+    property BuildingName: string read FBuildingName write FBuildingName;
+    property BuildingNumber: string read FBuildingNumber write FBuildingNumber;
+    property CitySubdivisionName: string read FCitySubdivisionName write FCitySubdivisionName;
+    property CityName: string read FCityName write FCityName;
+    property PostalZone: string read FPostalZone write FPostalZone;
+    property Region: string read FRegion write FRegion;
+    property District: string read FDistrict write FDistrict;
+    /// <summary>cac:Country/cbc:Name</summary>
+    property Country: string read FCountry write FCountry;
+  end;
+
+  TUblContact = class(TUblPart)
+  private
+    FTelephone, FTelefax, FElectronicMail: string;
+  public
+    procedure ToUbl(AWriter: TUblWriter; const AName: string); override;
+    procedure FromUbl(AReader: TUblReader); override;
+    property Telephone: string read FTelephone write FTelephone;
+    property Telefax: string read FTelefax write FTelefax;
+    property ElectronicMail: string read FElectronicMail write FElectronicMail;
+  end;
+
+  TUblFinancialAccount = class(TUblPart)
+  private
+    FID, FCurrencyCode, FPaymentNote, FFinancialInstitutionBranch, FFinancialInstitution: string;
+    procedure ReadBranch(AReader: TUblReader);
+  public
+    procedure ToUbl(AWriter: TUblWriter; const AName: string); override;
+    procedure FromUbl(AReader: TUblReader); override;
+    procedure CheckRequired(AIssues: TList<TUblIssue>; const APath: string); override;
+    property ID: string read FID write FID;
+    property CurrencyCode: string read FCurrencyCode write FCurrencyCode;
+    property PaymentNote: string read FPaymentNote write FPaymentNote;
+    /// <summary>cac:FinancialInstitutionBranch/cbc:Name</summary>
+    property FinancialInstitutionBranch: string read FFinancialInstitutionBranch write FFinancialInstitutionBranch;
+    /// <summary>cac:FinancialInstitutionBranch/cac:FinancialInstitution/cbc:Name</summary>
+    property FinancialInstitution: string read FFinancialInstitution write FFinancialInstitution;
+  end;
+
+  TUblAttachment = class(TUblPart)
+  private
+    FEmbeddedDocumentBinaryObject, FMimeCode, FEncodingCode, FCharacterSetCode, FFilename: string;
+  public
+    procedure ToUbl(AWriter: TUblWriter; const AName: string); override;
+    procedure FromUbl(AReader: TUblReader); override;
+    /// <summary>Base64 text, kept as is.</summary>
+    property EmbeddedDocumentBinaryObject: string read FEmbeddedDocumentBinaryObject
+      write FEmbeddedDocumentBinaryObject;
+    property MimeCode: string read FMimeCode write FMimeCode;
+    property EncodingCode: string read FEncodingCode write FEncodingCode;
+    property CharacterSetCode: string read FCharacterSetCode write FCharacterSetCode;
+    property Filename: string read FFilename write FFilename;
+  end;
+
+  TUblDocumentReference = class(TUblPart)
+  private
+    FID, FIDSchemeID, FDocumentTypeCode, FDocumentType: string;
+    FIssueDate: TDate;
+    FDocumentDescription: TList<string>;
+    FAttachment: TUblAttachment;
+    FIssuerParty: TUblParty;
+    function GetAttachment: TUblAttachment;
+    function GetIssuerParty: TUblParty;
+  public
+    constructor Create; override;
+    destructor Destroy; override;
+    procedure ToUbl(AWriter: TUblWriter; const AName: string); override;
+    procedure FromUbl(AReader: TUblReader); override;
+    procedure CheckRequired(AIssues: TList<TUblIssue>; const APath: string); override;
+    property ID: string read FID write FID;
+    property IDSchemeID: string read FIDSchemeID write FIDSchemeID;
+    property IssueDate: TDate read FIssueDate write FIssueDate;
+    property DocumentTypeCode: string read FDocumentTypeCode write FDocumentTypeCode;
+    property DocumentType: string read FDocumentType write FDocumentType;
+    property DocumentDescription: TList<string> read FDocumentDescription;
+    property Attachment: TUblAttachment read GetAttachment;
+    property IssuerParty: TUblParty read GetIssuerParty;
+  end;
+
+  TUblPeriod = class(TUblPart)
+  private
+    FStartDate, FEndDate: TDate;
+    FStartTime, FEndTime: string;
+  public
+    procedure ToUbl(AWriter: TUblWriter; const AName: string); override;
+    procedure FromUbl(AReader: TUblReader); override;
+    property StartDate: TDate read FStartDate write FStartDate;
+    property StartTime: string read FStartTime write FStartTime;
+    property EndDate: TDate read FEndDate write FEndDate;
+    property EndTime: string read FEndTime write FEndTime;
+  end;
+
+  TUblExchangeRate = class(TUblPart)
+  private
+    FSourceCurrencyCode, FTargetCurrencyCode: string;
+    FCalculationRate: Double;
+  public
+    procedure ToUbl(AWriter: TUblWriter; const AName: string); override;
+    procedure FromUbl(AReader: TUblReader); override;
+    procedure CheckRequired(AIssues: TList<TUblIssue>; const APath: string); override;
+    property SourceCurrencyCode: string read FSourceCurrencyCode write FSourceCurrencyCode;
+    property TargetCurrencyCode: string read FTargetCurrencyCode write FTargetCurrencyCode;
+    property CalculationRate: Double read FCalculationRate write FCalculationRate;
+  end;
+
+  TUblAllowanceCharge = class(TUblPart)
+  private
+    FChargeIndicator: Boolean;
+    FAllowanceChargeReason: string;
+    FMultiplierFactorNumeric: TUblOptNumber;
+    FAmount: Currency;
+    FBaseAmount: TUblOptAmount;
+  public
+    procedure ToUbl(AWriter: TUblWriter; const AName: string); override;
+    procedure FromUbl(AReader: TUblReader); override;
+    property ChargeIndicator: Boolean read FChargeIndicator write FChargeIndicator;
+    property AllowanceChargeReason: string read FAllowanceChargeReason write FAllowanceChargeReason;
+    property MultiplierFactorNumeric: TUblOptNumber read FMultiplierFactorNumeric write FMultiplierFactorNumeric;
+    property Amount: Currency read FAmount write FAmount;
+    property BaseAmount: TUblOptAmount read FBaseAmount write FBaseAmount;
+  end;
+
+  TUblTaxSubtotal = class(TUblPart)
+  private
+    FTaxableAmount: TUblOptAmount;
+    FTaxAmount: Currency;
+    FCalculationSequenceNumeric: TUblOptNumber;
+    FPercent: TUblOptNumber;
+    FPerUnitAmount: TUblOptAmount;
+    FTaxExemptionReasonCode, FTaxExemptionReason, FTaxSchemeName, FTaxTypeCode: string;
+    procedure ReadCategory(AReader: TUblReader);
+    procedure ReadScheme(AReader: TUblReader);
+  public
+    procedure ToUbl(AWriter: TUblWriter; const AName: string); override;
+    procedure FromUbl(AReader: TUblReader); override;
+    property TaxableAmount: TUblOptAmount read FTaxableAmount write FTaxableAmount;
+    property TaxAmount: Currency read FTaxAmount write FTaxAmount;
+    property CalculationSequenceNumeric: TUblOptNumber read FCalculationSequenceNumeric
+      write FCalculationSequenceNumeric;
+    property Percent: TUblOptNumber read FPercent write FPercent;
+    property PerUnitAmount: TUblOptAmount read FPerUnitAmount write FPerUnitAmount;
+    property TaxExemptionReasonCode: string read FTaxExemptionReasonCode write FTaxExemptionReasonCode;
+    property TaxExemptionReason: string read FTaxExemptionReason write FTaxExemptionReason;
+    /// <summary>cac:TaxCategory/cac:TaxScheme/cbc:Name</summary>
+    property TaxSchemeName: string read FTaxSchemeName write FTaxSchemeName;
+    /// <summary>cac:TaxCategory/cac:TaxScheme/cbc:TaxTypeCode</summary>
+    property TaxTypeCode: string read FTaxTypeCode write FTaxTypeCode;
+  end;
+
+  TUblTaxTotal = class(TUblPart)
+  private
+    FTaxAmount: Currency;
+    FTaxSubtotal: TObjectList<TUblTaxSubtotal>;
+  public
+    constructor Create; override;
+    destructor Destroy; override;
+    procedure ToUbl(AWriter: TUblWriter; const AName: string); override;
+    procedure FromUbl(AReader: TUblReader); override;
+    procedure CheckRequired(AIssues: TList<TUblIssue>; const APath: string); override;
+    property TaxAmount: Currency read FTaxAmount write FTaxAmount;
+    property TaxSubtotal: TObjectList<TUblTaxSubtotal> read FTaxSubtotal;
+  end;
+
+  /// <summary>LegalMonetaryTotal; always written, a zero total is legitimate.</summary>
+  TUblMonetaryTotal = class(TUblPart)
+  private
+    FLineExtensionAmount, FTaxExclusiveAmount, FTaxInclusiveAmount, FPayableAmount: Currency;
+    FAllowanceTotalAmount, FChargeTotalAmount: TUblOptAmount;
+  public
+    procedure ToUbl(AWriter: TUblWriter; const AName: string); override;
+    procedure FromUbl(AReader: TUblReader); override;
+    property LineExtensionAmount: Currency read FLineExtensionAmount write FLineExtensionAmount;
+    property TaxExclusiveAmount: Currency read FTaxExclusiveAmount write FTaxExclusiveAmount;
+    property TaxInclusiveAmount: Currency read FTaxInclusiveAmount write FTaxInclusiveAmount;
+    property AllowanceTotalAmount: TUblOptAmount read FAllowanceTotalAmount write FAllowanceTotalAmount;
+    property ChargeTotalAmount: TUblOptAmount read FChargeTotalAmount write FChargeTotalAmount;
+    property PayableAmount: Currency read FPayableAmount write FPayableAmount;
+  end;
+
+  TUblPaymentMeans = class(TUblPart)
+  private
+    FPaymentMeansCode: string;
+    FPayeeFinancialAccount: TUblFinancialAccount;
+    function GetPayeeFinancialAccount: TUblFinancialAccount;
+  public
+    destructor Destroy; override;
+    procedure ToUbl(AWriter: TUblWriter; const AName: string); override;
+    procedure FromUbl(AReader: TUblReader); override;
+    procedure CheckRequired(AIssues: TList<TUblIssue>; const APath: string); override;
+    property PaymentMeansCode: string read FPaymentMeansCode write FPaymentMeansCode;
+    property PayeeFinancialAccount: TUblFinancialAccount read GetPayeeFinancialAccount;
+  end;
+
+  TUblPaymentTerms = class(TUblPart)
+  private
+    FNote: string;
+    FPaymentDueDate: TDate;
+  public
+    procedure ToUbl(AWriter: TUblWriter; const AName: string); override;
+    procedure FromUbl(AReader: TUblReader); override;
+    property Note: string read FNote write FNote;
+    property PaymentDueDate: TDate read FPaymentDueDate write FPaymentDueDate;
+  end;
+
+  TUblSignature = class(TUblPart)
+  private
+    FID, FIDSchemeID, FExternalReferenceURI: string;
+    FSignatoryParty: TUblParty;
+    function GetSignatoryParty: TUblParty;
+    procedure ReadAttachment(AReader: TUblReader);
+  public
+    destructor Destroy; override;
+    procedure ToUbl(AWriter: TUblWriter; const AName: string); override;
+    procedure FromUbl(AReader: TUblReader); override;
+    procedure CheckRequired(AIssues: TList<TUblIssue>; const APath: string); override;
+    property ID: string read FID write FID;
+    property IDSchemeID: string read FIDSchemeID write FIDSchemeID;
+    property SignatoryParty: TUblParty read GetSignatoryParty;
+    /// <summary>cac:DigitalSignatureAttachment/cac:ExternalReference/cbc:URI</summary>
+    property ExternalReferenceURI: string read FExternalReferenceURI write FExternalReferenceURI;
+  end;
+
+  TUblPerson = class(TUblPart)
+  private
+    FFirstName, FFamilyName, FTitle, FMiddleName, FNationalityID: string;
+    FFinancialAccount: TUblFinancialAccount;
+    FIdentityDocumentReference: TUblDocumentReference;
+    function GetFinancialAccount: TUblFinancialAccount;
+    function GetIdentityDocumentReference: TUblDocumentReference;
+  public
+    destructor Destroy; override;
+    procedure ToUbl(AWriter: TUblWriter; const AName: string); override;
+    procedure FromUbl(AReader: TUblReader); override;
+    procedure CheckRequired(AIssues: TList<TUblIssue>; const APath: string); override;
+    property FirstName: string read FFirstName write FFirstName;
+    property FamilyName: string read FFamilyName write FFamilyName;
+    property Title: string read FTitle write FTitle;
+    property MiddleName: string read FMiddleName write FMiddleName;
+    property NationalityID: string read FNationalityID write FNationalityID;
+    property FinancialAccount: TUblFinancialAccount read GetFinancialAccount;
+    property IdentityDocumentReference: TUblDocumentReference read GetIdentityDocumentReference;
+  end;
+
+  TUblCorporateRegistrationScheme = class(TUblPart)
+  private
+    FID, FName: string;
+    FJurisdictionRegionAddress: TObjectList<TUblAddress>;
+  public
+    constructor Create; override;
+    destructor Destroy; override;
+    procedure ToUbl(AWriter: TUblWriter; const AName: string); override;
+    procedure FromUbl(AReader: TUblReader); override;
+    property ID: string read FID write FID;
+    property Name: string read FName write FName;
+    property JurisdictionRegionAddress: TObjectList<TUblAddress> read FJurisdictionRegionAddress;
+  end;
+
+  TUblPartyLegalEntity = class(TUblPart)
+  private
+    FRegistrationName, FCompanyID: string;
+    FCorporateRegistrationScheme: TUblCorporateRegistrationScheme;
+    FHeadOfficeParty: TUblParty;
+    function GetCorporateRegistrationScheme: TUblCorporateRegistrationScheme;
+    function GetHeadOfficeParty: TUblParty;
+  public
+    destructor Destroy; override;
+    procedure ToUbl(AWriter: TUblWriter; const AName: string); override;
+    procedure FromUbl(AReader: TUblReader); override;
+    property RegistrationName: string read FRegistrationName write FRegistrationName;
+    property CompanyID: string read FCompanyID write FCompanyID;
+    property CorporateRegistrationScheme: TUblCorporateRegistrationScheme read GetCorporateRegistrationScheme;
+    property HeadOfficeParty: TUblParty read GetHeadOfficeParty;
+  end;
+
+  TUblParty = class(TUblPart)
+  private
+    FWebsiteURI, FPartyName, FPartyTaxScheme: string;
+    FPartyIdentification: TList<TUblId>;
+    FPostalAddress: TUblAddress;
+    FPartyLegalEntity: TObjectList<TUblPartyLegalEntity>;
+    FContact: TUblContact;
+    FPerson: TUblPerson;
+    FAgentParty: TUblParty;
+    function GetPostalAddress: TUblAddress;
+    function GetContact: TUblContact;
+    function GetPerson: TUblPerson;
+    function GetAgentParty: TUblParty;
+    procedure ReadIdentification(AReader: TUblReader);
+    procedure ReadTaxScheme(AReader: TUblReader);
+    function ReadGroup(AReader: TUblReader): Boolean;
+  public
+    constructor Create; override;
+    destructor Destroy; override;
+    procedure ToUbl(AWriter: TUblWriter; const AName: string); override;
+    procedure FromUbl(AReader: TUblReader); override;
+    procedure CheckRequired(AIssues: TList<TUblIssue>; const APath: string); override;
+    function Id(const ASchemeID, AValue: string): TUblParty;
+    function Vkn(const AValue: string): TUblParty;
+    function Tckn(const AValue: string): TUblParty;
+    function Name(const AValue: string): TUblParty;
+    function TaxOffice(const AValue: string): TUblParty;
+    function Address(const AStreet, ACitySubdivision, ACity, ACountry: string;
+      const APostalZone: string = ''): TUblParty;
+    function PersonName(const AFirstName, AFamilyName: string): TUblParty;
+    function Phone(const AValue: string): TUblParty;
+    function Email(const AValue: string): TUblParty;
+    property WebsiteURI: string read FWebsiteURI write FWebsiteURI;
+    property PartyIdentification: TList<TUblId> read FPartyIdentification;
+    /// <summary>cac:PartyName/cbc:Name</summary>
+    property PartyName: string read FPartyName write FPartyName;
+    property PostalAddress: TUblAddress read GetPostalAddress;
+    /// <summary>cac:PartyTaxScheme/cac:TaxScheme/cbc:Name (tax office)</summary>
+    property PartyTaxScheme: string read FPartyTaxScheme write FPartyTaxScheme;
+    property PartyLegalEntity: TObjectList<TUblPartyLegalEntity> read FPartyLegalEntity;
+    property Contact: TUblContact read GetContact;
+    property Person: TUblPerson read GetPerson;
+    property AgentParty: TUblParty read GetAgentParty;
+  end;
+
+  TUblPackage = class(TUblPart)
+  private
+    FID, FPackagingTypeCode: string;
+    FQuantity: TUblOptNumber;
+  public
+    procedure ToUbl(AWriter: TUblWriter; const AName: string); override;
+    procedure FromUbl(AReader: TUblReader); override;
+    property ID: string read FID write FID;
+    property Quantity: TUblOptNumber read FQuantity write FQuantity;
+    property PackagingTypeCode: string read FPackagingTypeCode write FPackagingTypeCode;
+  end;
+
+  TUblTransportHandlingUnit = class(TUblPart)
+  private
+    FActualPackage: TObjectList<TUblPackage>;
+  public
+    constructor Create; override;
+    destructor Destroy; override;
+    procedure ToUbl(AWriter: TUblWriter; const AName: string); override;
+    procedure FromUbl(AReader: TUblReader); override;
+    property ActualPackage: TObjectList<TUblPackage> read FActualPackage;
+  end;
+
+  TUblShipment = class(TUblPart)
+  private
+    FID, FGrossWeightMeasureUnitCode, FNetWeightMeasureUnitCode: string;
+    FGrossWeightMeasure, FNetWeightMeasure, FTotalTransportHandlingUnitQuantity: TUblOptNumber;
+    FInsuranceValueAmount, FDeclaredForCarriageValueAmount: TUblOptAmount;
+    FGoodsItem, FShipmentStage: TList<string>;
+    FTransportHandlingUnit: TObjectList<TUblTransportHandlingUnit>;
+    function ReadMeasure(AReader: TUblReader): Boolean;
+  public
+    constructor Create; override;
+    destructor Destroy; override;
+    procedure ToUbl(AWriter: TUblWriter; const AName: string); override;
+    procedure FromUbl(AReader: TUblReader); override;
+    procedure CheckRequired(AIssues: TList<TUblIssue>; const APath: string); override;
+    property ID: string read FID write FID;
+    property GrossWeightMeasure: TUblOptNumber read FGrossWeightMeasure write FGrossWeightMeasure;
+    property GrossWeightMeasureUnitCode: string read FGrossWeightMeasureUnitCode write FGrossWeightMeasureUnitCode;
+    property NetWeightMeasure: TUblOptNumber read FNetWeightMeasure write FNetWeightMeasure;
+    property NetWeightMeasureUnitCode: string read FNetWeightMeasureUnitCode write FNetWeightMeasureUnitCode;
+    property TotalTransportHandlingUnitQuantity: TUblOptNumber read FTotalTransportHandlingUnitQuantity
+      write FTotalTransportHandlingUnitQuantity;
+    property InsuranceValueAmount: TUblOptAmount read FInsuranceValueAmount write FInsuranceValueAmount;
+    property DeclaredForCarriageValueAmount: TUblOptAmount read FDeclaredForCarriageValueAmount
+      write FDeclaredForCarriageValueAmount;
+    /// <summary>cac:GoodsItem/cbc:RequiredCustomsID (GTİP)</summary>
+    property GoodsItem: TList<string> read FGoodsItem;
+    /// <summary>cac:ShipmentStage/cbc:TransportModeCode</summary>
+    property ShipmentStage: TList<string> read FShipmentStage;
+    property TransportHandlingUnit: TObjectList<TUblTransportHandlingUnit> read FTransportHandlingUnit;
+  end;
+
+  TUblDelivery = class(TUblPart)
+  private
+    FDeliveryAddress: TUblAddress;
+    FCarrierParty: TUblParty;
+    FDeliveryTerms: TList<TUblId>;
+    FShipment: TUblShipment;
+    function GetDeliveryAddress: TUblAddress;
+    function GetCarrierParty: TUblParty;
+    function GetShipment: TUblShipment;
+  public
+    constructor Create; override;
+    destructor Destroy; override;
+    procedure ToUbl(AWriter: TUblWriter; const AName: string); override;
+    procedure FromUbl(AReader: TUblReader); override;
+    procedure CheckRequired(AIssues: TList<TUblIssue>; const APath: string); override;
+    property DeliveryAddress: TUblAddress read GetDeliveryAddress;
+    property CarrierParty: TUblParty read GetCarrierParty;
+    /// <summary>cac:DeliveryTerms/cbc:ID[@schemeID]</summary>
+    property DeliveryTerms: TList<TUblId> read FDeliveryTerms;
+    property Shipment: TUblShipment read GetShipment;
+  end;
+
+  TUblItemInstance = class(TUblPart)
+  private
+    FProductTraceID, FSerialID: string;
+  public
+    procedure ToUbl(AWriter: TUblWriter; const AName: string); override;
+    procedure FromUbl(AReader: TUblReader); override;
+    property ProductTraceID: string read FProductTraceID write FProductTraceID;
+    property SerialID: string read FSerialID write FSerialID;
+  end;
+
+  TUblItem = class(TUblPart)
+  private
+    FDescription, FName, FBrandName, FModelName: string;
+    FBuyersItemIdentification, FSellersItemIdentification: string;
+    FAdditionalItemIdentification: TList<TUblId>;
+    FCommodityClassification: TList<string>;
+    FItemInstance: TObjectList<TUblItemInstance>;
+    procedure ReadIdentification(AReader: TUblReader);
+  public
+    constructor Create; override;
+    destructor Destroy; override;
+    procedure ToUbl(AWriter: TUblWriter; const AName: string); override;
+    procedure FromUbl(AReader: TUblReader); override;
+    procedure CheckRequired(AIssues: TList<TUblIssue>; const APath: string); override;
+    property Description: string read FDescription write FDescription;
+    property Name: string read FName write FName;
+    property BrandName: string read FBrandName write FBrandName;
+    property ModelName: string read FModelName write FModelName;
+    /// <summary>cac:BuyersItemIdentification/cbc:ID</summary>
+    property BuyersItemIdentification: string read FBuyersItemIdentification write FBuyersItemIdentification;
+    /// <summary>cac:SellersItemIdentification/cbc:ID (stock code)</summary>
+    property SellersItemIdentification: string read FSellersItemIdentification write FSellersItemIdentification;
+    property AdditionalItemIdentification: TList<TUblId> read FAdditionalItemIdentification;
+    /// <summary>cac:CommodityClassification/cbc:ItemClassificationCode</summary>
+    property CommodityClassification: TList<string> read FCommodityClassification;
+    property ItemInstance: TObjectList<TUblItemInstance> read FItemInstance;
+  end;
+
+  TUblOrderReference = class(TUblPart)
+  private
+    FID, FSalesOrderID, FOrderTypeCode: string;
+    FIssueDate: TDate;
+  public
+    procedure ToUbl(AWriter: TUblWriter; const AName: string); override;
+    procedure FromUbl(AReader: TUblReader); override;
+    procedure CheckRequired(AIssues: TList<TUblIssue>; const APath: string); override;
+    property ID: string read FID write FID;
+    property SalesOrderID: string read FSalesOrderID write FSalesOrderID;
+    property IssueDate: TDate read FIssueDate write FIssueDate;
+    property OrderTypeCode: string read FOrderTypeCode write FOrderTypeCode;
+  end;
+
+const
+  UblNsCac = 'urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2';
+  UblNsCbc = 'urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2';
+  UblNsExt = 'urn:oasis:names:specification:ubl:schema:xsd:CommonExtensionComponents-2';
+
+resourcestring
+  SUblRequired = 'Zorunlu alan boş';
+  SUblUnknownElement = 'Bilinmeyen eleman: %s';
+  SUblBadValue = '%s: değer okunamadı (%s)';
+  SUblParse = 'UBL belgesi okunamadı: %s';
+  SUblRoot = 'Kök eleman %s değil: %s';
+  SUblControlChar = 'Metinde XML''e yazılamayan kontrol karakteri var (#%d)';
+  SUblFrame = 'UBL yazıcısında kapatılacak eleman yok';
+
+implementation
+
+uses
+  System.Math, Xml.omnixmldom;
+
+{ TUblIssue }
+
+class function TUblIssue.Error(const APath, AMessage: string): TUblIssue;
+begin
+  Result.Severity := usError;
+  Result.Path := APath;
+  Result.Message := AMessage;
+end;
+
+class function TUblIssue.Warning(const APath, AMessage: string): TUblIssue;
+begin
+  Result.Severity := usWarning;
+  Result.Path := APath;
+  Result.Message := AMessage;
+end;
+
+{ TUblOptAmount }
+
+class operator TUblOptAmount.Initialize(out ADest: TUblOptAmount);
+begin
+  ADest.Value := 0;
+  ADest.Assigned := False;
+end;
+
+class operator TUblOptAmount.Implicit(AValue: Currency): TUblOptAmount;
+begin
+  Result.Value := AValue;
+  Result.Assigned := True;
+end;
+
+class function TUblOptAmount.Empty: TUblOptAmount;
+begin
+  Result.Value := 0;
+  Result.Assigned := False;
+end;
+
+{ TUblOptNumber }
+
+class operator TUblOptNumber.Initialize(out ADest: TUblOptNumber);
+begin
+  ADest.Value := 0;
+  ADest.Assigned := False;
+end;
+
+class operator TUblOptNumber.Implicit(AValue: Double): TUblOptNumber;
+begin
+  Result.Value := AValue;
+  Result.Assigned := True;
+end;
+
+class function TUblOptNumber.Empty: TUblOptNumber;
+begin
+  Result.Value := 0;
+  Result.Assigned := False;
+end;
+
+{ TUblId }
+
+class function TUblId.Make(const AValue, ASchemeID: string): TUblId;
+begin
+  Result.Value := AValue;
+  Result.SchemeID := ASchemeID;
+end;
+
+{ TUblMath }
+
+class function TUblMath.Round2(AValue: Double): Currency;
+var
+  LEighth, LCents: Double;
+begin
+  // Step 1 removes binary noise (1.005 is stored as 1.00499999...); step 2 is half away from zero.
+  LEighth := Int(Abs(AValue) * 1E8 + 0.5);
+  LCents := Int(LEighth / 1E6 + 0.5);
+  Result := Sign(AValue) * LCents / 100;
+end;
+
+class function TUblMath.CurrencyText(AValue: Currency): string;
+var
+  LLen: Integer;
+begin
+  Result := CurrToStrF(AValue, ffFixed, 4, TFormatSettings.Invariant);
+  LLen := Length(Result);
+  while (LLen > 0) and (Result[LLen] = '0') and (Pos('.', Result) < LLen - 2) do
+    Dec(LLen);
+  SetLength(Result, LLen);
+end;
+
+class function TUblMath.NumberText(AValue: Double): string;
+var
+  LLen: Integer;
+begin
+  Result := FloatToStrF(AValue, ffFixed, 15, 8, TFormatSettings.Invariant);
+  if Pos('.', Result) = 0 then
+    Exit;
+  LLen := Length(Result);
+  while Result[LLen] = '0' do
+    Dec(LLen);
+  if Result[LLen] = '.' then
+    Dec(LLen);
+  SetLength(Result, LLen);
+  if Result = '-0' then
+    Result := '0';
+end;
+
+class function TUblMath.HasMoreDecimals(AValue: Currency; ADecimals: Integer): Boolean;
+const
+  CScale: array[0..4] of Int64 = (10000, 1000, 100, 10, 1);
+var
+  LRaw: Int64;
+begin
+  // Currency is an Int64 scaled by 10000; the remainder tells the decimals exactly.
+  LRaw := PInt64(@AValue)^;
+  Result := (LRaw mod CScale[EnsureRange(ADecimals, 0, 4)]) <> 0;
+end;
+
+class function TUblMath.DateText(AValue: TDate): string;
+begin
+  Result := FormatDateTime('yyyy"-"mm"-"dd', AValue);
+end;
+
+{ TUblCodes }
+
+class function TUblCodes.Contains(const AList, ACode: string): Boolean;
+begin
+  Result := (ACode <> '') and (Pos(',' + ACode + ',', AList) > 0);
+end;
+
+{ TUblWriter }
+
+constructor TUblWriter.Create(const ACurrency: string);
+begin
+  inherited Create;
+  FCurrency := ACurrency;
+  FText := TStringBuilder.Create;
+end;
+
+destructor TUblWriter.Destroy;
+begin
+  FText.Free;
+  inherited;
+end;
+
+class function TUblWriter.Escape(const AValue: string): string;
+var
+  LBuilder: TStringBuilder;
+  LChar: Char;
+begin
+  LBuilder := TStringBuilder.Create(Length(AValue) + 8);
+  try
+    for LChar in AValue do
+      case LChar of
+        '&': LBuilder.Append('&amp;');
+        '<': LBuilder.Append('&lt;');
+        '>': LBuilder.Append('&gt;');
+        '"': LBuilder.Append('&quot;');
+        #13: LBuilder.Append('&#13;');
+        #9, #10: LBuilder.Append(LChar);
+        #0..#8, #11, #12, #14..#31: raise EUblError.CreateResFmt(@SUblControlChar, [Ord(LChar)]);
+      else
+        LBuilder.Append(LChar);
+      end;
+    Result := LBuilder.ToString;
+  finally
+    LBuilder.Free;
+  end;
+end;
+
+procedure TUblWriter.Push(const AName: string; AOptional: Boolean);
+begin
+  if FCount = Length(FFrames) then
+    SetLength(FFrames, FCount + 16);
+  FFrames[FCount].StartPos := FText.Length;
+  FFrames[FCount].Name := AName;
+  FFrames[FCount].Optional := AOptional;
+  FFrames[FCount].HasData := False;
+  Inc(FCount);
+  FText.Append('<').Append(AName).Append('>');
+end;
+
+procedure TUblWriter.MarkData;
+begin
+  if FCount > 0 then
+    FFrames[FCount - 1].HasData := True;
+end;
+
+procedure TUblWriter.BeginDocument(const ARoot, ANamespace: string);
+begin
+  FText.Clear;
+  FCount := 0;
+  FText.Append('<?xml version="1.0" encoding="UTF-8"?>');
+  Push(ARoot, False);
+  FText.Length := FText.Length - 1;
+  FText.Append(' xmlns="').Append(ANamespace).Append('"')
+    .Append(' xmlns:cac="').Append(UblNsCac).Append('"')
+    .Append(' xmlns:cbc="').Append(UblNsCbc).Append('"')
+    .Append(' xmlns:ext="').Append(UblNsExt).Append('">');
+end;
+
+function TUblWriter.EndDocument: UTF8String;
+begin
+  while FCount > 0 do
+    Close;
+  Result := UTF8Encode(FText.ToString);
+end;
+
+procedure TUblWriter.Open(const AName: string);
+begin
+  Push(AName, False);
+end;
+
+procedure TUblWriter.OpenOpt(const AName: string);
+begin
+  Push(AName, True);
+end;
+
+procedure TUblWriter.Close;
+var
+  LFrame: TFrame;
+begin
+  if FCount = 0 then
+    raise EUblError.CreateRes(@SUblFrame);
+  Dec(FCount);
+  LFrame := FFrames[FCount];
+  if LFrame.Optional and not LFrame.HasData then
+  begin
+    FText.Length := LFrame.StartPos;
+    Exit;
+  end;
+  FText.Append('</').Append(LFrame.Name).Append('>');
+  if LFrame.HasData then
+    MarkData;
+end;
+
+function TUblWriter.HasData: Boolean;
+begin
+  Result := (FCount > 0) and FFrames[FCount - 1].HasData;
+end;
+
+procedure TUblWriter.WriteLeaf(const AName, AValue: string; const AAttrs: array of string;
+  AHasData: Boolean);
+var
+  LIndex: Integer;
+begin
+  FText.Append('<').Append(AName);
+  LIndex := 0;
+  while LIndex < High(AAttrs) do
+  begin
+    if AAttrs[LIndex + 1] <> '' then
+      FText.Append(' ').Append(AAttrs[LIndex]).Append('="').Append(Escape(AAttrs[LIndex + 1])).Append('"');
+    Inc(LIndex, 2);
+  end;
+  if AValue = '' then
+    FText.Append('/>')
+  else
+    FText.Append('>').Append(Escape(AValue)).Append('</').Append(AName).Append('>');
+  if AHasData then
+    MarkData;
+end;
+
+procedure TUblWriter.Leaf(const AName, AValue: string);
+begin
+  if AValue <> '' then
+    WriteLeaf(AName, AValue, [], True);
+end;
+
+procedure TUblWriter.Leaf(const AName, AValue, AAttr, AAttrValue: string);
+begin
+  LeafAttrs(AName, AValue, [AAttr, AAttrValue]);
+end;
+
+procedure TUblWriter.LeafAttrs(const AName, AValue: string; const AAttrs: array of string);
+var
+  LIndex: Integer;
+  LHasData: Boolean;
+begin
+  LHasData := AValue <> '';
+  LIndex := 1;
+  while not LHasData and (LIndex <= High(AAttrs)) do
+  begin
+    LHasData := AAttrs[LIndex] <> '';
+    Inc(LIndex, 2);
+  end;
+  if LHasData then
+    WriteLeaf(AName, AValue, AAttrs, True);
+end;
+
+procedure TUblWriter.LeafReq(const AName, AValue: string);
+begin
+  WriteLeaf(AName, AValue, [], AValue <> '');
+end;
+
+procedure TUblWriter.LeafReq(const AName, AValue, AAttr, AAttrValue: string);
+begin
+  WriteLeaf(AName, AValue, [AAttr, AAttrValue], (AValue <> '') or (AAttrValue <> ''));
+end;
+
+procedure TUblWriter.Amount(const AName: string; AValue: Currency);
+begin
+  WriteLeaf(AName, TUblMath.CurrencyText(AValue), ['currencyID', FCurrency], AValue <> 0);
+end;
+
+procedure TUblWriter.OptAmount(const AName: string; const AValue: TUblOptAmount);
+begin
+  if AValue.Assigned then
+    WriteLeaf(AName, TUblMath.CurrencyText(AValue.Value), ['currencyID', FCurrency], True);
+end;
+
+procedure TUblWriter.AmountNumber(const AName: string; AValue: Double);
+begin
+  WriteLeaf(AName, TUblMath.NumberText(AValue), ['currencyID', FCurrency], AValue <> 0);
+end;
+
+procedure TUblWriter.Number(const AName: string; AValue: Double; const AUnitCode: string);
+begin
+  WriteLeaf(AName, TUblMath.NumberText(AValue), ['unitCode', AUnitCode], AValue <> 0);
+end;
+
+procedure TUblWriter.OptNumber(const AName: string; const AValue: TUblOptNumber; const AUnitCode: string);
+begin
+  if AValue.Assigned then
+    WriteLeaf(AName, TUblMath.NumberText(AValue.Value), ['unitCode', AUnitCode], True);
+end;
+
+procedure TUblWriter.Int(const AName: string; AValue: Integer);
+begin
+  WriteLeaf(AName, IntToStr(AValue), [], AValue <> 0);
+end;
+
+procedure TUblWriter.Date(const AName: string; AValue: TDate);
+begin
+  if AValue <> 0 then
+    WriteLeaf(AName, TUblMath.DateText(AValue), [], True);
+end;
+
+procedure TUblWriter.DateReq(const AName: string; AValue: TDate);
+begin
+  if AValue <> 0 then
+    WriteLeaf(AName, TUblMath.DateText(AValue), [], True)
+  else
+    WriteLeaf(AName, '', [], False);
+end;
+
+procedure TUblWriter.Bool(const AName: string; AValue: Boolean);
+const
+  CText: array[Boolean] of string = ('false', 'true');
+begin
+  WriteLeaf(AName, CText[AValue], [], False);
+end;
+
+{ TUblReader }
+
+class function TUblReader.Open(const AXml: UTF8String; const ARoot, ANamespace: string;
+  ALog: TStrings): TUblReader;
+var
+  LStream: TBytesStream;
+  LBytes: TBytes;
+  LRoot: IDOMElement;
+begin
+  // A private OmniXML document: the global DefaultDOMVendor is never touched (ADR-6.1).
+  Result.FDoc := GetDOM(sOmniXmlVendor).createDocument('', '', nil);
+  (Result.FDoc as IDOMParseOptions).preserveWhiteSpace := True;
+  SetLength(LBytes, Length(AXml));
+  if Length(AXml) > 0 then
+    Move(AXml[1], LBytes[0], Length(AXml));
+  LStream := TBytesStream.Create(LBytes);
+  try
+    if not (Result.FDoc as IDOMPersist).loadFromStream(LStream) then
+      raise EUblError.CreateResFmt(@SUblParse, [(Result.FDoc as IDOMParseError).reason]);
+  finally
+    LStream.Free;
+  end;
+  LRoot := Result.FDoc.documentElement;
+  if (LRoot = nil) or (LRoot.localName <> ARoot) or (LRoot.namespaceURI <> ANamespace) then
+    raise EUblError.CreateResFmt(@SUblRoot, [ARoot, CanonicalName(LRoot)]);
+  Result.FParent := LRoot;
+  Result.FCurrent := nil;
+  Result.FName := '';
+  Result.FPath := ARoot;
+  Result.FLog := ALog;
+  Result.FStarted := False;
+end;
+
+class function TUblReader.CanonicalName(const ANode: IDOMNode): string;
+var
+  LUri: string;
+begin
+  if ANode = nil then
+    Exit('');
+  LUri := ANode.namespaceURI;
+  if LUri = UblNsCbc then
+    Result := 'cbc:' + ANode.localName
+  else if LUri = UblNsCac then
+    Result := 'cac:' + ANode.localName
+  else if LUri = UblNsExt then
+    Result := 'ext:' + ANode.localName
+  else
+    Result := '{' + LUri + '}' + ANode.localName;
+end;
+
+function TUblReader.Next: Boolean;
+begin
+  if FStarted then
+    FCurrent := FCurrent.nextSibling
+  else
+    FCurrent := FParent.firstChild;
+  FStarted := True;
+  while (FCurrent <> nil) and (FCurrent.nodeType <> ELEMENT_NODE) do
+    FCurrent := FCurrent.nextSibling;
+  Result := FCurrent <> nil;
+  if Result then
+    FName := CanonicalName(FCurrent)
+  else
+    FName := '';
+end;
+
+function TUblReader.Name: string;
+begin
+  Result := FName;
+end;
+
+function TUblReader.Text: string;
+var
+  LChild: IDOMNode;
+begin
+  Result := '';
+  LChild := FCurrent.firstChild;
+  while LChild <> nil do
+  begin
+    if LChild.nodeType in [TEXT_NODE, CDATA_SECTION_NODE] then
+      Result := Result + LChild.nodeValue;
+    LChild := LChild.nextSibling;
+  end;
+end;
+
+function TUblReader.Attr(const AName: string): string;
+begin
+  Result := (FCurrent as IDOMElement).getAttribute(AName);
+end;
+
+function TUblReader.Clean: string;
+begin
+  // decimalCheck allows surrounding blanks and a comma thousands separator.
+  Result := StringReplace(Trim(Text), ',', '', [rfReplaceAll]);
+end;
+
+procedure TUblReader.Warn(const AReason: string);
+begin
+  if FLog <> nil then
+    FLog.Add(Format(SUblBadValue, [FPath + '/' + FName, AReason]));
+end;
+
+function TUblReader.AsCurrency: Currency;
+begin
+  Result := AsOptAmount.Value;
+end;
+
+function TUblReader.AsOptAmount: TUblOptAmount;
+var
+  LText: string;
+  LValue: Currency;
+begin
+  Result := TUblOptAmount.Empty;
+  LText := Clean;
+  if LText = '' then
+    Exit;
+  if TryStrToCurr(LText, LValue, TFormatSettings.Invariant) then
+    Result := LValue
+  else
+    Warn(Text);
+end;
+
+function TUblReader.AsDouble: Double;
+begin
+  Result := AsOptNumber.Value;
+end;
+
+function TUblReader.AsOptNumber: TUblOptNumber;
+var
+  LText: string;
+  LValue: Double;
+begin
+  Result := TUblOptNumber.Empty;
+  LText := Clean;
+  if LText = '' then
+    Exit;
+  if TryStrToFloat(LText, LValue, TFormatSettings.Invariant) then
+    Result := LValue
+  else
+    Warn(Text);
+end;
+
+function TUblReader.AsInteger: Integer;
+begin
+  Result := Round(AsDouble);
+end;
+
+function TUblReader.AsDate: TDate;
+var
+  LText: string;
+  LYear, LMonth, LDay: Integer;
+  LDate: TDateTime;
+begin
+  Result := 0;
+  LText := Trim(Text);
+  if LText = '' then
+    Exit;
+  if (Length(LText) >= 10) and TryStrToInt(Copy(LText, 1, 4), LYear) and
+    TryStrToInt(Copy(LText, 6, 2), LMonth) and TryStrToInt(Copy(LText, 9, 2), LDay) and
+    TryEncodeDate(LYear, LMonth, LDay, LDate) then
+    Result := LDate
+  else
+    Warn(LText);
+end;
+
+function TUblReader.AsBoolean: Boolean;
+var
+  LText: string;
+begin
+  LText := Trim(Text);
+  Result := SameText(LText, 'true') or (LText = '1');
+end;
+
+function TUblReader.Children: TUblReader;
+begin
+  Result := Self;
+  Result.FParent := FCurrent;
+  Result.FCurrent := nil;
+  Result.FName := '';
+  Result.FPath := FPath + '/' + FName;
+  Result.FStarted := False;
+end;
+
+function TUblReader.ChildText(const AName: string): string;
+var
+  LChild: TUblReader;
+begin
+  Result := '';
+  LChild := Children;
+  while LChild.Next do
+    if LChild.Name = AName then
+      Result := LChild.Text
+    else
+      LChild.Unknown;
+end;
+
+procedure TUblReader.Unknown;
+begin
+  if FLog <> nil then
+    FLog.Add(Format(SUblUnknownElement, [FPath + '/' + FName]));
+end;
+
+{ TUblPart }
+
+constructor TUblPart.Create;
+begin
+  inherited Create;
+end;
+
+class function TUblPart.Lazy<T>(var AField: T): T;
+begin
+  if AField = nil then
+    AField := T.Create;
+  Result := AField;
+end;
+
+class procedure TUblPart.WriteList<T>(AWriter: TUblWriter; const AName: string; AList: TObjectList<T>);
+var
+  LItem: T;
+begin
+  for LItem in AList do
+    LItem.ToUbl(AWriter, AName);
+end;
+
+class procedure TUblPart.ReadItem<T>(AList: TObjectList<T>; AReader: TUblReader);
+var
+  LItem: T;
+begin
+  LItem := T.Create;
+  AList.Add(LItem);
+  LItem.FromUbl(AReader.Children);
+end;
+
+class procedure TUblPart.WriteIds(AWriter: TUblWriter; const AName: string; AList: TList<TUblId>);
+var
+  LId: TUblId;
+begin
+  for LId in AList do
+  begin
+    AWriter.OpenOpt(AName);
+    AWriter.Leaf('cbc:ID', LId.Value, 'schemeID', LId.SchemeID);
+    AWriter.Close;
+  end;
+end;
+
+class procedure TUblPart.WriteTexts(AWriter: TUblWriter; const AName: string; AList: TList<string>);
+var
+  LText: string;
+begin
+  for LText in AList do
+    AWriter.Leaf(AName, LText);
+end;
+
+class procedure TUblPart.WriteWrapped(AWriter: TUblWriter; const AWrapper, AName, AValue: string);
+begin
+  AWriter.OpenOpt(AWrapper);
+  AWriter.Leaf(AName, AValue);
+  AWriter.Close;
+end;
+
+class procedure TUblPart.Require(AIssues: TList<TUblIssue>; const AValue, APath: string);
+begin
+  if Trim(AValue) = '' then
+    AIssues.Add(TUblIssue.Error(APath, SUblRequired));
+end;
+
+class procedure TUblPart.RequirePart(AIssues: TList<TUblIssue>; APart: TUblPart; const APath: string);
+begin
+  if APart = nil then
+    AIssues.Add(TUblIssue.Error(APath, SUblRequired))
+  else
+    APart.CheckRequired(AIssues, APath);
+end;
+
+function TUblPart.HasData: Boolean;
+var
+  LWriter: TUblWriter;
+begin
+  // One rule for "carries data": the writer's. A part touched only for reading reports False.
+  LWriter := TUblWriter.Create('');
+  try
+    LWriter.Open('probe');
+    ToUbl(LWriter, 'part');
+    Result := LWriter.HasData;
+  finally
+    LWriter.Free;
+  end;
+end;
+
+class procedure TUblPart.CheckOptional(AIssues: TList<TUblIssue>; APart: TUblPart; const APath: string);
+begin
+  if (APart <> nil) and APart.HasData then
+    APart.CheckRequired(AIssues, APath);
+end;
+
+class procedure TUblPart.CheckList<T>(AIssues: TList<TUblIssue>; AList: TObjectList<T>; const APath: string);
+var
+  LIndex: Integer;
+begin
+  for LIndex := 0 to AList.Count - 1 do
+    AList[LIndex].CheckRequired(AIssues, Format('%s[%d]', [APath, LIndex]));
+end;
+
+procedure TUblPart.CheckRequired(AIssues: TList<TUblIssue>; const APath: string);
+begin
+  // Most parts have no required field of their own.
+end;
+
+{ TUblAddress }
+
+procedure TUblAddress.ToUbl(AWriter: TUblWriter; const AName: string);
+begin
+  AWriter.OpenOpt(AName);
+  AWriter.Leaf('cbc:ID', FID);
+  AWriter.Leaf('cbc:Room', FRoom);
+  AWriter.Leaf('cbc:StreetName', FStreetName);
+  AWriter.Leaf('cbc:BlockName', FBlockName);
+  AWriter.Leaf('cbc:BuildingName', FBuildingName);
+  AWriter.Leaf('cbc:BuildingNumber', FBuildingNumber);
+  AWriter.LeafReq('cbc:CitySubdivisionName', FCitySubdivisionName);
+  AWriter.LeafReq('cbc:CityName', FCityName);
+  AWriter.Leaf('cbc:PostalZone', FPostalZone);
+  AWriter.Leaf('cbc:Region', FRegion);
+  AWriter.Leaf('cbc:District', FDistrict);
+  AWriter.OpenOpt('cac:Country');
+  AWriter.LeafReq('cbc:Name', FCountry);
+  AWriter.Close;
+  AWriter.Close;
+end;
+
+procedure TUblAddress.FromUbl(AReader: TUblReader);
+var
+  LName: string;
+begin
+  while AReader.Next do
+  begin
+    LName := AReader.Name;
+    if LName = 'cbc:ID' then FID := AReader.Text
+    else if LName = 'cbc:Room' then FRoom := AReader.Text
+    else if LName = 'cbc:StreetName' then FStreetName := AReader.Text
+    else if LName = 'cbc:BlockName' then FBlockName := AReader.Text
+    else if LName = 'cbc:BuildingName' then FBuildingName := AReader.Text
+    else if LName = 'cbc:BuildingNumber' then FBuildingNumber := AReader.Text
+    else if LName = 'cbc:CitySubdivisionName' then FCitySubdivisionName := AReader.Text
+    else if LName = 'cbc:CityName' then FCityName := AReader.Text
+    else if LName = 'cbc:PostalZone' then FPostalZone := AReader.Text
+    else if LName = 'cbc:Region' then FRegion := AReader.Text
+    else if LName = 'cbc:District' then FDistrict := AReader.Text
+    else if LName = 'cac:Country' then FCountry := AReader.ChildText('cbc:Name')
+    else AReader.Unknown;
+  end;
+end;
+
+procedure TUblAddress.CheckRequired(AIssues: TList<TUblIssue>; const APath: string);
+begin
+  Require(AIssues, FCitySubdivisionName, APath + '.CitySubdivisionName');
+  Require(AIssues, FCityName, APath + '.CityName');
+  Require(AIssues, FCountry, APath + '.Country');
+end;
+
+{ TUblContact }
+
+procedure TUblContact.ToUbl(AWriter: TUblWriter; const AName: string);
+begin
+  AWriter.OpenOpt(AName);
+  AWriter.Leaf('cbc:Telephone', FTelephone);
+  AWriter.Leaf('cbc:Telefax', FTelefax);
+  AWriter.Leaf('cbc:ElectronicMail', FElectronicMail);
+  AWriter.Close;
+end;
+
+procedure TUblContact.FromUbl(AReader: TUblReader);
+begin
+  while AReader.Next do
+    if AReader.Name = 'cbc:Telephone' then FTelephone := AReader.Text
+    else if AReader.Name = 'cbc:Telefax' then FTelefax := AReader.Text
+    else if AReader.Name = 'cbc:ElectronicMail' then FElectronicMail := AReader.Text
+    else AReader.Unknown;
+end;
+
+{ TUblFinancialAccount }
+
+procedure TUblFinancialAccount.ToUbl(AWriter: TUblWriter; const AName: string);
+begin
+  AWriter.OpenOpt(AName);
+  AWriter.LeafReq('cbc:ID', FID);
+  AWriter.Leaf('cbc:CurrencyCode', FCurrencyCode);
+  AWriter.Leaf('cbc:PaymentNote', FPaymentNote);
+  AWriter.OpenOpt('cac:FinancialInstitutionBranch');
+  AWriter.Leaf('cbc:Name', FFinancialInstitutionBranch);
+  WriteWrapped(AWriter, 'cac:FinancialInstitution', 'cbc:Name', FFinancialInstitution);
+  AWriter.Close;
+  AWriter.Close;
+end;
+
+procedure TUblFinancialAccount.ReadBranch(AReader: TUblReader);
+begin
+  while AReader.Next do
+    if AReader.Name = 'cbc:Name' then FFinancialInstitutionBranch := AReader.Text
+    else if AReader.Name = 'cac:FinancialInstitution' then FFinancialInstitution := AReader.ChildText('cbc:Name')
+    else AReader.Unknown;
+end;
+
+procedure TUblFinancialAccount.FromUbl(AReader: TUblReader);
+begin
+  while AReader.Next do
+    if AReader.Name = 'cbc:ID' then FID := AReader.Text
+    else if AReader.Name = 'cbc:CurrencyCode' then FCurrencyCode := AReader.Text
+    else if AReader.Name = 'cbc:PaymentNote' then FPaymentNote := AReader.Text
+    else if AReader.Name = 'cac:FinancialInstitutionBranch' then ReadBranch(AReader.Children)
+    else AReader.Unknown;
+end;
+
+procedure TUblFinancialAccount.CheckRequired(AIssues: TList<TUblIssue>; const APath: string);
+begin
+  Require(AIssues, FID, APath + '.ID');
+end;
+
+{ TUblAttachment }
+
+procedure TUblAttachment.ToUbl(AWriter: TUblWriter; const AName: string);
+begin
+  AWriter.OpenOpt(AName);
+  AWriter.LeafAttrs('cbc:EmbeddedDocumentBinaryObject', FEmbeddedDocumentBinaryObject,
+    ['mimeCode', FMimeCode, 'encodingCode', FEncodingCode, 'characterSetCode', FCharacterSetCode,
+     'filename', FFilename]);
+  AWriter.Close;
+end;
+
+procedure TUblAttachment.FromUbl(AReader: TUblReader);
+begin
+  while AReader.Next do
+    if AReader.Name = 'cbc:EmbeddedDocumentBinaryObject' then
+    begin
+      FEmbeddedDocumentBinaryObject := AReader.Text;
+      FMimeCode := AReader.Attr('mimeCode');
+      FEncodingCode := AReader.Attr('encodingCode');
+      FCharacterSetCode := AReader.Attr('characterSetCode');
+      FFilename := AReader.Attr('filename');
+    end
+    else
+      AReader.Unknown;
+end;
+
+{ TUblDocumentReference }
+
+constructor TUblDocumentReference.Create;
+begin
+  inherited;
+  FDocumentDescription := TList<string>.Create;
+end;
+
+destructor TUblDocumentReference.Destroy;
+begin
+  FIssuerParty.Free;
+  FAttachment.Free;
+  FDocumentDescription.Free;
+  inherited;
+end;
+
+function TUblDocumentReference.GetAttachment: TUblAttachment;
+begin
+  Result := Lazy<TUblAttachment>(FAttachment);
+end;
+
+function TUblDocumentReference.GetIssuerParty: TUblParty;
+begin
+  Result := Lazy<TUblParty>(FIssuerParty);
+end;
+
+procedure TUblDocumentReference.ToUbl(AWriter: TUblWriter; const AName: string);
+begin
+  AWriter.OpenOpt(AName);
+  AWriter.LeafReq('cbc:ID', FID, 'schemeID', FIDSchemeID);
+  AWriter.DateReq('cbc:IssueDate', FIssueDate);
+  AWriter.Leaf('cbc:DocumentTypeCode', FDocumentTypeCode);
+  AWriter.Leaf('cbc:DocumentType', FDocumentType);
+  WriteTexts(AWriter, 'cbc:DocumentDescription', FDocumentDescription);
+  if FAttachment <> nil then
+    FAttachment.ToUbl(AWriter, 'cac:Attachment');
+  if FIssuerParty <> nil then
+    FIssuerParty.ToUbl(AWriter, 'cac:IssuerParty');
+  AWriter.Close;
+end;
+
+procedure TUblDocumentReference.FromUbl(AReader: TUblReader);
+var
+  LName: string;
+begin
+  while AReader.Next do
+  begin
+    LName := AReader.Name;
+    if LName = 'cbc:ID' then
+    begin
+      FID := AReader.Text;
+      FIDSchemeID := AReader.Attr('schemeID');
+    end
+    else if LName = 'cbc:IssueDate' then FIssueDate := AReader.AsDate
+    else if LName = 'cbc:DocumentTypeCode' then FDocumentTypeCode := AReader.Text
+    else if LName = 'cbc:DocumentType' then FDocumentType := AReader.Text
+    else if LName = 'cbc:DocumentDescription' then FDocumentDescription.Add(AReader.Text)
+    else if LName = 'cac:Attachment' then Attachment.FromUbl(AReader.Children)
+    else if LName = 'cac:IssuerParty' then IssuerParty.FromUbl(AReader.Children)
+    else AReader.Unknown;
+  end;
+end;
+
+procedure TUblDocumentReference.CheckRequired(AIssues: TList<TUblIssue>; const APath: string);
+begin
+  Require(AIssues, FID, APath + '.ID');
+  if FIssueDate = 0 then
+    AIssues.Add(TUblIssue.Error(APath + '.IssueDate', SUblRequired));
+end;
+
+{ TUblPeriod }
+
+procedure TUblPeriod.ToUbl(AWriter: TUblWriter; const AName: string);
+begin
+  AWriter.OpenOpt(AName);
+  AWriter.Date('cbc:StartDate', FStartDate);
+  AWriter.Leaf('cbc:StartTime', FStartTime);
+  AWriter.Date('cbc:EndDate', FEndDate);
+  AWriter.Leaf('cbc:EndTime', FEndTime);
+  AWriter.Close;
+end;
+
+procedure TUblPeriod.FromUbl(AReader: TUblReader);
+begin
+  while AReader.Next do
+    if AReader.Name = 'cbc:StartDate' then FStartDate := AReader.AsDate
+    else if AReader.Name = 'cbc:StartTime' then FStartTime := AReader.Text
+    else if AReader.Name = 'cbc:EndDate' then FEndDate := AReader.AsDate
+    else if AReader.Name = 'cbc:EndTime' then FEndTime := AReader.Text
+    else AReader.Unknown;
+end;
+
+{ TUblExchangeRate }
+
+procedure TUblExchangeRate.ToUbl(AWriter: TUblWriter; const AName: string);
+begin
+  AWriter.OpenOpt(AName);
+  AWriter.LeafReq('cbc:SourceCurrencyCode', FSourceCurrencyCode);
+  AWriter.LeafReq('cbc:TargetCurrencyCode', FTargetCurrencyCode);
+  AWriter.Number('cbc:CalculationRate', FCalculationRate);
+  AWriter.Close;
+end;
+
+procedure TUblExchangeRate.FromUbl(AReader: TUblReader);
+begin
+  while AReader.Next do
+    if AReader.Name = 'cbc:SourceCurrencyCode' then FSourceCurrencyCode := AReader.Text
+    else if AReader.Name = 'cbc:TargetCurrencyCode' then FTargetCurrencyCode := AReader.Text
+    else if AReader.Name = 'cbc:CalculationRate' then FCalculationRate := AReader.AsDouble
+    else AReader.Unknown;
+end;
+
+procedure TUblExchangeRate.CheckRequired(AIssues: TList<TUblIssue>; const APath: string);
+begin
+  Require(AIssues, FSourceCurrencyCode, APath + '.SourceCurrencyCode');
+  Require(AIssues, FTargetCurrencyCode, APath + '.TargetCurrencyCode');
+  if FCalculationRate <= 0 then
+    AIssues.Add(TUblIssue.Error(APath + '.CalculationRate', SUblRequired));
+end;
+
+{ TUblAllowanceCharge }
+
+procedure TUblAllowanceCharge.ToUbl(AWriter: TUblWriter; const AName: string);
+begin
+  AWriter.OpenOpt(AName);
+  AWriter.Bool('cbc:ChargeIndicator', FChargeIndicator);
+  AWriter.Leaf('cbc:AllowanceChargeReason', FAllowanceChargeReason);
+  AWriter.OptNumber('cbc:MultiplierFactorNumeric', FMultiplierFactorNumeric);
+  AWriter.Amount('cbc:Amount', FAmount);
+  AWriter.OptAmount('cbc:BaseAmount', FBaseAmount);
+  AWriter.Close;
+end;
+
+procedure TUblAllowanceCharge.FromUbl(AReader: TUblReader);
+begin
+  while AReader.Next do
+    if AReader.Name = 'cbc:ChargeIndicator' then FChargeIndicator := AReader.AsBoolean
+    else if AReader.Name = 'cbc:AllowanceChargeReason' then FAllowanceChargeReason := AReader.Text
+    else if AReader.Name = 'cbc:MultiplierFactorNumeric' then FMultiplierFactorNumeric := AReader.AsOptNumber
+    else if AReader.Name = 'cbc:Amount' then FAmount := AReader.AsCurrency
+    else if AReader.Name = 'cbc:BaseAmount' then FBaseAmount := AReader.AsOptAmount
+    else AReader.Unknown;
+end;
+
+{ TUblTaxSubtotal }
+
+procedure TUblTaxSubtotal.ToUbl(AWriter: TUblWriter; const AName: string);
+begin
+  AWriter.OpenOpt(AName);
+  AWriter.OptAmount('cbc:TaxableAmount', FTaxableAmount);
+  AWriter.Amount('cbc:TaxAmount', FTaxAmount);
+  AWriter.OptNumber('cbc:CalculationSequenceNumeric', FCalculationSequenceNumeric);
+  AWriter.OptNumber('cbc:Percent', FPercent);
+  AWriter.OptAmount('cbc:PerUnitAmount', FPerUnitAmount);
+  AWriter.OpenOpt('cac:TaxCategory');
+  AWriter.Leaf('cbc:TaxExemptionReasonCode', FTaxExemptionReasonCode);
+  AWriter.Leaf('cbc:TaxExemptionReason', FTaxExemptionReason);
+  AWriter.OpenOpt('cac:TaxScheme');
+  AWriter.Leaf('cbc:Name', FTaxSchemeName);
+  AWriter.Leaf('cbc:TaxTypeCode', FTaxTypeCode);
+  AWriter.Close;
+  AWriter.Close;
+  AWriter.Close;
+end;
+
+procedure TUblTaxSubtotal.ReadScheme(AReader: TUblReader);
+begin
+  while AReader.Next do
+    if AReader.Name = 'cbc:Name' then FTaxSchemeName := AReader.Text
+    else if AReader.Name = 'cbc:TaxTypeCode' then FTaxTypeCode := AReader.Text
+    else AReader.Unknown;
+end;
+
+procedure TUblTaxSubtotal.ReadCategory(AReader: TUblReader);
+begin
+  while AReader.Next do
+    if AReader.Name = 'cbc:TaxExemptionReasonCode' then FTaxExemptionReasonCode := AReader.Text
+    else if AReader.Name = 'cbc:TaxExemptionReason' then FTaxExemptionReason := AReader.Text
+    else if AReader.Name = 'cac:TaxScheme' then ReadScheme(AReader.Children)
+    else AReader.Unknown;
+end;
+
+procedure TUblTaxSubtotal.FromUbl(AReader: TUblReader);
+var
+  LName: string;
+begin
+  while AReader.Next do
+  begin
+    LName := AReader.Name;
+    if LName = 'cbc:TaxableAmount' then FTaxableAmount := AReader.AsOptAmount
+    else if LName = 'cbc:TaxAmount' then FTaxAmount := AReader.AsCurrency
+    else if LName = 'cbc:CalculationSequenceNumeric' then FCalculationSequenceNumeric := AReader.AsOptNumber
+    else if LName = 'cbc:Percent' then FPercent := AReader.AsOptNumber
+    else if LName = 'cbc:PerUnitAmount' then FPerUnitAmount := AReader.AsOptAmount
+    else if LName = 'cac:TaxCategory' then ReadCategory(AReader.Children)
+    else AReader.Unknown;
+  end;
+end;
+
+{ TUblTaxTotal }
+
+constructor TUblTaxTotal.Create;
+begin
+  inherited;
+  FTaxSubtotal := TObjectList<TUblTaxSubtotal>.Create;
+end;
+
+destructor TUblTaxTotal.Destroy;
+begin
+  FTaxSubtotal.Free;
+  inherited;
+end;
+
+procedure TUblTaxTotal.ToUbl(AWriter: TUblWriter; const AName: string);
+begin
+  AWriter.OpenOpt(AName);
+  AWriter.Amount('cbc:TaxAmount', FTaxAmount);
+  WriteList<TUblTaxSubtotal>(AWriter, 'cac:TaxSubtotal', FTaxSubtotal);
+  AWriter.Close;
+end;
+
+procedure TUblTaxTotal.FromUbl(AReader: TUblReader);
+begin
+  while AReader.Next do
+    if AReader.Name = 'cbc:TaxAmount' then FTaxAmount := AReader.AsCurrency
+    else if AReader.Name = 'cac:TaxSubtotal' then ReadItem<TUblTaxSubtotal>(FTaxSubtotal, AReader)
+    else AReader.Unknown;
+end;
+
+procedure TUblTaxTotal.CheckRequired(AIssues: TList<TUblIssue>; const APath: string);
+var
+  LIndex: Integer;
+begin
+  if FTaxSubtotal.Count = 0 then
+    AIssues.Add(TUblIssue.Error(APath + '.TaxSubtotal', SUblRequired));
+  for LIndex := 0 to FTaxSubtotal.Count - 1 do
+    if (FTaxSubtotal[LIndex].TaxTypeCode = '') and (FTaxSubtotal[LIndex].TaxSchemeName = '') then
+      AIssues.Add(TUblIssue.Error(Format('%s.TaxSubtotal[%d].TaxTypeCode', [APath, LIndex]), SUblRequired));
+end;
+
+{ TUblMonetaryTotal }
+
+procedure TUblMonetaryTotal.ToUbl(AWriter: TUblWriter; const AName: string);
+begin
+  AWriter.Open(AName);
+  AWriter.Amount('cbc:LineExtensionAmount', FLineExtensionAmount);
+  AWriter.Amount('cbc:TaxExclusiveAmount', FTaxExclusiveAmount);
+  AWriter.Amount('cbc:TaxInclusiveAmount', FTaxInclusiveAmount);
+  AWriter.OptAmount('cbc:AllowanceTotalAmount', FAllowanceTotalAmount);
+  AWriter.OptAmount('cbc:ChargeTotalAmount', FChargeTotalAmount);
+  AWriter.Amount('cbc:PayableAmount', FPayableAmount);
+  AWriter.Close;
+end;
+
+procedure TUblMonetaryTotal.FromUbl(AReader: TUblReader);
+var
+  LName: string;
+begin
+  while AReader.Next do
+  begin
+    LName := AReader.Name;
+    if LName = 'cbc:LineExtensionAmount' then FLineExtensionAmount := AReader.AsCurrency
+    else if LName = 'cbc:TaxExclusiveAmount' then FTaxExclusiveAmount := AReader.AsCurrency
+    else if LName = 'cbc:TaxInclusiveAmount' then FTaxInclusiveAmount := AReader.AsCurrency
+    else if LName = 'cbc:AllowanceTotalAmount' then FAllowanceTotalAmount := AReader.AsOptAmount
+    else if LName = 'cbc:ChargeTotalAmount' then FChargeTotalAmount := AReader.AsOptAmount
+    else if LName = 'cbc:PayableAmount' then FPayableAmount := AReader.AsCurrency
+    else AReader.Unknown;
+  end;
+end;
+
+{ TUblPaymentMeans }
+
+destructor TUblPaymentMeans.Destroy;
+begin
+  FPayeeFinancialAccount.Free;
+  inherited;
+end;
+
+function TUblPaymentMeans.GetPayeeFinancialAccount: TUblFinancialAccount;
+begin
+  Result := Lazy<TUblFinancialAccount>(FPayeeFinancialAccount);
+end;
+
+procedure TUblPaymentMeans.ToUbl(AWriter: TUblWriter; const AName: string);
+begin
+  AWriter.OpenOpt(AName);
+  AWriter.LeafReq('cbc:PaymentMeansCode', FPaymentMeansCode);
+  if FPayeeFinancialAccount <> nil then
+    FPayeeFinancialAccount.ToUbl(AWriter, 'cac:PayeeFinancialAccount');
+  AWriter.Close;
+end;
+
+procedure TUblPaymentMeans.FromUbl(AReader: TUblReader);
+begin
+  while AReader.Next do
+    if AReader.Name = 'cbc:PaymentMeansCode' then FPaymentMeansCode := AReader.Text
+    else if AReader.Name = 'cac:PayeeFinancialAccount' then PayeeFinancialAccount.FromUbl(AReader.Children)
+    else AReader.Unknown;
+end;
+
+procedure TUblPaymentMeans.CheckRequired(AIssues: TList<TUblIssue>; const APath: string);
+begin
+  Require(AIssues, FPaymentMeansCode, APath + '.PaymentMeansCode');
+  CheckOptional(AIssues, FPayeeFinancialAccount, APath + '.PayeeFinancialAccount');
+end;
+
+{ TUblPaymentTerms }
+
+procedure TUblPaymentTerms.ToUbl(AWriter: TUblWriter; const AName: string);
+begin
+  AWriter.OpenOpt(AName);
+  AWriter.Leaf('cbc:Note', FNote);
+  AWriter.Date('cbc:PaymentDueDate', FPaymentDueDate);
+  AWriter.Close;
+end;
+
+procedure TUblPaymentTerms.FromUbl(AReader: TUblReader);
+begin
+  while AReader.Next do
+    if AReader.Name = 'cbc:Note' then FNote := AReader.Text
+    else if AReader.Name = 'cbc:PaymentDueDate' then FPaymentDueDate := AReader.AsDate
+    else AReader.Unknown;
+end;
+
+{ TUblSignature }
+
+destructor TUblSignature.Destroy;
+begin
+  FSignatoryParty.Free;
+  inherited;
+end;
+
+function TUblSignature.GetSignatoryParty: TUblParty;
+begin
+  Result := Lazy<TUblParty>(FSignatoryParty);
+end;
+
+procedure TUblSignature.ToUbl(AWriter: TUblWriter; const AName: string);
+begin
+  AWriter.OpenOpt(AName);
+  AWriter.LeafReq('cbc:ID', FID, 'schemeID', FIDSchemeID);
+  if FSignatoryParty <> nil then
+    FSignatoryParty.ToUbl(AWriter, 'cac:SignatoryParty');
+  AWriter.OpenOpt('cac:DigitalSignatureAttachment');
+  WriteWrapped(AWriter, 'cac:ExternalReference', 'cbc:URI', FExternalReferenceURI);
+  AWriter.Close;
+  AWriter.Close;
+end;
+
+procedure TUblSignature.ReadAttachment(AReader: TUblReader);
+begin
+  while AReader.Next do
+    if AReader.Name = 'cac:ExternalReference' then FExternalReferenceURI := AReader.ChildText('cbc:URI')
+    else AReader.Unknown;
+end;
+
+procedure TUblSignature.FromUbl(AReader: TUblReader);
+begin
+  while AReader.Next do
+    if AReader.Name = 'cbc:ID' then
+    begin
+      FID := AReader.Text;
+      FIDSchemeID := AReader.Attr('schemeID');
+    end
+    else if AReader.Name = 'cac:SignatoryParty' then SignatoryParty.FromUbl(AReader.Children)
+    else if AReader.Name = 'cac:DigitalSignatureAttachment' then ReadAttachment(AReader.Children)
+    else AReader.Unknown;
+end;
+
+procedure TUblSignature.CheckRequired(AIssues: TList<TUblIssue>; const APath: string);
+begin
+  Require(AIssues, FID, APath + '.ID');
+  RequirePart(AIssues, FSignatoryParty, APath + '.SignatoryParty');
+end;
+
+{ TUblPerson }
+
+destructor TUblPerson.Destroy;
+begin
+  FIdentityDocumentReference.Free;
+  FFinancialAccount.Free;
+  inherited;
+end;
+
+function TUblPerson.GetFinancialAccount: TUblFinancialAccount;
+begin
+  Result := Lazy<TUblFinancialAccount>(FFinancialAccount);
+end;
+
+function TUblPerson.GetIdentityDocumentReference: TUblDocumentReference;
+begin
+  Result := Lazy<TUblDocumentReference>(FIdentityDocumentReference);
+end;
+
+procedure TUblPerson.ToUbl(AWriter: TUblWriter; const AName: string);
+begin
+  AWriter.OpenOpt(AName);
+  AWriter.LeafReq('cbc:FirstName', FFirstName);
+  AWriter.LeafReq('cbc:FamilyName', FFamilyName);
+  AWriter.Leaf('cbc:Title', FTitle);
+  AWriter.Leaf('cbc:MiddleName', FMiddleName);
+  AWriter.Leaf('cbc:NationalityID', FNationalityID);
+  if FFinancialAccount <> nil then
+    FFinancialAccount.ToUbl(AWriter, 'cac:FinancialAccount');
+  if FIdentityDocumentReference <> nil then
+    FIdentityDocumentReference.ToUbl(AWriter, 'cac:IdentityDocumentReference');
+  AWriter.Close;
+end;
+
+procedure TUblPerson.FromUbl(AReader: TUblReader);
+var
+  LName: string;
+begin
+  while AReader.Next do
+  begin
+    LName := AReader.Name;
+    if LName = 'cbc:FirstName' then FFirstName := AReader.Text
+    else if LName = 'cbc:FamilyName' then FFamilyName := AReader.Text
+    else if LName = 'cbc:Title' then FTitle := AReader.Text
+    else if LName = 'cbc:MiddleName' then FMiddleName := AReader.Text
+    else if LName = 'cbc:NationalityID' then FNationalityID := AReader.Text
+    else if LName = 'cac:FinancialAccount' then FinancialAccount.FromUbl(AReader.Children)
+    else if LName = 'cac:IdentityDocumentReference' then IdentityDocumentReference.FromUbl(AReader.Children)
+    else AReader.Unknown;
+  end;
+end;
+
+procedure TUblPerson.CheckRequired(AIssues: TList<TUblIssue>; const APath: string);
+begin
+  Require(AIssues, FFirstName, APath + '.FirstName');
+  Require(AIssues, FFamilyName, APath + '.FamilyName');
+end;
+
+{ TUblCorporateRegistrationScheme }
+
+constructor TUblCorporateRegistrationScheme.Create;
+begin
+  inherited;
+  FJurisdictionRegionAddress := TObjectList<TUblAddress>.Create;
+end;
+
+destructor TUblCorporateRegistrationScheme.Destroy;
+begin
+  FJurisdictionRegionAddress.Free;
+  inherited;
+end;
+
+procedure TUblCorporateRegistrationScheme.ToUbl(AWriter: TUblWriter; const AName: string);
+begin
+  AWriter.OpenOpt(AName);
+  AWriter.Leaf('cbc:ID', FID);
+  AWriter.Leaf('cbc:Name', FName);
+  WriteList<TUblAddress>(AWriter, 'cac:JurisdictionRegionAddress', FJurisdictionRegionAddress);
+  AWriter.Close;
+end;
+
+procedure TUblCorporateRegistrationScheme.FromUbl(AReader: TUblReader);
+begin
+  while AReader.Next do
+    if AReader.Name = 'cbc:ID' then FID := AReader.Text
+    else if AReader.Name = 'cbc:Name' then FName := AReader.Text
+    else if AReader.Name = 'cac:JurisdictionRegionAddress' then
+      ReadItem<TUblAddress>(FJurisdictionRegionAddress, AReader)
+    else AReader.Unknown;
+end;
+
+{ TUblPartyLegalEntity }
+
+destructor TUblPartyLegalEntity.Destroy;
+begin
+  FHeadOfficeParty.Free;
+  FCorporateRegistrationScheme.Free;
+  inherited;
+end;
+
+function TUblPartyLegalEntity.GetCorporateRegistrationScheme: TUblCorporateRegistrationScheme;
+begin
+  Result := Lazy<TUblCorporateRegistrationScheme>(FCorporateRegistrationScheme);
+end;
+
+function TUblPartyLegalEntity.GetHeadOfficeParty: TUblParty;
+begin
+  Result := Lazy<TUblParty>(FHeadOfficeParty);
+end;
+
+procedure TUblPartyLegalEntity.ToUbl(AWriter: TUblWriter; const AName: string);
+begin
+  AWriter.OpenOpt(AName);
+  AWriter.Leaf('cbc:RegistrationName', FRegistrationName);
+  AWriter.Leaf('cbc:CompanyID', FCompanyID);
+  if FCorporateRegistrationScheme <> nil then
+    FCorporateRegistrationScheme.ToUbl(AWriter, 'cac:CorporateRegistrationScheme');
+  if FHeadOfficeParty <> nil then
+    FHeadOfficeParty.ToUbl(AWriter, 'cac:HeadOfficeParty');
+  AWriter.Close;
+end;
+
+procedure TUblPartyLegalEntity.FromUbl(AReader: TUblReader);
+begin
+  while AReader.Next do
+    if AReader.Name = 'cbc:RegistrationName' then FRegistrationName := AReader.Text
+    else if AReader.Name = 'cbc:CompanyID' then FCompanyID := AReader.Text
+    else if AReader.Name = 'cac:CorporateRegistrationScheme' then
+      CorporateRegistrationScheme.FromUbl(AReader.Children)
+    else if AReader.Name = 'cac:HeadOfficeParty' then HeadOfficeParty.FromUbl(AReader.Children)
+    else AReader.Unknown;
+end;
+
+{ TUblParty }
+
+constructor TUblParty.Create;
+begin
+  inherited;
+  FPartyIdentification := TList<TUblId>.Create;
+  FPartyLegalEntity := TObjectList<TUblPartyLegalEntity>.Create;
+end;
+
+destructor TUblParty.Destroy;
+begin
+  FAgentParty.Free;
+  FPerson.Free;
+  FContact.Free;
+  FPartyLegalEntity.Free;
+  FPostalAddress.Free;
+  FPartyIdentification.Free;
+  inherited;
+end;
+
+function TUblParty.GetPostalAddress: TUblAddress;
+begin
+  Result := Lazy<TUblAddress>(FPostalAddress);
+end;
+
+function TUblParty.GetContact: TUblContact;
+begin
+  Result := Lazy<TUblContact>(FContact);
+end;
+
+function TUblParty.GetPerson: TUblPerson;
+begin
+  Result := Lazy<TUblPerson>(FPerson);
+end;
+
+function TUblParty.GetAgentParty: TUblParty;
+begin
+  Result := Lazy<TUblParty>(FAgentParty);
+end;
+
+procedure TUblParty.ToUbl(AWriter: TUblWriter; const AName: string);
+begin
+  AWriter.OpenOpt(AName);
+  AWriter.Leaf('cbc:WebsiteURI', FWebsiteURI);
+  WriteIds(AWriter, 'cac:PartyIdentification', FPartyIdentification);
+  WriteWrapped(AWriter, 'cac:PartyName', 'cbc:Name', FPartyName);
+  if FPostalAddress <> nil then
+    FPostalAddress.ToUbl(AWriter, 'cac:PostalAddress');
+  AWriter.OpenOpt('cac:PartyTaxScheme');
+  WriteWrapped(AWriter, 'cac:TaxScheme', 'cbc:Name', FPartyTaxScheme);
+  AWriter.Close;
+  WriteList<TUblPartyLegalEntity>(AWriter, 'cac:PartyLegalEntity', FPartyLegalEntity);
+  if FContact <> nil then
+    FContact.ToUbl(AWriter, 'cac:Contact');
+  if FPerson <> nil then
+    FPerson.ToUbl(AWriter, 'cac:Person');
+  if FAgentParty <> nil then
+    FAgentParty.ToUbl(AWriter, 'cac:AgentParty');
+  AWriter.Close;
+end;
+
+procedure TUblParty.ReadIdentification(AReader: TUblReader);
+begin
+  while AReader.Next do
+    if AReader.Name = 'cbc:ID' then
+      FPartyIdentification.Add(TUblId.Make(AReader.Text, AReader.Attr('schemeID')))
+    else
+      AReader.Unknown;
+end;
+
+procedure TUblParty.ReadTaxScheme(AReader: TUblReader);
+begin
+  while AReader.Next do
+    if AReader.Name = 'cac:TaxScheme' then FPartyTaxScheme := AReader.ChildText('cbc:Name')
+    else AReader.Unknown;
+end;
+
+function TUblParty.ReadGroup(AReader: TUblReader): Boolean;
+var
+  LName: string;
+begin
+  Result := True;
+  LName := AReader.Name;
+  if LName = 'cbc:WebsiteURI' then FWebsiteURI := AReader.Text
+  else if LName = 'cac:PartyIdentification' then ReadIdentification(AReader.Children)
+  else if LName = 'cac:PartyName' then FPartyName := AReader.ChildText('cbc:Name')
+  else if LName = 'cac:PostalAddress' then PostalAddress.FromUbl(AReader.Children)
+  else if LName = 'cac:PartyTaxScheme' then ReadTaxScheme(AReader.Children)
+  else if LName = 'cac:PartyLegalEntity' then ReadItem<TUblPartyLegalEntity>(FPartyLegalEntity, AReader)
+  else if LName = 'cac:Contact' then Contact.FromUbl(AReader.Children)
+  else if LName = 'cac:Person' then Person.FromUbl(AReader.Children)
+  else if LName = 'cac:AgentParty' then AgentParty.FromUbl(AReader.Children)
+  else Result := False;
+end;
+
+procedure TUblParty.FromUbl(AReader: TUblReader);
+begin
+  while AReader.Next do
+    if not ReadGroup(AReader) then
+      AReader.Unknown;
+end;
+
+procedure TUblParty.CheckRequired(AIssues: TList<TUblIssue>; const APath: string);
+begin
+  if FPartyIdentification.Count = 0 then
+    AIssues.Add(TUblIssue.Error(APath + '.PartyIdentification', SUblRequired));
+  RequirePart(AIssues, FPostalAddress, APath + '.PostalAddress');
+  CheckOptional(AIssues, FPerson, APath + '.Person');
+end;
+
+function TUblParty.Id(const ASchemeID, AValue: string): TUblParty;
+begin
+  FPartyIdentification.Add(TUblId.Make(AValue, ASchemeID));
+  Result := Self;
+end;
+
+function TUblParty.Vkn(const AValue: string): TUblParty;
+begin
+  Result := Id(TUblScheme.Vkn, AValue);
+end;
+
+function TUblParty.Tckn(const AValue: string): TUblParty;
+begin
+  Result := Id(TUblScheme.Tckn, AValue);
+end;
+
+function TUblParty.Name(const AValue: string): TUblParty;
+begin
+  FPartyName := AValue;
+  Result := Self;
+end;
+
+function TUblParty.TaxOffice(const AValue: string): TUblParty;
+begin
+  FPartyTaxScheme := AValue;
+  Result := Self;
+end;
+
+function TUblParty.Address(const AStreet, ACitySubdivision, ACity, ACountry: string;
+  const APostalZone: string): TUblParty;
+begin
+  PostalAddress.StreetName := AStreet;
+  PostalAddress.CitySubdivisionName := ACitySubdivision;
+  PostalAddress.CityName := ACity;
+  PostalAddress.Country := ACountry;
+  PostalAddress.PostalZone := APostalZone;
+  Result := Self;
+end;
+
+function TUblParty.PersonName(const AFirstName, AFamilyName: string): TUblParty;
+begin
+  Person.FirstName := AFirstName;
+  Person.FamilyName := AFamilyName;
+  Result := Self;
+end;
+
+function TUblParty.Phone(const AValue: string): TUblParty;
+begin
+  Contact.Telephone := AValue;
+  Result := Self;
+end;
+
+function TUblParty.Email(const AValue: string): TUblParty;
+begin
+  Contact.ElectronicMail := AValue;
+  Result := Self;
+end;
+
+{ TUblPackage }
+
+procedure TUblPackage.ToUbl(AWriter: TUblWriter; const AName: string);
+begin
+  AWriter.OpenOpt(AName);
+  AWriter.Leaf('cbc:ID', FID);
+  AWriter.OptNumber('cbc:Quantity', FQuantity);
+  AWriter.Leaf('cbc:PackagingTypeCode', FPackagingTypeCode);
+  AWriter.Close;
+end;
+
+procedure TUblPackage.FromUbl(AReader: TUblReader);
+begin
+  while AReader.Next do
+    if AReader.Name = 'cbc:ID' then FID := AReader.Text
+    else if AReader.Name = 'cbc:Quantity' then FQuantity := AReader.AsOptNumber
+    else if AReader.Name = 'cbc:PackagingTypeCode' then FPackagingTypeCode := AReader.Text
+    else AReader.Unknown;
+end;
+
+{ TUblTransportHandlingUnit }
+
+constructor TUblTransportHandlingUnit.Create;
+begin
+  inherited;
+  FActualPackage := TObjectList<TUblPackage>.Create;
+end;
+
+destructor TUblTransportHandlingUnit.Destroy;
+begin
+  FActualPackage.Free;
+  inherited;
+end;
+
+procedure TUblTransportHandlingUnit.ToUbl(AWriter: TUblWriter; const AName: string);
+begin
+  AWriter.OpenOpt(AName);
+  WriteList<TUblPackage>(AWriter, 'cac:ActualPackage', FActualPackage);
+  AWriter.Close;
+end;
+
+procedure TUblTransportHandlingUnit.FromUbl(AReader: TUblReader);
+begin
+  while AReader.Next do
+    if AReader.Name = 'cac:ActualPackage' then ReadItem<TUblPackage>(FActualPackage, AReader)
+    else AReader.Unknown;
+end;
+
+{ TUblShipment }
+
+constructor TUblShipment.Create;
+begin
+  inherited;
+  FGoodsItem := TList<string>.Create;
+  FShipmentStage := TList<string>.Create;
+  FTransportHandlingUnit := TObjectList<TUblTransportHandlingUnit>.Create;
+end;
+
+destructor TUblShipment.Destroy;
+begin
+  FTransportHandlingUnit.Free;
+  FShipmentStage.Free;
+  FGoodsItem.Free;
+  inherited;
+end;
+
+procedure TUblShipment.ToUbl(AWriter: TUblWriter; const AName: string);
+var
+  LText: string;
+begin
+  AWriter.OpenOpt(AName);
+  AWriter.LeafReq('cbc:ID', FID);
+  AWriter.OptNumber('cbc:GrossWeightMeasure', FGrossWeightMeasure, FGrossWeightMeasureUnitCode);
+  AWriter.OptNumber('cbc:NetWeightMeasure', FNetWeightMeasure, FNetWeightMeasureUnitCode);
+  AWriter.OptNumber('cbc:TotalTransportHandlingUnitQuantity', FTotalTransportHandlingUnitQuantity);
+  AWriter.OptAmount('cbc:InsuranceValueAmount', FInsuranceValueAmount);
+  AWriter.OptAmount('cbc:DeclaredForCarriageValueAmount', FDeclaredForCarriageValueAmount);
+  for LText in FGoodsItem do
+    WriteWrapped(AWriter, 'cac:GoodsItem', 'cbc:RequiredCustomsID', LText);
+  for LText in FShipmentStage do
+    WriteWrapped(AWriter, 'cac:ShipmentStage', 'cbc:TransportModeCode', LText);
+  WriteList<TUblTransportHandlingUnit>(AWriter, 'cac:TransportHandlingUnit', FTransportHandlingUnit);
+  AWriter.Close;
+end;
+
+function TUblShipment.ReadMeasure(AReader: TUblReader): Boolean;
+var
+  LName: string;
+begin
+  Result := True;
+  LName := AReader.Name;
+  if LName = 'cbc:GrossWeightMeasure' then
+  begin
+    FGrossWeightMeasure := AReader.AsOptNumber;
+    FGrossWeightMeasureUnitCode := AReader.Attr('unitCode');
+  end
+  else if LName = 'cbc:NetWeightMeasure' then
+  begin
+    FNetWeightMeasure := AReader.AsOptNumber;
+    FNetWeightMeasureUnitCode := AReader.Attr('unitCode');
+  end
+  else if LName = 'cbc:TotalTransportHandlingUnitQuantity' then
+    FTotalTransportHandlingUnitQuantity := AReader.AsOptNumber
+  else if LName = 'cbc:InsuranceValueAmount' then FInsuranceValueAmount := AReader.AsOptAmount
+  else if LName = 'cbc:DeclaredForCarriageValueAmount' then FDeclaredForCarriageValueAmount := AReader.AsOptAmount
+  else Result := False;
+end;
+
+procedure TUblShipment.FromUbl(AReader: TUblReader);
+var
+  LName: string;
+begin
+  while AReader.Next do
+  begin
+    LName := AReader.Name;
+    if LName = 'cbc:ID' then FID := AReader.Text
+    else if ReadMeasure(AReader) then Continue
+    else if LName = 'cac:GoodsItem' then FGoodsItem.Add(AReader.ChildText('cbc:RequiredCustomsID'))
+    else if LName = 'cac:ShipmentStage' then FShipmentStage.Add(AReader.ChildText('cbc:TransportModeCode'))
+    else if LName = 'cac:TransportHandlingUnit' then
+      ReadItem<TUblTransportHandlingUnit>(FTransportHandlingUnit, AReader)
+    else AReader.Unknown;
+  end;
+end;
+
+procedure TUblShipment.CheckRequired(AIssues: TList<TUblIssue>; const APath: string);
+begin
+  Require(AIssues, FID, APath + '.ID');
+end;
+
+{ TUblDelivery }
+
+constructor TUblDelivery.Create;
+begin
+  inherited;
+  FDeliveryTerms := TList<TUblId>.Create;
+end;
+
+destructor TUblDelivery.Destroy;
+begin
+  FShipment.Free;
+  FDeliveryTerms.Free;
+  FCarrierParty.Free;
+  FDeliveryAddress.Free;
+  inherited;
+end;
+
+function TUblDelivery.GetDeliveryAddress: TUblAddress;
+begin
+  Result := Lazy<TUblAddress>(FDeliveryAddress);
+end;
+
+function TUblDelivery.GetCarrierParty: TUblParty;
+begin
+  Result := Lazy<TUblParty>(FCarrierParty);
+end;
+
+function TUblDelivery.GetShipment: TUblShipment;
+begin
+  Result := Lazy<TUblShipment>(FShipment);
+end;
+
+procedure TUblDelivery.ToUbl(AWriter: TUblWriter; const AName: string);
+begin
+  AWriter.OpenOpt(AName);
+  if FDeliveryAddress <> nil then
+    FDeliveryAddress.ToUbl(AWriter, 'cac:DeliveryAddress');
+  if FCarrierParty <> nil then
+    FCarrierParty.ToUbl(AWriter, 'cac:CarrierParty');
+  WriteIds(AWriter, 'cac:DeliveryTerms', FDeliveryTerms);
+  if FShipment <> nil then
+    FShipment.ToUbl(AWriter, 'cac:Shipment');
+  AWriter.Close;
+end;
+
+procedure TUblDelivery.FromUbl(AReader: TUblReader);
+var
+  LTerms: TUblReader;
+begin
+  while AReader.Next do
+    if AReader.Name = 'cac:DeliveryAddress' then DeliveryAddress.FromUbl(AReader.Children)
+    else if AReader.Name = 'cac:CarrierParty' then CarrierParty.FromUbl(AReader.Children)
+    else if AReader.Name = 'cac:DeliveryTerms' then
+    begin
+      LTerms := AReader.Children;
+      while LTerms.Next do
+        if LTerms.Name = 'cbc:ID' then FDeliveryTerms.Add(TUblId.Make(LTerms.Text, LTerms.Attr('schemeID')))
+        else LTerms.Unknown;
+    end
+    else if AReader.Name = 'cac:Shipment' then Shipment.FromUbl(AReader.Children)
+    else AReader.Unknown;
+end;
+
+procedure TUblDelivery.CheckRequired(AIssues: TList<TUblIssue>; const APath: string);
+begin
+  CheckOptional(AIssues, FShipment, APath + '.Shipment');
+end;
+
+{ TUblItemInstance }
+
+procedure TUblItemInstance.ToUbl(AWriter: TUblWriter; const AName: string);
+begin
+  AWriter.OpenOpt(AName);
+  AWriter.Leaf('cbc:ProductTraceID', FProductTraceID);
+  AWriter.Leaf('cbc:SerialID', FSerialID);
+  AWriter.Close;
+end;
+
+procedure TUblItemInstance.FromUbl(AReader: TUblReader);
+begin
+  while AReader.Next do
+    if AReader.Name = 'cbc:ProductTraceID' then FProductTraceID := AReader.Text
+    else if AReader.Name = 'cbc:SerialID' then FSerialID := AReader.Text
+    else AReader.Unknown;
+end;
+
+{ TUblItem }
+
+constructor TUblItem.Create;
+begin
+  inherited;
+  FAdditionalItemIdentification := TList<TUblId>.Create;
+  FCommodityClassification := TList<string>.Create;
+  FItemInstance := TObjectList<TUblItemInstance>.Create;
+end;
+
+destructor TUblItem.Destroy;
+begin
+  FItemInstance.Free;
+  FCommodityClassification.Free;
+  FAdditionalItemIdentification.Free;
+  inherited;
+end;
+
+procedure TUblItem.ToUbl(AWriter: TUblWriter; const AName: string);
+var
+  LText: string;
+begin
+  AWriter.OpenOpt(AName);
+  AWriter.Leaf('cbc:Description', FDescription);
+  AWriter.LeafReq('cbc:Name', FName);
+  AWriter.Leaf('cbc:BrandName', FBrandName);
+  AWriter.Leaf('cbc:ModelName', FModelName);
+  WriteWrapped(AWriter, 'cac:BuyersItemIdentification', 'cbc:ID', FBuyersItemIdentification);
+  WriteWrapped(AWriter, 'cac:SellersItemIdentification', 'cbc:ID', FSellersItemIdentification);
+  WriteIds(AWriter, 'cac:AdditionalItemIdentification', FAdditionalItemIdentification);
+  for LText in FCommodityClassification do
+    WriteWrapped(AWriter, 'cac:CommodityClassification', 'cbc:ItemClassificationCode', LText);
+  WriteList<TUblItemInstance>(AWriter, 'cac:ItemInstance', FItemInstance);
+  AWriter.Close;
+end;
+
+procedure TUblItem.ReadIdentification(AReader: TUblReader);
+begin
+  while AReader.Next do
+    if AReader.Name = 'cbc:ID' then
+      FAdditionalItemIdentification.Add(TUblId.Make(AReader.Text, AReader.Attr('schemeID')))
+    else
+      AReader.Unknown;
+end;
+
+procedure TUblItem.FromUbl(AReader: TUblReader);
+var
+  LName: string;
+begin
+  while AReader.Next do
+  begin
+    LName := AReader.Name;
+    if LName = 'cbc:Description' then FDescription := AReader.Text
+    else if LName = 'cbc:Name' then FName := AReader.Text
+    else if LName = 'cbc:BrandName' then FBrandName := AReader.Text
+    else if LName = 'cbc:ModelName' then FModelName := AReader.Text
+    else if LName = 'cac:BuyersItemIdentification' then FBuyersItemIdentification := AReader.ChildText('cbc:ID')
+    else if LName = 'cac:SellersItemIdentification' then FSellersItemIdentification := AReader.ChildText('cbc:ID')
+    else if LName = 'cac:AdditionalItemIdentification' then ReadIdentification(AReader.Children)
+    else if LName = 'cac:CommodityClassification' then
+      FCommodityClassification.Add(AReader.ChildText('cbc:ItemClassificationCode'))
+    else if LName = 'cac:ItemInstance' then ReadItem<TUblItemInstance>(FItemInstance, AReader)
+    else AReader.Unknown;
+  end;
+end;
+
+procedure TUblItem.CheckRequired(AIssues: TList<TUblIssue>; const APath: string);
+begin
+  Require(AIssues, FName, APath + '.Name');
+end;
+
+{ TUblOrderReference }
+
+procedure TUblOrderReference.ToUbl(AWriter: TUblWriter; const AName: string);
+begin
+  AWriter.OpenOpt(AName);
+  AWriter.LeafReq('cbc:ID', FID);
+  AWriter.Leaf('cbc:SalesOrderID', FSalesOrderID);
+  AWriter.DateReq('cbc:IssueDate', FIssueDate);
+  AWriter.Leaf('cbc:OrderTypeCode', FOrderTypeCode);
+  AWriter.Close;
+end;
+
+procedure TUblOrderReference.FromUbl(AReader: TUblReader);
+begin
+  while AReader.Next do
+    if AReader.Name = 'cbc:ID' then FID := AReader.Text
+    else if AReader.Name = 'cbc:SalesOrderID' then FSalesOrderID := AReader.Text
+    else if AReader.Name = 'cbc:IssueDate' then FIssueDate := AReader.AsDate
+    else if AReader.Name = 'cbc:OrderTypeCode' then FOrderTypeCode := AReader.Text
+    else AReader.Unknown;
+end;
+
+procedure TUblOrderReference.CheckRequired(AIssues: TList<TUblIssue>; const APath: string);
+begin
+  Require(AIssues, FID, APath + '.ID');
+  if FIssueDate = 0 then
+    AIssues.Add(TUblIssue.Error(APath + '.IssueDate', SUblRequired));
+end;
+
+end.

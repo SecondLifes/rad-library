@@ -24,6 +24,18 @@ that break something else in the kit.
 
 ## [Unreleased]
 
+### Added — e-Belge Faz 1: UBL-TR modeli ve Invoice
+
+- `docs/specs/e-belge/faz1-ubl-model.md` (Faz 1 spec). Faz 0'da f8a5d6c ile eklenmiş ama burada kaydı
+  olmayanlar: `docs/specs/e-belge/karar-belgesi.md` (kararlar), `docs/diagrams/ebelge-mimari.svg` (mimari diyagram).
+- `src/core/rad.ebelge.ubl.pas` — dar UBL yazıcı (`TUblWriter`, veri taşımayan parçayı yazmaz) ve okuyucu
+  (`TUblReader`, gömülü OmniXML, ad alanı URI ile), ortak parçalar, kod listeleri, `TUblMath.Round2`.
+- `src/core/rad.ebelge.invoice.pas` — `TUblInvoice` (e-Fatura ve e-Arşiv), `CalculateTotals`, `Validate`,
+  akıcı `AddLine`/`AddAllowance`/`AddTax`.
+- `src/component/rad.ebelge.pas` — giriş birimi; kurulum çağrısı yok.
+- `RadKon` paketi üç birimi içerir ve `xmlrtl` ister.
+- `src/test/scratch/rad_ebelge/` — Win32/Win64 derleme kanıtı (`build.bat`, `RunEBelgeBuild.dpr`); test değil.
+
 ### Changed — formlar, sekmeler, yardımcılar
 
 - `TRadFormTabs.HideInactive`: modal ya da sekmesiz pencere diğer formları gizletmez (modalın sahibi gizlenince

@@ -203,9 +203,13 @@ type
     FPath: string;
     FLog: TStrings;
     FStarted: Boolean;
+    FCurrency: string;
     function Clean: string;
     procedure Warn(const AReason: string);
+    procedure CheckCurrency;
     class function CanonicalName(const ANode: IDOMNode): string; static;
+    class function DocumentCurrency(const ARoot: IDOMNode): string; static;
+    class function NodeText(const ANode: IDOMNode): string; static;
   public
     /// <summary>Parses AXml; raises EUblError when it is not well formed or the root differs.</summary>
     class function Open(const AXml: UTF8String; const ARoot, ANamespace: string; ALog: TStrings): TUblReader; static;
@@ -724,6 +728,7 @@ resourcestring
   SUblRequired = 'Zorunlu alan boş';
   SUblUnknownElement = 'Bilinmeyen eleman: %s';
   SUblBadValue = '%s: değer okunamadı (%s)';
+  SUblCurrency = '%s: currencyID %s, belge para birimi %s; tutar belge para birimiyle okundu';
   SUblParse = 'UBL belgesi okunamadı: %s';
   SUblRoot = 'Kök eleman %s değil: %s';
   SUblControlChar = 'Metinde XML''e yazılamayan kontrol karakteri var (#%d)';
@@ -1114,6 +1119,22 @@ begin
   Result.FPath := ARoot;
   Result.FLog := ALog;
   Result.FStarted := False;
+  Result.FCurrency := DocumentCurrency(LRoot);
+end;
+
+class function TUblReader.DocumentCurrency(const ARoot: IDOMNode): string;
+var
+  LChild: IDOMNode;
+begin
+  // Read up front: amounts are checked against it wherever they appear in the document.
+  Result := '';
+  LChild := ARoot.firstChild;
+  while LChild <> nil do
+  begin
+    if (LChild.nodeType = ELEMENT_NODE) and (CanonicalName(LChild) = 'cbc:DocumentCurrencyCode') then
+      Exit(Trim(NodeText(LChild)));
+    LChild := LChild.nextSibling;
+  end;
 end;
 
 class function TUblReader.CanonicalName(const ANode: IDOMNode): string;
@@ -1155,11 +1176,16 @@ begin
 end;
 
 function TUblReader.Text: string;
+begin
+  Result := NodeText(FCurrent);
+end;
+
+class function TUblReader.NodeText(const ANode: IDOMNode): string;
 var
   LChild: IDOMNode;
 begin
   Result := '';
-  LChild := FCurrent.firstChild;
+  LChild := ANode.firstChild;
   while LChild <> nil do
   begin
     if LChild.nodeType in [TEXT_NODE, CDATA_SECTION_NODE] then
@@ -1185,6 +1211,16 @@ begin
     FLog.Add(Format(SUblBadValue, [FPath + '/' + FName, AReason]));
 end;
 
+procedure TUblReader.CheckCurrency;
+var
+  LCurrency: string;
+begin
+  // The model keeps one currency per document; another currencyID would be lost silently.
+  LCurrency := Attr('currencyID');
+  if (FLog <> nil) and (LCurrency <> '') and (FCurrency <> '') and (LCurrency <> FCurrency) then
+    FLog.Add(Format(SUblCurrency, [FPath + '/' + FName, LCurrency, FCurrency]));
+end;
+
 function TUblReader.AsCurrency: Currency;
 begin
   Result := AsOptAmount.Value;
@@ -1196,6 +1232,7 @@ var
   LValue: Currency;
 begin
   Result := TUblOptAmount.Empty;
+  CheckCurrency;
   LText := Clean;
   if LText = '' then
     Exit;
@@ -1216,6 +1253,7 @@ var
   LValue: Double;
 begin
   Result := TUblOptNumber.Empty;
+  CheckCurrency;
   LText := Clean;
   if LText = '' then
     Exit;

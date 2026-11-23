@@ -171,6 +171,21 @@ missing `inherited`, check whether the default handler writes back the state
 being changed — and when the omission is deliberate, say so in a comment with
 the measurement, or the next reader will fix it again.
 
+## `TBytes` to a string: copy, never cast (measured on Win32 + Win64)
+
+`UTF8String(LBytes)` (likewise `RawByteString`, `AnsiString`) compiles without a warning and is a hard
+cast, not a conversion: the string reads its length from the dynamic array's header. On Win32 both
+lengths are 32-bit at offset -4, so it works by accident. On Win64 the array length is 64-bit at -8
+and the string reads the upper half at -4, which is 0: the string is empty. Measured in the e-Belge
+reading test: all 38 sample tests passed on Win32 and failed on Win64 with OmniXML's "XML document
+must have a top level element". Copy instead:
+
+```pascal
+SetLength(LXml, Length(LBytes));
+if Length(LBytes) > 0 then
+  Move(LBytes[0], LXml[1], Length(LBytes));
+```
+
 ## Set constructors stop at 255 (verified by compilation)
 
 A set's element ordinal must fit in `0..255`, so an `in [...]` test against

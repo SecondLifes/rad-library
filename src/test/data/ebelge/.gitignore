@@ -1,0 +1,3 @@
+# GIB ornekleri ve onlardan uretilen beklenen degerler: GIB yeniden dagitim izni vermiyor.
+# Doldurmak icin: src/test/scratch/rad_ebelge/prepare_samples.ps1 -Package <paket klasoru>
+gib/

@@ -24,6 +24,25 @@ that break something else in the kit.
 
 ## [Unreleased]
 
+### Added — e-Belge Faz 2: UBL okumanın ölçümü
+
+- `src/test/unit/rad.ebelge.invoice.Tests.pas` — DUnitX: GİB'in 35 fatura örneği (UBL-TR 1.2.1 paketinin 28
+  `Invoice` örneği + e-Fatura paketinin 7 faturası; `_ZARF` ve iyi biçimli olmayan `7_UYGULAMA_YANITI_IADE.xml`
+  hariç) uyarısız okunur ve modelin düz dökümü bağımsız dökümle alan alan eşleşir; okuyucu birim testleri
+  (boşluk, `currencyID`, bozuk sayı, bilinmeyen eleman, bozuk XML, yanlış kök, `DefaultDOMVendor`).
+- `src/test/scratch/rad_ebelge/RunEBelgeTests.dpr` — DUnitX koşucusu; `build.bat` artık iki projeyi Win32 ve
+  Win64'te `-$Q+ -$R+` ile derleyip çalıştırır.
+- `src/test/scratch/rad_ebelge/ebelge_expected.py` — bağımsız beklenen-değer üreticisi (Python ElementTree,
+  spec Bölüm 6'nın UBL yollarından).
+- `src/test/scratch/rad_ebelge/prepare_samples.ps1` — GİB örneklerini `src/test/data/ebelge/gib`'e kopyalar ve
+  beklenen dökümü üretir.
+- `src/test/data/ebelge/.gitignore` — örnekler ve döküm git dışı: GİB yeniden dağıtım izni vermiyor.
+
+### Changed — e-Belge okuyucu
+
+- `TUblReader` her tutarın `currencyID`'sini belge para birimiyle karşılaştırır; farklıysa değeri okur ve
+  uyarı listesine yazar (Faz 1'de sessizce belge para birimine iniyordu).
+
 ### Added — e-Belge Faz 1: UBL-TR modeli ve Invoice
 
 - `docs/specs/e-belge/faz1-ubl-model.md` (Faz 1 spec). Faz 0'da f8a5d6c ile eklenmiş ama burada kaydı

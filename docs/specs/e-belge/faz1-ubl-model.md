@@ -385,7 +385,18 @@ end;
   arayüz sayımlıdır: `Free` yoktur, her `FromUbl` kendi kopyasını gezer.
 - Ad alanı URI ile çözülür; bilinmeyen URI'li eleman `{uri}yerel` adını alır ve `Unknown`'a düşer.
 - Ayrıştırma: `GetDOM('Omni XML')` ile yalnız bu belge için; küresel `DefaultDOMVendor`'a dokunulmaz (ADR-6.1).
-  Boşlukların korunup korunmadığı Faz 2'nin ilk ölçümüdür.
+  **Faz 2'de ölçüldü (Win32, Win64):** `preserveWhiteSpace` ile metin boşluğu olduğu gibi gelir (baş/son
+  boşluk, yalnız boşluktan oluşan metin, CDATA); CR LF, XML 1.0 §2.11 gereği LF gelir. Okumadan sonra
+  `DefaultDOMVendor` değişmez ve `MSXML`'i de bağlayan bir programda `GetDOMVendor('')` `MSXML` kalır.
+  `GetDOMVendor` yalnız bilgi amaçlı `LastDOMVendor` değişkenini yazar. ADR-6.1'in `TXmlParser`'a dönüş
+  koşulu oluşmadı.
+- `currencyID` (Faz 2'de eklendi): okuyucu açılışta kökün `cbc:DocumentCurrencyCode`'unu okur; her tutar
+  okunurken `currencyID`'si doluysa ve farklıysa değeri yine okur, yolunu uyarı listesine yazar. Şematron
+  eşitlik istemez (yalnız kod listesi, `Main:97`); model belge başına tek para birimi tuttuğu için fark
+  sessizce kaybolmasın diye uyarıdır.
+- Okunmayan öznitelikler uyarı üretmez. 35 örnekte okunmayan tek öznitelik grubu
+  `DocumentCurrencyCode`'un kod listesi bilgisidir (`listAgencyName`, `listID`, `listName`, `listVersionID`;
+  6 dosya): veri değil, bilinçli olarak düşer.
 - Sayı okuma: baş/son boşluk atılır, `,` binlik ayraç kabul edilir (`decimalCheck` izin veriyor), nokta
   ondalık. Çözülemeyen sayı ya da tarih `EUblError` değil, uyarıdır ve alan boş kalır; okuma sürer.
 
@@ -570,8 +581,8 @@ Ayrı birim ya da sarmalayıcı yok: model class'larında `Self` dönen birkaç 
 1. ~~Örnekte olmayan ama sahada yaygın alanlar~~ — **kapandı (kullanıcı, 2026-11-23): beşi de girer**
    (Bölüm 5 kural 8). Faz 2'de örneklerle sınanamazlar; Faz 3'te elle kurulan faturada yazılıp okunurlar.
 2. Tevkifatta `TaxTotal.TaxAmount` kuralı yalnız örneklere dayanıyor (9.2) — Faz 5'te ölçülür.
-3. OmniXML'in metin boşluğunu koruduğu ve `GetDOM('Omni XML')`'in küresel ayara dokunmadan çalıştığı
-   ölçülmedi — Faz 2'nin ilk işi.
+3. ~~OmniXML'in metin boşluğunu koruduğu ve `GetDOM('Omni XML')`'in küresel ayara dokunmadan çalıştığı
+   ölçülmedi~~ — **kapandı (Faz 2, 2026-11-23):** ikisi de ölçüldü ve tuttu (Bölüm 7.2).
 
 ## 14. Derleme ve kabul
 

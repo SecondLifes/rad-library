@@ -287,6 +287,10 @@ Faz içi notlar:
   kapsamı; `CustomizationID` değerinin şematrona karşı doğrulanması.
 - **Faz 2:** test seti Temel, Ticari, İade, İstisna, Tevkifat, ÖTV, Özel Matrah, İhracat, Yolcu Beraber,
   HKS, Hastane, IDIS, Şarj ve YTB e-Fatura/e-Arşiv örnekleri; `_ZARF` örnekleri hariç. OmniXML burada ölçülür.
+  **Tamamlandı (2026-11-23):** 35 fatura örneği (UBL-TR paketinin 28'i + e-Fatura paketinin eski 7
+  faturası), Win32 ve Win64, `-$Q+ -$R+`. Örnekler GİB dağıtım izni vermediği için git dışında
+  (`src/test/data/ebelge/gib`, kullanıcı kararı); beklenen değerler aynı klasörde bağımsız Python dökümü.
+  Okuyucuya eklenen tek davranış `currencyID` uyarısı.
 - **Faz 3:** ilk iş MSXML'in şema setini yükleyip yüklemediğini ölçmek. Şematronu XSLT'ye derleyen araç
   zinciri kurulur. Zarfa bakan ve desen dışı kalan kurallar için beklenen sonuç tanımlanır. Belgeye gömülen
   XSLT bir veri alanıdır; yazma onu taşır (doğrulandı).
@@ -322,7 +326,9 @@ Plana eklenenler (onaylandı):
 
 Ölçümle yanıtlanacaklar:
 
-1. OmniXML 73 örneği ad alanlarıyla doğru okuyor mu? (Faz 2)
+1. OmniXML 73 örneği ad alanlarıyla doğru okuyor mu? (Faz 2) — **Yanıtlandı:** fatura olan 35 örneğin
+   hepsi Win32 ve Win64'te uyarısız okunuyor ve her alan bağımsız bir ayrıştırıcının (Python ElementTree)
+   değeriyle eşleşiyor. Kalan 38 dosya zarf, uygulama yanıtı ya da irsaliye; `Invoice` okuyucusunun işi değil.
 2. MSXML UBL-TR şema setini göreli `xsd:import`'larıyla yüklüyor mu? (Faz 3)
 3. Gömülü XSLT'ler (hepsi `version="2.0"`) MSXML'de çalışıyor mu? (Faz 7 öncesi)
 4. Desen dışında kalan 9 genel şematron kuralı derlenince çalışıyor mu? (Faz 3)
@@ -345,7 +351,10 @@ Belgeyle yanıtlanacaklar:
     diyor, web raporu `TR1.2.1`; şematron ikisini de kabul ediyor.
 13. e-SMM'nin kök elemanı nedir?
 14. 573 ve 589 sayılı değişiklik tebliğleri belge türleri ve imza bulgularını değiştiriyor mu?
-15. Yerel paket GİB'deki güncel paketle aynı mı?
+15. Yerel paket GİB'deki güncel paketle aynı mı? — **Yanıtlandı (2026-11-23): aynı.** GİB'den indirilen
+    `e-FaturaPaketi (29).zip` (678.655 bayt, sunucu tarihi 24.08.2026) ve `UBL-TR1.2.1_Paketi.zip`
+    (1.052.004 bayt, 12.01.2026) yereldeki zip'lerle SHA-256 olarak aynı; açılmış içerikleri `Döküman`
+    klasörüyle `diff -r` farksız.
 
 Kullanıcının yanıtlayacağı:
 

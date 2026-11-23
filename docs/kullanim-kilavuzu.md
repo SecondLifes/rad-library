@@ -1230,7 +1230,8 @@ finally
   LInv.Free;
 end;
 
-LWarnings := LInv2.LoadFromXml(LXml);                 // TArray<string>: bilinmeyen eleman, okunamayan değer
+LWarnings := LInv2.LoadFromXml(LXml);                 // TArray<string>: bilinmeyen eleman, okunamayan değer,
+                                                       // belge para biriminden farklı currencyID
 ```
 
 | Üye | İmza | Ne yapar |
@@ -1263,9 +1264,21 @@ LWarnings := LInv2.LoadFromXml(LXml);                 // TArray<string>: bilinme
   - `ID` (fatura no) boş kalabilir, entegratör atar. `Signature`'ı provider ekler; `Validate` ikisini istemez.
   - Örnek setinde olmayan eleman okunurken atlanır ve uyarıya yazılır. İmzalı gelen belgenin özgün baytını
     host saklar; modelden yeniden üretilen XML imzayı korumaz.
+  - Model belge başına tek para birimi tutar. `currencyID`'si `DocumentCurrencyCode`'dan farklı bir tutar
+    yine okunur ama uyarıya yazılır (değer belge para birimiyle okunmuş sayılır). Uyarı listesi boş değilse
+    model belgeyi eksik ya da farklı taşıyor demektir; okunan belgeyi kaydetmeden önce uyarılara bakın.
+  - Okunmayan öznitelikler sessizce düşer; örneklerde tek görülen `DocumentCurrencyCode`'un kod listesi
+    bilgisidir (`listAgencyName`, `listID`...). Metin boşluğu olduğu gibi korunur (kırpılmaz); satır sonu
+    XML kuralıyla LF olarak gelir.
+  - Dosyadan ya da veritabanından gelen `TBytes`'ı `UTF8String(LBytes)` ile tipini zorlayarak geçmeyin:
+    Win32'de tesadüfen çalışır, Win64'te boş string verir ve `LoadFromXml` "top level element" hatası
+    fırlatır. `SetLength` + `Move` ile kopyalayın.
+  - Okuyucu OmniXML'i adıyla ister; host'un `DefaultDOMVendor` ayarına dokunmaz (ölçüldü).
   - Thread: model nesnesi thread'e bağlı değildir ama aynı nesneyi iki thread'den kullanmayın.
-- DOĞRULANMADI: okuma GİB örnekleriyle (Faz 2), yazma XSD/şematronla (Faz 3) henüz sınanmadı. Bugünkü
-  kanıt yalnız Win32/Win64 derleme ve bir örnek faturanın yazılıp geri okunmasıdır.
+- **Okuma ölçüldü (Faz 2):** GİB'in 35 fatura örneği Win32 ve Win64'te uyarısız okunur; her alan bağımsız
+  bir ayrıştırıcının (Python ElementTree) çıkardığı değerle eşleşir. Test: `src/test/unit/rad.ebelge.invoice.Tests.pas`;
+  örnekler git dışında, `src/test/scratch/rad_ebelge/prepare_samples.ps1` ile kopyalanır.
+- DOĞRULANMADI: yazma XSD/şematronla (Faz 3) henüz sınanmadı.
 - **Spesifikasyon:** `docs/specs/e-belge/faz1-ubl-model.md`; kararlar `docs/specs/e-belge/karar-belgesi.md`.
 
 ## Çekirdek servisler (RTL + mORMot2)

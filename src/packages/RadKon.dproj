@@ -258,6 +258,7 @@
         </DCCReference>
         <DCCReference Include="..\core\rad.ebelge.ubl.pas"/>
         <DCCReference Include="..\core\rad.ebelge.invoice.pas"/>
+        <DCCReference Include="..\core\rad.ebelge.xsd.pas"/>
         <DCCReference Include="..\component\rad.ebelge.pas"/>
         <BuildConfiguration Include="Base">
             <Key>Base</Key>

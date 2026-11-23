@@ -1,6 +1,6 @@
 program RunEBelgeTests;
 
-{ rad.ebelge DUnitX runner (scratch): RTL, xmlrtl and DUnitX only. Phase 2: reading. }
+{ rad.ebelge DUnitX runner (scratch): RTL, xmlrtl, MSXML and DUnitX only. Phases 2-3: reading and writing. }
 
 {$APPTYPE CONSOLE}
 {$STRONGLINKTYPES ON}

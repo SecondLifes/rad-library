@@ -138,7 +138,9 @@ type
     procedure CheckRequired(AIssues: TList<TUblIssue>; const APath: string); override;
     function ToXml: UTF8String;
     /// <summary>Replaces the model with AXml; returns the warnings (unknown elements, bad values).</summary>
-    function LoadFromXml(const AXml: UTF8String): TArray<string>;
+    function LoadFromXml(const AXml: UTF8String): TArray<string>; overload;
+    /// <summary>Same as the UTF8String form, for bytes read from a file or a response.</summary>
+    function LoadFromXml(const AXml: TBytes): TArray<string>; overload;
     /// <summary>Fills the header totals from explicit line values; never multiplies or rounds.</summary>
     procedure CalculateTotals;
     /// <summary>Totals CalculateTotals would set; returns a reason when it does not support this invoice.</summary>
@@ -579,7 +581,8 @@ begin
     FOrderReference.ToUbl(AWriter, 'cac:OrderReference');
   for LReference in FBillingReference do
   begin
-    AWriter.OpenOpt('cac:BillingReference');
+    AWriter.Open('cac:BillingReference');
+    AWriter.KeepNext;
     LReference.ToUbl(AWriter, 'cac:InvoiceDocumentReference');
     AWriter.Close;
   end;
@@ -741,6 +744,12 @@ begin
 end;
 
 function TUblInvoice.LoadFromXml(const AXml: UTF8String): TArray<string>;
+begin
+  // BytesOf copies; a hard cast between UTF8String and TBytes reads the wrong length on Win64.
+  Result := LoadFromXml(BytesOf(RawByteString(AXml)));
+end;
+
+function TUblInvoice.LoadFromXml(const AXml: TBytes): TArray<string>;
 var
   LLog: TStringList;
   LReader: TUblReader;

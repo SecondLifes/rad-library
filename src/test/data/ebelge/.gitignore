@@ -1,3 +1,6 @@
-# GIB ornekleri ve onlardan uretilen beklenen degerler: GIB yeniden dagitim izni vermiyor.
+# GIB ornekleri, UBL-TR XSD seti ve onlardan uretilen beklenen degerler: GIB yeniden dagitim izni vermiyor.
 # Doldurmak icin: src/test/scratch/rad_ebelge/prepare_samples.ps1 -Package <paket klasoru>
 gib/
+xsd/
+# Faz 3 testinin yazdigi faturalar (RunEBelgeTests her kosuda yeniden uretir).
+written/

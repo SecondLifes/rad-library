@@ -107,6 +107,7 @@ contains
   rad.dev.customfielddesigner in '..\component\rad.dev.customfielddesigner.pas' {RadCustomFieldDesigner},
   rad.ebelge.ubl in '..\core\rad.ebelge.ubl.pas',
   rad.ebelge.invoice in '..\core\rad.ebelge.invoice.pas',
+  rad.ebelge.xsd in '..\core\rad.ebelge.xsd.pas',
   rad.ebelge in '..\component\rad.ebelge.pas';
 
 end.

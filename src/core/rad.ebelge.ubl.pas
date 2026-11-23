@@ -160,6 +160,7 @@ type
     FFrames: TArray<TFrame>;
     FCount: Integer;
     FCurrency: string;
+    FKeepNext: Boolean;
     procedure Push(const AName: string; AOptional: Boolean);
     procedure MarkData;
     procedure WriteLeaf(const AName, AValue: string; const AAttrs: array of string; AHasData: Boolean);
@@ -173,6 +174,8 @@ type
     procedure Open(const AName: string);
     /// <summary>Container that is dropped with its content when nothing in it carries data.</summary>
     procedure OpenOpt(const AName: string);
+    /// <summary>The next container is written even without data: an item the caller put in a list.</summary>
+    procedure KeepNext;
     procedure Close;
     /// <summary>True when something with data was written into the open container.</summary>
     function HasData: Boolean;
@@ -212,7 +215,10 @@ type
     class function NodeText(const ANode: IDOMNode): string; static;
   public
     /// <summary>Parses AXml; raises EUblError when it is not well formed or the root differs.</summary>
-    class function Open(const AXml: UTF8String; const ARoot, ANamespace: string; ALog: TStrings): TUblReader; static;
+    class function Open(const AXml: TBytes; const ARoot, ANamespace: string; ALog: TStrings): TUblReader;
+      overload; static;
+    class function Open(const AXml: UTF8String; const ARoot, ANamespace: string; ALog: TStrings): TUblReader;
+      overload; static;
     function Next: Boolean;
     function Name: string;
     function Text: string;
@@ -242,6 +248,8 @@ type
     class procedure WriteIds(AWriter: TUblWriter; const AName: string; AList: TList<TUblId>); static;
     class procedure WriteTexts(AWriter: TUblWriter; const AName: string; AList: TList<string>); static;
     class procedure WriteWrapped(AWriter: TUblWriter; const AWrapper, AName, AValue: string); static;
+    /// <summary>One list item of a text list kept in a wrapper; written even when empty.</summary>
+    class procedure WriteItem(AWriter: TUblWriter; const AWrapper, AName, AValue: string); static;
     class procedure Require(AIssues: TList<TUblIssue>; const AValue, APath: string); static;
     class procedure RequirePart(AIssues: TList<TUblIssue>; APart: TUblPart; const APath: string); static;
     /// <summary>Checks an optional part only when it carries data, by the writer's own rule.</summary>
@@ -908,6 +916,8 @@ end;
 
 procedure TUblWriter.Push(const AName: string; AOptional: Boolean);
 begin
+  AOptional := AOptional and not FKeepNext;
+  FKeepNext := False;
   if FCount = Length(FFrames) then
     SetLength(FFrames, FCount + 16);
   FFrames[FCount].StartPos := FText.Length;
@@ -952,6 +962,11 @@ end;
 procedure TUblWriter.OpenOpt(const AName: string);
 begin
   Push(AName, True);
+end;
+
+procedure TUblWriter.KeepNext;
+begin
+  FKeepNext := True;
 end;
 
 procedure TUblWriter.Close;
@@ -1092,18 +1107,21 @@ end;
 
 class function TUblReader.Open(const AXml: UTF8String; const ARoot, ANamespace: string;
   ALog: TStrings): TUblReader;
+begin
+  // BytesOf copies; a hard cast between UTF8String and TBytes reads the wrong length on Win64.
+  Result := Open(BytesOf(RawByteString(AXml)), ARoot, ANamespace, ALog);
+end;
+
+class function TUblReader.Open(const AXml: TBytes; const ARoot, ANamespace: string;
+  ALog: TStrings): TUblReader;
 var
   LStream: TBytesStream;
-  LBytes: TBytes;
   LRoot: IDOMElement;
 begin
   // A private OmniXML document: the global DefaultDOMVendor is never touched (ADR-6.1).
   Result.FDoc := GetDOM(sOmniXmlVendor).createDocument('', '', nil);
   (Result.FDoc as IDOMParseOptions).preserveWhiteSpace := True;
-  SetLength(LBytes, Length(AXml));
-  if Length(AXml) > 0 then
-    Move(AXml[1], LBytes[0], Length(AXml));
-  LStream := TBytesStream.Create(LBytes);
+  LStream := TBytesStream.Create(AXml);
   try
     if not (Result.FDoc as IDOMPersist).loadFromStream(LStream) then
       raise EUblError.CreateResFmt(@SUblParse, [(Result.FDoc as IDOMParseError).reason]);
@@ -1342,7 +1360,10 @@ var
   LItem: T;
 begin
   for LItem in AList do
+  begin
+    AWriter.KeepNext;
     LItem.ToUbl(AWriter, AName);
+  end;
 end;
 
 class procedure TUblPart.ReadItem<T>(AList: TObjectList<T>; AReader: TUblReader);
@@ -1360,8 +1381,8 @@ var
 begin
   for LId in AList do
   begin
-    AWriter.OpenOpt(AName);
-    AWriter.Leaf('cbc:ID', LId.Value, 'schemeID', LId.SchemeID);
+    AWriter.Open(AName);
+    AWriter.LeafReq('cbc:ID', LId.Value, 'schemeID', LId.SchemeID);
     AWriter.Close;
   end;
 end;
@@ -1371,13 +1392,20 @@ var
   LText: string;
 begin
   for LText in AList do
-    AWriter.Leaf(AName, LText);
+    AWriter.LeafReq(AName, LText);
 end;
 
 class procedure TUblPart.WriteWrapped(AWriter: TUblWriter; const AWrapper, AName, AValue: string);
 begin
   AWriter.OpenOpt(AWrapper);
   AWriter.Leaf(AName, AValue);
+  AWriter.Close;
+end;
+
+class procedure TUblPart.WriteItem(AWriter: TUblWriter; const AWrapper, AName, AValue: string);
+begin
+  AWriter.Open(AWrapper);
+  AWriter.LeafReq(AName, AValue);
   AWriter.Close;
 end;
 
@@ -1445,7 +1473,7 @@ begin
   AWriter.Leaf('cbc:PostalZone', FPostalZone);
   AWriter.Leaf('cbc:Region', FRegion);
   AWriter.Leaf('cbc:District', FDistrict);
-  AWriter.OpenOpt('cac:Country');
+  AWriter.Open('cac:Country');
   AWriter.LeafReq('cbc:Name', FCountry);
   AWriter.Close;
   AWriter.Close;
@@ -1719,10 +1747,10 @@ begin
   AWriter.OptNumber('cbc:CalculationSequenceNumeric', FCalculationSequenceNumeric);
   AWriter.OptNumber('cbc:Percent', FPercent);
   AWriter.OptAmount('cbc:PerUnitAmount', FPerUnitAmount);
-  AWriter.OpenOpt('cac:TaxCategory');
+  AWriter.Open('cac:TaxCategory');
   AWriter.Leaf('cbc:TaxExemptionReasonCode', FTaxExemptionReasonCode);
   AWriter.Leaf('cbc:TaxExemptionReason', FTaxExemptionReason);
-  AWriter.OpenOpt('cac:TaxScheme');
+  AWriter.Open('cac:TaxScheme');
   AWriter.Leaf('cbc:Name', FTaxSchemeName);
   AWriter.Leaf('cbc:TaxTypeCode', FTaxTypeCode);
   AWriter.Close;
@@ -1909,8 +1937,10 @@ begin
   AWriter.LeafReq('cbc:ID', FID, 'schemeID', FIDSchemeID);
   if FSignatoryParty <> nil then
     FSignatoryParty.ToUbl(AWriter, 'cac:SignatoryParty');
-  AWriter.OpenOpt('cac:DigitalSignatureAttachment');
-  WriteWrapped(AWriter, 'cac:ExternalReference', 'cbc:URI', FExternalReferenceURI);
+  AWriter.Open('cac:DigitalSignatureAttachment');
+  AWriter.Open('cac:ExternalReference');
+  AWriter.LeafReq('cbc:URI', FExternalReferenceURI);
+  AWriter.Close;
   AWriter.Close;
   AWriter.Close;
 end;
@@ -2320,9 +2350,9 @@ begin
   AWriter.OptAmount('cbc:InsuranceValueAmount', FInsuranceValueAmount);
   AWriter.OptAmount('cbc:DeclaredForCarriageValueAmount', FDeclaredForCarriageValueAmount);
   for LText in FGoodsItem do
-    WriteWrapped(AWriter, 'cac:GoodsItem', 'cbc:RequiredCustomsID', LText);
+    WriteItem(AWriter, 'cac:GoodsItem', 'cbc:RequiredCustomsID', LText);
   for LText in FShipmentStage do
-    WriteWrapped(AWriter, 'cac:ShipmentStage', 'cbc:TransportModeCode', LText);
+    WriteItem(AWriter, 'cac:ShipmentStage', 'cbc:TransportModeCode', LText);
   WriteList<TUblTransportHandlingUnit>(AWriter, 'cac:TransportHandlingUnit', FTransportHandlingUnit);
   AWriter.Close;
 end;
@@ -2489,7 +2519,7 @@ begin
   WriteWrapped(AWriter, 'cac:SellersItemIdentification', 'cbc:ID', FSellersItemIdentification);
   WriteIds(AWriter, 'cac:AdditionalItemIdentification', FAdditionalItemIdentification);
   for LText in FCommodityClassification do
-    WriteWrapped(AWriter, 'cac:CommodityClassification', 'cbc:ItemClassificationCode', LText);
+    WriteItem(AWriter, 'cac:CommodityClassification', 'cbc:ItemClassificationCode', LText);
   WriteList<TUblItemInstance>(AWriter, 'cac:ItemInstance', FItemInstance);
   AWriter.Close;
 end;

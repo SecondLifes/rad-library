@@ -1237,7 +1237,8 @@ LWarnings := LInv2.LoadFromXml(LXml);                 // TArray<string>: bilinme
 | Üye | İmza | Ne yapar |
 |---|---|---|
 | `TUblInvoice.ToXml` | `function ToXml: UTF8String` | XML bildirimli UTF-8, BOM yok, girintisiz |
-| `TUblInvoice.LoadFromXml` | `function LoadFromXml(const AXml: UTF8String): TArray<string>` | Modeli temizleyip okur; uyarıları döner. Bozuk XML ya da `Invoice` olmayan kök `EUblError` |
+| `TUblInvoice.LoadFromXml` | `function LoadFromXml(const AXml: UTF8String): TArray<string>; overload` | Modeli temizleyip okur; uyarıları döner. Bozuk XML ya da `Invoice` olmayan kök `EUblError` |
+| `TUblInvoice.LoadFromXml` | `function LoadFromXml(const AXml: TBytes): TArray<string>; overload` | Aynısı, dosyadan ya da yanıttan okunan bayt için; başta UTF-8 BOM olabilir |
 | `TUblInvoice.CalculateTotals` | `procedure CalculateTotals` | Başlık toplamlarını kalem değerlerinden toplar; çarpmaz, yuvarlamaz |
 | `TUblInvoice.ComputeTotals` | `function ComputeTotals(out ATotals: TUblTotals): string` | Aynı hesap, modele yazmadan; desteklenmeyen belgede gerekçe döner |
 | `TUblInvoice.Validate` | `function Validate: TArray<TUblIssue>` | Yerel ön denetim; `Path` model yoludur (`InvoiceLine[0].Item.Name`) |
@@ -1256,7 +1257,8 @@ LWarnings := LInv2.LoadFromXml(LXml);                 // TArray<string>: bilinme
   `TUblOptNumber`: atanmamışla sıfır ayrıdır (`Sub.Percent := 0` yazılır, hiç atanmayan yazılmaz).
 - **Tuzaklar:**
   - İsteğe bağlı alt parçalar ilk okunduklarında yaratılır. Boş kalan parça XML'e yazılmaz ve `Validate`
-    onu denetlemez; okumak için dokunmak zararsızdır.
+    onu denetlemez; okumak için dokunmak zararsızdır. Listeye eklenen kalem ise boş da olsa yazılır
+    (`AllowanceCharge.Add(...)` sıfır tutarla `<cac:AllowanceCharge>` üretir): kullanmayacağınız kalemi eklemeyin.
   - `AddAllowance`, `AddTax`'tan önce çağrılır; sonra çağrılırsa `EUblError` (matrah eskirdi).
   - `CalculateTotals` `OZELMATRAH` faturasında ve muafiyet kodlu, tutarı sıfır olmayan alt toplamda
     `EUblError` fırlatır: bu belgelerde toplamları host verir. Kalemlerde vergi yoksa başlık `TaxTotal`'a
@@ -1270,16 +1272,46 @@ LWarnings := LInv2.LoadFromXml(LXml);                 // TArray<string>: bilinme
   - Okunmayan öznitelikler sessizce düşer; örneklerde tek görülen `DocumentCurrencyCode`'un kod listesi
     bilgisidir (`listAgencyName`, `listID`...). Metin boşluğu olduğu gibi korunur (kırpılmaz); satır sonu
     XML kuralıyla LF olarak gelir.
-  - Dosyadan ya da veritabanından gelen `TBytes`'ı `UTF8String(LBytes)` ile tipini zorlayarak geçmeyin:
-    Win32'de tesadüfen çalışır, Win64'te boş string verir ve `LoadFromXml` "top level element" hatası
-    fırlatır. `SetLength` + `Move` ile kopyalayın.
+  - Dosyadan ya da veritabanından gelen baytı `LoadFromXml(LBytes)` ile doğrudan verin. `UTF8String(LBytes)`
+    ile tipini zorlamayın: Win32'de tesadüfen çalışır, Win64'te boş string verir ve `LoadFromXml` "top level
+    element" hatası fırlatır.
   - Okuyucu OmniXML'i adıyla ister; host'un `DefaultDOMVendor` ayarına dokunmaz (ölçüldü).
   - Thread: model nesnesi thread'e bağlı değildir ama aynı nesneyi iki thread'den kullanmayın.
 - **Okuma ölçüldü (Faz 2):** GİB'in 35 fatura örneği Win32 ve Win64'te uyarısız okunur; her alan bağımsız
   bir ayrıştırıcının (Python ElementTree) çıkardığı değerle eşleşir. Test: `src/test/unit/rad.ebelge.invoice.Tests.pas`;
   örnekler git dışında, `src/test/scratch/rad_ebelge/prepare_samples.ps1` ile kopyalanır.
-- DOĞRULANMADI: yazma XSD/şematronla (Faz 3) henüz sınanmadı.
-- **Spesifikasyon:** `docs/specs/e-belge/faz1-ubl-model.md`; kararlar `docs/specs/e-belge/karar-belgesi.md`.
+- **Yazma ölçüldü (Faz 3):** 35 örnek ve elle kurulan bir fatura yeniden yazılır, XSD'den geçer ve tekrar
+  okununca aynı veriyi verir (Win32, Win64). DOĞRULANMADI: şematron; makinede XSLT 2.0 motoru yok.
+- **Spesifikasyon:** `docs/specs/e-belge/faz1-ubl-model.md`, `docs/specs/e-belge/faz3-ubl-yazma.md`; kararlar
+  `docs/specs/e-belge/karar-belgesi.md`.
+
+### XSD denetimi (`rad.ebelge.xsd`, isteğe bağlı)
+
+Yazılan faturayı GİB'in UBL-TR şemasına karşı MSXML6 ile denetler. COM kullandığı için giriş birimine
+girmez: isteyen host `rad.ebelge.xsd`'yi ayrıca ekler. Paket: RadKon.
+
+```pascal
+uses rad.ebelge, rad.ebelge.xsd;
+
+LErrors := TUblSchema.Validate(SemaKlasoru, LInv.ToXml);   // SemaKlasoru: GİB paketinin xsdrt klasörü
+if Length(LErrors) > 0 then
+  Goster(string.Join(sLineBreak, LErrors));                 // ileti + yol: [/Invoice/IssueDate[1]]
+```
+
+| Üye | İmza | Ne yapar |
+|---|---|---|
+| `TUblSchema.Validate` | `class function Validate(const ASchemaFolder: string; const AXml: UTF8String): TArray<string>; static` | Boş dizi = geçerli; bozuk XML tek ayrıştırma hatası döner |
+| `TUblSchema.PlaceholderNamespace` | `const` | Boş `ext:ExtensionContent`'e denetimden önce konan elemanın ad alanı |
+
+- **Tuzaklar:**
+  - COM'u çağıran thread'de host başlatır (`CoInitializeEx`); başlatılmamışsa MSXML yaratılamaz.
+  - `ASchemaFolder` `maindoc\` ve `common\` klasörlerini içeren `xsdrt` klasörüdür; dosya yoksa ya da
+    yüklenemezse `EUblError`. Şema çağrılar arasında önbelleğe alınmaz (her çağrı ~50 ms).
+  - Boş `ext:ExtensionContent` (imza henüz yok) yer tutucuyla geçer; içi doluysa olduğu gibi denetlenir.
+  - XSD `cac:Signature` ister. Provider eklemeden önce denetlerseniz bu hata gelir; `TUblInvoice.Validate`
+    onu istemez (ADR-3.1).
+  - İletiler MSXML'den gelir ve Windows diline göre değişir; içeriğine göre karar vermeyin, sayısına bakın.
+  - Şematronun yerini tutmaz (kod listeleri, senaryo kuralları şematronda).
 
 ## Çekirdek servisler (RTL + mORMot2)
 

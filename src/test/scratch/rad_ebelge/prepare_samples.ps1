@@ -1,5 +1,6 @@
-# e-Belge Faz 2: copies the GİB invoice samples into src\test\data\ebelge\gib (git-ignored: GİB grants
-# no redistribution) and writes expected.tsv with the independent Python oracle.
+# e-Belge Faz 2-3: copies the GİB invoice samples into src\test\data\ebelge\gib and the UBL-TR XSD set
+# (xsdrt) into src\test\data\ebelge\xsd, both git-ignored (GİB grants no redistribution), and writes
+# expected.tsv with the independent Python oracle.
 # -Package: the folder holding the extracted UBLTR_1.2.1_Paketi and e-FaturaPaketi folders (from the
 # GİB zips UBL-TR1.2.1_Paketi.zip and e-FaturaPaketi (29).zip, ebelge.gib.gov.tr).
 param([Parameter(Mandatory)][string]$Package)
@@ -21,5 +22,9 @@ foreach ($dir in $sources) {
   }
 }
 Write-Host "$count ornek kopyalandi: $target"
+$xsd = Join-Path $PSScriptRoot '..\..\data\ebelge\xsd'
+if (Test-Path $xsd) { Remove-Item $xsd -Recurse -Force }
+Copy-Item (Join-Path $Package 'UBLTR_1.2.1_Paketi\xsdrt') $xsd -Recurse
+Write-Host "XSD seti kopyalandi: $xsd"
 python -I (Join-Path $PSScriptRoot 'ebelge_expected.py') $target
 if ($LASTEXITCODE -ne 0) { throw 'ebelge_expected.py basarisiz' }

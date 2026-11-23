@@ -304,6 +304,7 @@ public
   function EndDocument: UTF8String;              // XML bildirimi + kök, UTF-8, BOM yok
   procedure Open(const AName: string);           // zorunlu kap: her zaman yazılır
   procedure OpenOpt(const AName: string);        // isteğe bağlı kap: içinde veri yoksa hiç yazılmaz
+  procedure KeepNext;                            // sonraki kap veri taşımasa da yazılır (liste kalemi, Faz 3)
   procedure Close;
   procedure Leaf(const AName, AValue: string); overload;                       // boşsa yazılmaz
   procedure Leaf(const AName, AValue, AAttr, AAttrValue: string); overload;    // boş öznitelik yazılmaz
@@ -336,10 +337,13 @@ tamponunu ve `HasData` bayrağını tutar:
   gibi; boş ek dosyasının öznitelikleri böyle korunur);
 - zorunlu sayı ve tutar her zaman yazılır ama yalnız sıfırdan farklıysa `HasData` yapar.
 
-**Kap kuralı (uygulamada kesinleşti):** parçaların hepsi `OpenOpt` kullanır; zorunlu ama boş bir parça
-düşer ve eksikliğini `Validate` söyler. Yalnız kök, `ext:UBLExtensions`, `LegalMonetaryTotal`,
+**Kap kuralı (uygulamada kesinleşti, Faz 3'te ölçümle düzeltildi):** parçalar `OpenOpt` kullanır; veri
+taşımayan tembel parça düşer ve eksikliğini `Validate` söyler. Kök, `ext:UBLExtensions`, `LegalMonetaryTotal`,
 `InvoiceLine` ve kalemin `cac:Price`'ı `Open` ile her zaman yazılır, çünkü sıfır tutarlı fatura ve sıfır
-fiyatlı kalem meşrudur.
+fiyatlı kalem meşrudur. Faz 3'te iki istisna eklendi (`faz3-ubl-yazma.md` Bölüm 4): listeye konan kalem
+veri taşımasa da yazılır (`KeepNext`; 22 örnekte sıfır tutarlı iskonto kayboluyordu) ve yazılan parçanın
+XSD'de zorunlu alt kabı (`Country`, `TaxCategory`, `TaxScheme`, `DigitalSignatureAttachment/ExternalReference`)
+`Open` ile yazılır (boş `TaxScheme` düşünce çıktı XSD'den geçmiyordu).
 
 **Aynı kural `Validate`'te:** `TUblPart.HasData` parçayı atılacak bir yazıcıya yazıp veri kalıp kalmadığına
 bakar. İsteğe bağlı tekil parçalar (`BuyerCustomerParty`, `Person`, kalemin `TaxTotal`'ı, kurlar...) yalnız
@@ -414,7 +418,8 @@ Kök class ek olarak:
 
 ```pascal
 function TUblInvoice.ToXml: UTF8String;
-function TUblInvoice.LoadFromXml(const AXml: UTF8String): TArray<string>;   // dönen: uyarılar
+function TUblInvoice.LoadFromXml(const AXml: UTF8String): TArray<string>; overload;   // dönen: uyarılar
+function TUblInvoice.LoadFromXml(const AXml: TBytes): TArray<string>; overload;       // Faz 3; BOM kabul
 ```
 
 `LoadFromXml` önce modeli temizler. İyi biçimli olmayan XML ya da kökü `Invoice` olmayan belge `EUblError`

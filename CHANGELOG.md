@@ -24,6 +24,34 @@ that break something else in the kit.
 
 ## [Unreleased]
 
+### Added — e-Belge Faz 3: UBL yazmanın ölçümü
+
+- `docs/specs/e-belge/faz3-ubl-yazma.md` — Faz 3 ölçümleri: MSXML6 şema setini yüklüyor (açık soru 2),
+  yazıcı düzeltmeleri, kırmızı kanıtı, şematronun beklenen sonuç tanımı (çalıştırılmadı: XSLT 2.0 motoru yok,
+  indirme onaylanmadı).
+- `src/core/rad.ebelge.xsd.pas` — `TUblSchema.Validate`: faturayı GİB'in UBL-TR XSD'sine karşı MSXML6 ile
+  denetler (ADR-6.3); boş `ext:ExtensionContent`'e imza yer tutucusu koyar. Giriş birimine girmez (COM).
+  `RadKon` paketi içerir.
+- `TUblInvoice.LoadFromXml(const AXml: TBytes)` overload'u (kullanıcı onayı); `UTF8String` sürümü ona
+  delege eder. `TUblReader.Open`'a da `TBytes` overload'u.
+- `TUblWriter.KeepNext`: sonraki kap veri taşımasa da yazılır.
+- `src/test/scratch/rad_ebelge/ebelge_compare.py` — testin yazdığı faturaların Python dökümünü özgün
+  örneklerin dökümüyle (elle kurulan fatura için modelin dökümüyle) karşılaştırır; `build.bat` her test
+  koşusundan sonra çalıştırır.
+- `rad.ebelge.invoice.Tests`: `TUblWriteTests` (35 örneğin gidiş-dönüşü ve XSD'si, elle kurulan fatura ve
+  örneklerde olmayan beş alan, `TUblSchema` hata yolları) ve `TBytes` okuma testleri. Win32/Win64 56/56.
+- `prepare_samples.ps1` GİB'in `xsdrt` klasörünü `src/test/data/ebelge/xsd/`'ye kopyalar; `xsd/` ve testin
+  yazdığı `written/` git dışı (`src/test/data/ebelge/.gitignore`).
+
+### Fixed — e-Belge yazıcı (Faz 3 ölçümü)
+
+- Listeye eklenmiş ama veri taşımayan kalem yazılmıyordu: GİB örneklerinin 22'sinde sıfır tutarlı
+  `cac:AllowanceCharge` ve `ISTISNA-1/2`'de `<cbc:ID/>` taşıyan `cac:PartyIdentification` gidiş-dönüşte
+  kayboluyordu (ikincisi XSD'yi de bozuyordu). Liste kalemleri artık her zaman yazılır.
+- Yazılan parçanın XSD'de zorunlu alt kabı boşsa düşüyordu (`ISTISNA-1/2`'de `cac:TaxScheme`, çıktı XSD'den
+  geçmiyordu). `Country`, `TaxCategory`, `TaxScheme` ve `DigitalSignatureAttachment/ExternalReference`
+  artık üst parça yazıldığında her zaman yazılır.
+
 ### Added — e-Belge Faz 2: UBL okumanın ölçümü
 
 - `src/test/unit/rad.ebelge.invoice.Tests.pas` — DUnitX: GİB'in 35 fatura örneği (UBL-TR 1.2.1 paketinin 28

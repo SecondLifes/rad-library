@@ -655,7 +655,7 @@ class function TResult<T>.Failure(const AErrorMsg: string): TResult<T>;
 begin
   Result.FSuccess := False;
   Result.FErrorMsg := AErrorMsg;
-  // FValue default(T) olarak kal�r (Managed record de�ilse manuel s�f�rlanabilir)
+  // FValue default(T) olarak kalır (Managed record değilse manuel sıfırlanabilir)
 end;
 
 class function TResult<T>.FromException(const E: Exception): TResult<T>;

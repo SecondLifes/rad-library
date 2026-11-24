@@ -7,7 +7,7 @@ Bekleyen bütün işler burada durur. Yeni bir bulgu ya da ertelenen düzeltme
 
 - Her maddenin sabit bir numarası var (`RAD-NN`). Kapanan maddenin numarası
   tekrar kullanılmaz; yeni madde en büyük numaradan devam eder
-  (sıradaki: **RAD-16**).
+  (sıradaki: **RAD-21**).
 - Kapanan madde listeden **ve** ayrıntısından silinir. Kalıcı kayıt
   `git log` + `CHANGELOG.md`'dir.
 - Bu liste yalnızca rad-library'ye ait işleri tutar. Bir tüketici projenin
@@ -23,6 +23,7 @@ Bekleyen bütün işler burada durur. Yeni bir bulgu ya da ertelenen düzeltme
 
 - [ ] **RAD-01** — `THash`'a Argon2id eklenmeli; `md5` tuzsuz. (`src/core/rad.hash.pas`; ERPPlus YAP-09)
 - [ ] **RAD-02** — Yapılandırmadaki parola düz metin saklanıyor; `rad.config` tarafında şifreli saklama ya da hiç saklamama seçeneği gerekiyor. (ERPPlus YAP-11, YAP-27)
+- [ ] **RAD-16** — e-Belge İzibiz: e-Fatura imzası test hesabında `SIGN - FAILED`; İzibiz'in kendi örnek faturası da düşüyor. İzibiz desteğine sorulacak (kullanıcı gönderir).
 
 ### 🟡 Orta
 
@@ -37,6 +38,8 @@ Bekleyen bütün işler burada durur. Yeni bir bulgu ya da ertelenen düzeltme
 - [ ] **RAD-08** — `TRadConfig.Destroy` artık kaydetmiyor (`//SaveIfNeeded`); `TRadConfig.Config` global'i ve `Destroy` ile kaydetmeye güvenen çağıranlar kaydı sessizce kaybeder. Bilinçli mi, doğrulanmalı.
 - [ ] **RAD-13** — Özel alan filtre ekranı: çerçeve tarafı bitti (`Mode = cfmFilter`, `ApplyFilter`); kalan: ERPPlus liste formlarına bağlama ve ertelenen "sabit DevExpress kontrolünden filtre değeri" işi.
 - [x] **RAD-15** — Script/eklenti sistemi (TMS Scripter 8.1): aşama 2-6 — paket modeli + DB + yükleyici, kanca katmanı (action/click/dataset/form + KP olayları/zamanlayıcı), facade API + `rad-script` skill, tasarımcı, IDE formları. Sonda ve kararlar: `docs/specs/rad.script-spike.md`. 2. aşama **bitti** (2026-11-01: `rad.script.pas`, `TRadUniScriptStore`, testler); 3. aşama **bitti** (2026-11-01: `src/vendor/tms/rad.script.{engine,hooks,jobs}.pas`, `RadScriptTms` paketi, HooksTest 34/34); 4. aşama **bitti** (2026-11-01: facade/komut/tipli kanca/dev/uni birimleri, `rad-script` skill, `docs/script-api.md`); 5. aşama **bitti** (2026-11-01: `rad.script.override`, `rad.script.design*`, `pencere` türü, `RadScriptTmsDesign` paketi, DesignVclTest 35/35); 6. aşama **bitti** (2026-11-01: `rad.script.ide/.packages/.newscript`, IdeTest 18/18) — **RAD-15 tamam**; kalan host işi ERPPlus'ta (menü, Attach çağrıları, bpl kurulumu, görsel doğrulama). Spec 6: `docs/specs/rad.script.ide.md`. Spec 5: `docs/specs/rad.script.designer.md`. Spec 4: `docs/specs/rad.script.facade.md`. Spec 3: `docs/specs/rad.script.hooks.md`. Spec 2: `docs/specs/rad.script.md`.
+- [ ] **RAD-19** — `src/test/scratch/rad_ebelge/build.bat` canlı koşucu `RunEBelgeLive.exe`'yi derlemiyor; eski exe ile canlı tur yanlış sonuç verdi (2026-11-24).
+- [ ] **RAD-20** — EDM test ortamında iptal edilmemiş e-Arşiv test faturası: `SNE2026000000096` (ETTN `6CD66FCF-9521-4C09-8060-F887EA871068`), `SEND - SUCCEED` olunca `RunEBelgeLive.exe edm later <ETTN>`.
 - [ ] **RAD-14** — Özel alan v2: fiziksel `DROP COLUMN` / tip dönüştürme yönetici işlemi, lookup (başka tablodan) tipi, MySQL canlı doğrulaması (DDL geri alınamaz), `TRadCustomFieldsFrame`'in `RegisterComponents` ile palete alınması.
 
 ---
@@ -183,6 +186,20 @@ belgelenir). Kurallar:
   sayfalama olmadan); "3 / 1500" göstergesi için.
 - Test: üç sunucuda 1., 2. ve son sayfa karşılaştırması, `ORDER BY`'sız hata, MSSQL `FETCH`
   sözdizimi, keyset ileri/geri `LIMIT 1`.
+
+#### RAD-16 — İzibiz e-Fatura imzası
+
+Ölçüm (2026-11-24/25, `docs/specs/e-belge/faz4-provider.md` 13.4): e-Fatura kabul ediliyor, seriden numara
+alıyor (`AKN...`), sonra durum `SIGN - FAILED - Could not sign UblDocument document! vkn:4840847211`. Belge
+kaynaklı değil: İzibiz'in daha önce imzalayıp teslim ettiği bir fatura ve İzibiz'in GitHub örnek e-Faturası
+(`izibiz-java-soap-client/xml/draft-invoice.xml`, `AKN2026000000007`) da aynı hatayı aldı. e-Arşiv imzası
+çalışıyor. İzibiz'e sorulacaklar: test kullanıcısında imza yetkisi (karar belgesi açık soru 16) ya da test
+ortamının imza servisi. Kanıt ETTN'leri spec'te. Düzelince: `run_live.bat izibiz run AKN AK2`.
+
+#### RAD-19 — `build.bat` canlı koşucuyu derlemiyor
+
+`run_live.bat norun` gerekiyor; unutulunca eski exe yeni kodu içermiyor (ölçüldü: e-Arşiv yine 10003 aldı).
+`build.bat`'e yalnız derleme adımı eklenmeli (çalıştırmadan; canlı istek kullanıcı iznine bağlı).
 
 #### RAD-13 — Özel alan filtre ekranı
 

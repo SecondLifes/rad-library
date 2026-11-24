@@ -639,7 +639,7 @@ oturumun notlar klasöründe (`faz4-entegrator-dokuman.md`, `faz4-wsdl-akinsoft.
 | 6 | Durum sorgusu bilinmeyen ETTN için ne dönüyor | **EDM ölçüldü (Faz 5): 11017 Fault'u, iki türde de; ayırt edilebiliyor, ADR-8.3 tutuyor. İzibiz ölçüldü (Faz 6): e-Fatura Fault 2005 "Fatura Bulunamadı", e-Arşiv `STATUS` 200; ADR-8.3 tutuyor (13.4).** | Doküman bağlamıyor. Adaylar: EDM 11017 "fatura bulunamadı"; İzibiz e-Fatura 10013 "kritere uygun fatura bulunamadı" (yalnız `GetInvoiceStatusAll` sayfasında); İzibiz e-Arşiv durum 200 "fatura ID bulunamadı". ADR-8.3 buna dayanır: belirsiz gönderimden sonra `NotFound` "yeniden gönder", başka her sonuç "gönderme" demektir. Ayırt edilemezse ADR-8.3 yeniden açılır (karar belgesi Bölüm 8 riski). |
 | 7 | EDM'nin test adresi, oturum süresi, toplu gönderim sınırı | **Yanıtlandı (tasarım için yeterli)** | Test: `https://test.edmbilisim.com.tr/EFaturaEDM21ea/EFaturaEDM.svc`. Canlı adres dokümanda yok; AkınSoft bayiye özel adres kullanıyor → canlıda `Url` ayarı gerekebilir (Bölüm 14, alt karar 4). Oturum süresi ve toplu sınır belgelenmemiş; ikisi de tasarımı etkilemiyor: oturum düşünce bir kez yeniden girilir (ADR-8.2), toplu gönderim kapsam dışı. `ACTION_DATE` örneği `2018-11-01T10:56:36.6274908+03:00`, tolerans yazmıyor. **Yeni bulgu:** EDM `LoginRequest`'te isteğe bağlı `SECRET_KEY` var; AkınSoft bir yazılımcı anahtarı gönderiyor (Bölüm 14, alt karar 4). |
 | 8 | İzibiz tek VKN sorgusunda sıklık sınırı | **Yanıtlandı: belgelenmemiş** | `CheckUser` için sınır yazmıyor; liste çekimi için sayfalar çelişkili ("2 saatte bir" / "günlük"). `CheckUserResponse/USER` WSDL'de çoklu: her etiket bir kayıt. Kütüphane sonucu önbelleğe almaz; aynı alıcıyı gün içinde tekrar soran host sonucu kendisi tutar. Sınır sahada görülürse Faz 6'da yeniden değerlendirilir. |
-| 9 | İzibiz'de numara ile seri öneki birlikte verilince hangisi geçerli | **Kısmen ölçüldü (Faz 6, 13.4): önek yoksa `cbc:ID` numara olarak alınıyor; önekli atama tanımlı önek bilinmediği için ölçülemedi** | Dokümanda yok. AkınSoft ERP numarası + `SERI_PREFIX` gönderip yanıttaki `INVOICE_ID`'yi kaydediyor; sunucunun ön eki esas aldığına işaret, kanıt değil. Bu tasarım ikisini birlikte göndermez (Bölüm 11, numara kuralı); açık kalan, numara atanacakken `cbc:ID`'nin yer tutucusu. `SendInvoice` numarayı örnekte eşzamanlı döner, ama 140/141 durumları da var: `Send` boş numara dönebilir, `Status` sonradan verir (Bölüm 4). |
+| 9 | İzibiz'de numara ile seri öneki birlikte verilince hangisi geçerli | **Ölçüldü (Faz 6, 13.4): önek yoksa `cbc:ID` numara olarak alınıyor; tanımlı önekle (`AKN`, `AK2`) İzibiz sıralı numara atayıp yanıtta dönüyor** | Dokümanda yok. AkınSoft ERP numarası + `SERI_PREFIX` gönderip yanıttaki `INVOICE_ID`'yi kaydediyor; sunucunun ön eki esas aldığına işaret, kanıt değil. Bu tasarım ikisini birlikte göndermez (Bölüm 11, numara kuralı); açık kalan, numara atanacakken `cbc:ID`'nin yer tutucusu. `SendInvoice` numarayı örnekte eşzamanlı döner, ama 140/141 durumları da var: `Send` boş numara dönebilir, `Status` sonradan verir (Bölüm 4). |
 | 10 | Giden ticari faturanın kabul/ret sonucunu EDM'nin durum sorgusu veriyor mu | **Yanıtlandı: evet** | `SEND-WAIT_APPLICATION_RESPONSE`, `ACCEPTED-SUCCEED`, `REJECTED-SUCCEED`; yanıt kodu `INVOICE_STATUS/RESPONSE_CODE` ve `RESPONSE_DESCRIPTION`'da (WSDL birimi aynı alanları gösteriyor). |
 | 11 | SOAP alan adları gerçek WSDL ile uyuşuyor mu | **Yanıtlandı (sözleşme düzeyinde).** Kullanıcı izniyle (alt karar 1) dört test adresinden yalnız `GET ?wsdl` ve İzibiz'in `?xsd=N` ekleri indirildi (2026-11-23; hesap ve kimlik gönderilmedi); `src/test/data/ebelge/wsdl/`, git dışında | Bu spec'in kullandığı her işlemin adı, `SOAPAction`'ı, istek ve yanıt elemanları, sıraları, zorunlulukları, ad alanları ve Fault tipleri WSDL'den okundu (Bölüm 9.2). AkınSoft birimleriyle iki fark: EDM çocukları gerçekten niteliksiz (çelişki çözüldü: yamalanan metin Delphi'nin hatasıydı); İzibiz `RECEIVER` artık isteğe bağlı ve e-Arşiv başlığında 2020'deki `SIGN_STATUS` yok. Zarfın bayt düzeyinde WSDL şemasına karşı doğrulanması zarfı yazan kodla birlikte Faz 5'te (Bölüm 13.1, 2): bugün zarf kodu yok. |
 
@@ -648,8 +648,9 @@ provider yazma seçeneğiyle ekler, imzalayan entegratörün VKN'siyle (İzibiz)
 
 **Yanıtlanmamış diğer doküman boşlukları** (Faz 5-6'da test ortamı ya da entegratörün onayıyla):
 
-- EDM e-Arşiv'de alıcı e-postasının nereden verildiği: başlıkta alan yok, `EmailInvoice` "uyumluluk sebebiyle"
-  notlu. Bulunamazsa EDM provider'ı `Email` seçeneği dolu `Send`'e `Unsupported` döner; seçeneği sessizce atmaz.
+- EDM e-Arşiv'de alıcı e-postasının nereden verildiği: **yanıtlandı (kullanıcı, 2026-11-25): EDM'de bu özellik
+  yok.** Başlıkta alan yok, `EmailInvoice` "uyumluluk sebebiyle" notlu. EDM provider'ı `Email` seçeneği dolu
+  `Send`'e kalıcı olarak `Unsupported` döner; seçeneği sessizce atmaz. E-postayı host gönderir.
 - EDM `GetInvoice` HTML döndürüyor mu: enum HTML içeriyor, açıklama "XML veya PDF" diyor. Dönmüyorsa EDM
   `Render(efHtml)` `Unsupported`'dır.
 - İzibiz e-Arşiv ZIP'inin iç dosya adı (AkınSoft `EStateUbl.xml` kullanıyor; taslak `<ETTN>.xml`).
@@ -697,8 +698,8 @@ bağlı bir `eoPreview` işlemi olarak ele alınır (Bölüm 14, alt karar 7).
 
 ### 13.3 Faz 5 durumu (2026-11-23)
 
-**Ağsız kısım bitti. Test ortamında beş işlemin dördü çalıştı; e-Arşiv iptali test ortamı faturayı işlemediği
-için ölçülemedi.**
+**Ağsız kısım bitti. Test ortamında beş işlemin beşi de çalıştı** (e-Arşiv iptali 2026-11-25'te, fatura
+`SEND - SUCCEED`'e geçtikten sonra ölçüldü; Bölüm 13.4 sonundaki EDM notu).
 
 | Madde | Durum | Kanıt |
 |---|---|---|
@@ -708,7 +709,7 @@ için ölçülemedi.**
 | 13.1-2 zarf ↔ WSDL | bitti | sekiz istek (giriş, beş işlemin yedi çağrısı, çıkış) EDM WSDL şemasına MSXML6 ile karşı; bilinen sapma listesi dışında hata yok |
 | 13.1-3 yanıt çevirisi | bitti, **WSDL'den yazılmış yanıtlarla** | durum eşlemesi, Fault sınıflaması, tek yeniden giriş, maskeleme, `Render` çözme; test ortamından kaydedilen yanıtlar geldiğinde `responses/` altına alınır |
 | 13.1-4 bileşen | bitti | önbellek, ayar değişince yeni provider ve eskisinin `Close`'u, ayar yok / provider yok, canlıda `Url` yok, yıkıcıda başarısız çıkış |
-| 13.2 test ortamı | **dört işlem bitti, iptal bekliyor** | aşağıda |
+| 13.2 test ortamı | **beş işlem bitti** (iptal 2026-11-25) | aşağıda |
 
 Test sayısı: 88 (Faz 2-3'ün 60'ı + Faz 5'in 28'i), Win32 ve Win64 `-$Q+ -$R+`, sızıntısız.
 
@@ -737,9 +738,9 @@ alıcı etiketi gönderilmez; ayardaki adresin `?...` kısmı atılır (kullanı
 `...svc?singleWsdl` vardı). Elle kurulan fatura EDM'nin şema/şematron denetiminden geçti (ADR-6.4 çapraz
 kontrolü). `SENDER vkn` doldurmanın zararı görülmedi.
 
-**Hâlâ açık:** e-Arşiv iptalinin ölçümü. Test ortamında fatura `SEND - SUCCEED`'e geçince
-`RunEBelgeLive.exe edm later <ETTN>` durum, iptal ve yeniden durum ölçer (Faz 6'da koşucu iki entegratöre
-genelleşti: `run_live.bat <edm|izibiz>`). Geçmezse EDM'ye test ortamında faturanın neden işlenmediği sorulur.
+**Kapandı (2026-11-25):** e-Arşiv iptali `RunEBelgeLive.exe edm later <ETTN>` ile ölçüldü: `SEND - SUCCEED`
+durumundaki fatura iptal edildi, durum `CANCELLED - SUCCEED`. Aynı gün gönderilen fatura `PACKAGE - PROCESSING`'de
+kalıp 11049 alıyor; iptal faturanın işlenmesini bekler.
 
 ### 13.4 Faz 6 durumu: İzibiz (2026-11-23)
 

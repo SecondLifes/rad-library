@@ -54,7 +54,8 @@ uses
 
 resourcestring
   SEdmNoLiveUrl = 'EDM canlı adresi dokümanda yok: ayardaki Url verilmeli';
-  SEdmEmail = 'EDM e-Arşiv faturada alıcı e-postasının yolu doğrulanmadı; Email seçeneği desteklenmiyor';
+  SEdmEmail = 'EDM e-Arşiv faturayı alıcıya e-postayla göndermez: Email boş bırakılmalı; e-postayı uygulama ' +
+    'gönderir (ör. Render ile alınan PDF)';
   SEdmReceiverAlias = 'EDM e-Fatura alıcının PK etiketini ister (11059): CheckUser''ın döndüğü PK etiketini ' +
     'ReceiverAlias''a verin';
   SEdmNoInvoice = 'EDM bu ETTN için belge döndürmedi: %s';

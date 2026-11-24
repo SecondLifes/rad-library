@@ -1382,7 +1382,8 @@ entegratör koduyla başlar: `'11048: ...'`), `Settings` (ayar, kimlik, saat), `
     ile reddedilir (ölçüldü).
   - EDM e-Arşiv iptali yalnız taslak, başarısız ve `SEND-SUCCEED` durumundaki faturada çalışır; işlenen
     (`esProcessing`) fatura 11049 ile `Rejected` döner. Önce `Status` ile durumu sorun.
-  - EDM e-Arşiv'de `Email` seçeneği desteklenmiyor (`Unsupported`), sessizce atılmaz.
+  - EDM e-Arşiv faturayı alıcıya e-postayla göndermez: `Email` dolu gönderim `Unsupported` döner, sessizce
+    atılmaz. EDM'de e-postayı uygulama gönderir (ör. `Render(..., efPdf)` ile alınan PDF).
   - **İzibiz numarayı yalnız seri önekinden atar:** `ADoc.ID` boşsa `SeriesPrefix` zorunlu (portalda tanımlı
     olmalı); ikisi de boşsa istek gitmeden `Rejected` döner. Önek gönderilmezse İzibiz `cbc:ID`'deki yer tutucuyu
     numara sayıyor (ölçüldü). Tanımsız önek `Settings` döner.

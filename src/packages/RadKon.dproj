@@ -269,6 +269,7 @@
         <DCCReference Include="..\vendor\restrequest4d\RESTRequest4D.Utils.pas"/>
         <DCCReference Include="..\core\rad.ebelge.core.pas"/>
         <DCCReference Include="..\core\rad.ebelge.edm.pas"/>
+        <DCCReference Include="..\core\rad.ebelge.izibiz.pas"/>
         <DCCReference Include="..\component\rad.ebelge.pas"/>
         <BuildConfiguration Include="Base">
             <Key>Base</Key>

@@ -13,11 +13,13 @@ uses
   rad.core, rad.ebelge;
 
 type
-  /// <summary>IEBelgeHttp that records every request and answers from a queue per SOAPAction.</summary>
+  /// <summary>IEBelgeHttp that records every request and answers from a queue per action: the SOAPAction,
+  /// or the request element's name when the action is empty (Izibiz).</summary>
   TFakeHttp = class(TInterfacedObject, IEBelgeHttp)
   private
     FRequests: TList<TEBelgeHttpRequest>;
     FReplies: TObjectDictionary<string, TQueue<TEBelgeHttpResponse>>;
+    class function ActionOf(const ARequest: TEBelgeHttpRequest): string; static;
   public
     constructor Create;
     destructor Destroy; override;
@@ -80,6 +82,7 @@ type
     [Test] procedure Component_SameSettings_ReuseProvider_ChangedSettings_CloseOld;
     [Test] procedure Component_LiveWithoutUrl_IsSettings;
     [Test] procedure Component_Destroy_FailedLogout_DoesNotRaise;
+    [Test] procedure Inbox_AndMarkRead_MatchTheWsdl_ContentLoads;
   end;
 
 implementation
@@ -139,15 +142,37 @@ begin
   FReplies[AAction].Enqueue(LResponse);
 end;
 
+class function TFakeHttp.ActionOf(const ARequest: TEBelgeHttpRequest): string;
+const
+  CBody = ':Body><';
+var
+  LBody: string;
+  LStart, LEnd: Integer;
+begin
+  Result := ARequest.SoapAction;
+  if Result <> '' then
+    Exit;
+  LBody := TEncoding.UTF8.GetString(ARequest.Body);
+  LStart := Pos(CBody, LBody);
+  if LStart = 0 then
+    Exit;
+  LStart := LStart + Length(CBody);
+  LEnd := LStart;
+  while (LEnd <= Length(LBody)) and not CharInSet(LBody[LEnd], [' ', '>', '/']) do
+    Inc(LEnd);
+  Result := Copy(LBody, LStart, LEnd - LStart);
+  Result := Copy(Result, Pos(':', Result) + 1, MaxInt);   // drop the prefix
+end;
+
 function TFakeHttp.Post(const ARequest: TEBelgeHttpRequest): TEBelgeHttpResponse;
 var
   LQueue: TQueue<TEBelgeHttpResponse>;
 begin
   FRequests.Add(ARequest);
-  if FReplies.TryGetValue(ARequest.SoapAction, LQueue) and (LQueue.Count > 0) then
+  if FReplies.TryGetValue(ActionOf(ARequest), LQueue) and (LQueue.Count > 0) then
     Exit(LQueue.Dequeue);
   Result := Default(TEBelgeHttpResponse);
-  Result.Error := 'fake: no reply for ' + ARequest.SoapAction;
+  Result.Error := 'fake: no reply for ' + ActionOf(ARequest);
 end;
 
 function TFakeHttp.Count(const AAction: string): Integer;
@@ -156,7 +181,7 @@ var
 begin
   Result := 0;
   for LRequest in FRequests do
-    if LRequest.SoapAction = AAction then
+    if ActionOf(LRequest) = AAction then
       Inc(Result);
 end;
 
@@ -851,6 +876,60 @@ begin
   Assert.AreEqual(1, FHttp.Count('LogoutRequest'));
   Assert.AreEqual('Logout', FTraces.Last.Operation, 'the failed logout reaches OnTrace');
   Assert.AreEqual(0, FTraces.Last.HttpStatus);
+end;
+
+procedure TEBelgeEdmTests.Inbox_AndMarkRead_MatchTheWsdl_ContentLoads;
+var
+  LSource, LRead: TUblInvoice;
+  LInbox: TResult<TArray<TEBelgeIncoming>>;
+  LIndex: Integer;
+  LReport: TStringList;
+  LErrors: TArray<string>;
+  LQuery: TEBelgeInboxQuery;
+begin
+  LQuery := Default(TEBelgeInboxQuery);
+  LQuery.StartDate := EncodeDate(2026, 10, 1);   // no EndDate: EDM needs one (11098, measured), today is sent
+  LSource := NewInvoice;
+  try
+    ReplyLogin;
+    FHttp.Reply('GetInvoiceRequest', 200, Envelope('<GetInvoiceResponse xmlns="' + CTempuri + '"><INVOICE ' +
+      'xmlns="" ID="' + LSource.ID + '" UUID="' + LSource.UUID + '"><HEADER><SENDER>1234567890</SENDER>' +
+      '<SUPPLIER>Satıcı A.Ş.</SUPPLIER><ISSUE_DATE>2026-11-20</ISSUE_DATE><PROFILEID>TEMELFATURA</PROFILEID>' +
+      '</HEADER><CONTENT>' + TNetEncoding.Base64.EncodeBytesToString(BytesOf(RawByteString(LSource.ToXml))) +
+      '</CONTENT></INVOICE></GetInvoiceResponse>'));
+    FHttp.Reply('MarkInvoiceRequest', 200, Envelope('<MarkInvoiceResponse xmlns="' + CTempuri + '"/>'));
+    LInbox := FBelge.Inbox(CVkn, LQuery);
+    Assert.IsTrue(LInbox.IsSuccess, LInbox.ErrorMsg);
+    Assert.AreEqual(1, Length(LInbox.Value));
+    Assert.AreEqual('1234567890', LInbox.Value[0].SenderVkn);
+    LRead := TUblInvoice.Create;
+    try
+      Assert.AreEqual(0, Length(LRead.LoadFromXml(LInbox.Value[0].Xml)), 'reader warnings');
+      Assert.AreEqual(LSource.UUID, LRead.UUID);
+    finally
+      LRead.Free;
+    end;
+    Assert.IsTrue(FBelge.MarkRead(CVkn, [LSource.UUID]).IsSuccess);
+  finally
+    LSource.Free;
+  end;
+  Assert.Contains(FHttp.Body(1), '<START_DATE>2026-10-01</START_DATE><END_DATE>' +
+    FormatDateTime('yyyy-mm-dd', Date) + '</END_DATE>');
+  Assert.Contains(FHttp.Body(1), '<READ_INCLUDED>false</READ_INCLUDED><DIRECTION>IN</DIRECTION>' +
+    '</INVOICE_SEARCH_KEY><HEADER_ONLY>N</HEADER_ONLY><INVOICE_CONTENT_TYPE>XML</INVOICE_CONTENT_TYPE>');
+  Assert.Contains(FHttp.Body(2), '<MARK value="READ"><INVOICE TRXID="0" UUID="');
+  LReport := TStringList.Create;
+  try
+    for LIndex := 1 to 2 do
+    begin
+      LErrors := SchemaErrors(FHttp.Body(LIndex));
+      if Length(LErrors) > 0 then
+        LReport.Add(FHttp.Requests[LIndex].SoapAction + ': ' + string.Join(sLineBreak + '  ', LErrors));
+    end;
+    Assert.AreEqual('', LReport.Text);
+  finally
+    LReport.Free;
+  end;
 end;
 
 initialization

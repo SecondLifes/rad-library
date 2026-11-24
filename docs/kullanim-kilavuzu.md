@@ -1319,7 +1319,7 @@ if Length(LErrors) > 0 then
 ### TRadEBelge — entegratöre gönderim (`rad.ebelge`)
 
 Beş işlem: mükellef sorgusu, gönderim, durum, e-Arşiv iptali, görüntü (PDF/HTML/imzalı XML). Entegratör
-şirket başına `OnGetSettings`'te seçilir; bugün `'edm'` var, `'izibiz'` Faz 6'da gelir.
+şirket başına `OnGetSettings`'te seçilir: `'edm'` ya da `'izibiz'`.
 
 - **Birim:** yalnız `rad.ebelge`. **Paket:** RadKon (`RESTComponents` ve mORMot2 ister), palette `RadKon`.
 - **Kurulum çağrısı yok:** veri modülüne bir `TRadEBelge` bırakın, `OnGetSettings`'i bağlayın.
@@ -1330,7 +1330,7 @@ uses rad.ebelge;
 procedure TDm.EBelge1GetSettings(Sender: TObject; const AVkn: string;
   var ASettings: TEBelgeSettings; var AFound: Boolean);
 begin
-  AFound := SirketAyari(AVkn, ASettings);   // Provider='edm', UserName, Password, Test, Url, ChannelName, ApiKey
+  AFound := SirketAyari(AVkn, ASettings);   // Provider='edm'|'izibiz', UserName, Password, Test, Url, ChannelName, ApiKey
 end;
 
 LUser := EBelge1.CheckUser(SirketVkn, AliciVkn);                  // TEBelgeUserResult
@@ -1354,6 +1354,8 @@ else if LSent.ErrorCode = TEBelgeErr.Uncertain then
 | `Status` | `function Status(const AVkn: string; AKind: TEBelgeKind; const AUuid: string): TResult<TEBelgeStatus>` | `State`, `Final`, ham `Code`/`Text`, GİB/alıcı `ResponseCode` |
 | `Cancel` | `function Cancel(const AVkn: string; AKind: TEBelgeKind; const AUuid: string; const AOptions: TEBelgeCancelOptions): TResult<TEBelgeStatus>` | Yalnız `ekEArsiv` |
 | `Render` | `function Render(const AVkn: string; AKind: TEBelgeKind; const AUuid: string; AFormat: TEBelgeFormat): TResult<TBytes>` | `efPdf`, `efHtml`, `efXml` (imzalı aslı) |
+| `Inbox` | `function Inbox(const AVkn: string; const AQuery: TEBelgeInboxQuery): TResult<TArray<TEBelgeIncoming>>` | Gelen e-Fatura; `Default(TEBelgeInboxQuery)` okunmamışların hepsi. `Xml` imzalı UBL'dir: `LInv.LoadFromXml(LItem.Xml)` |
+| `MarkRead` | `function MarkRead(const AVkn: string; const AUuids: TArray<string>; ARead: Boolean = True): TResult<Boolean>` | Faturayı KENDİ kaydınıza yazdıktan SONRA işaretleyin; `False` okunmadı yapar |
 | `Supports` | `function Supports(const AVkn: string; AKind: TEBelgeKind; AOperation: TEBelgeOperation): Boolean` | Entegratör bu tür/işlemi destekliyor mu |
 | `Provider` | `function Provider(const AVkn: string): TResult<IEBelgeProvider>` | Arka plan görevi için: ana thread'de alın, işlemleri görevde ondan çağırın |
 | `NewUuid` | `class function NewUuid: string; static` | 36 karakter, büyük harf, süslü parantezsiz |
@@ -1371,7 +1373,7 @@ entegratör koduyla başlar: `'11048: ...'`), `Settings` (ayar, kimlik, saat), `
   - ETTN'yi gönderimden önce kaydedin. Belirsiz sonuçtan sonra aynı ETTN ile `Status` sorulur; yeni ETTN ile
     yeniden göndermek mükerrer fatura üretir.
   - `ADoc.ID` doluysa olduğu gibi gönderilir ve seri öneki kullanılmaz (`esFailed` sonrası yeniden gönderim
-    yolu); boşsa numarayı entegratör `SeriesPrefix`'ten atar. `SeriesPrefix` üç büyük harf (A-Z) olmalı.
+    yolu); boşsa numarayı entegratör `SeriesPrefix`'ten atar. `SeriesPrefix` üç karakter olmalı: büyük harf ya da rakam (GİB deseni `[A-Z0-9]{3}`, ör. `AK2`).
   - EDM canlı adresi dokümanda yok: canlıda `Url` boşsa `Settings` döner; bayinizin verdiği adresi ayara yazın.
     WSDL adresi (`...svc?singleWsdl`) yazılmışsa `?` sonrası atılır.
   - EDM e-Fatura alıcının PK etiketini ister: `CheckUser(SirketVkn, AliciVkn)` sonucundan `AliasType = 'PK'`
@@ -1381,6 +1383,17 @@ entegratör koduyla başlar: `'11048: ...'`), `Settings` (ayar, kimlik, saat), `
   - EDM e-Arşiv iptali yalnız taslak, başarısız ve `SEND-SUCCEED` durumundaki faturada çalışır; işlenen
     (`esProcessing`) fatura 11049 ile `Rejected` döner. Önce `Status` ile durumu sorun.
   - EDM e-Arşiv'de `Email` seçeneği desteklenmiyor (`Unsupported`), sessizce atılmaz.
+  - **İzibiz numarayı yalnız seri önekinden atar:** `ADoc.ID` boşsa `SeriesPrefix` zorunlu (portalda tanımlı
+    olmalı); ikisi de boşsa istek gitmeden `Rejected` döner. Önek gönderilmezse İzibiz `cbc:ID`'deki yer tutucuyu
+    numara sayıyor (ölçüldü). Tanımsız önek `Settings` döner.
+  - İzibiz faturada görüntü şablonu ister: belgede XSLT (`AdditionalDocumentReference`, `DocumentType = 'XSLT'`)
+    yoksa hesabın İzibiz'deki varsayılan şablonu (`CUSTOMER_DEFAULT`) istenir.
+  - İzibiz `Url`'si taban adrestir: yalnız şema ve host kullanılır (WSDL adresi yazılmışsa da çalışır). Boşsa
+    test ortamı ya da canlıda İzibiz'in üç servis adresi kullanılır.
+  - İzibiz e-Arşiv'de `Email` alıcıya e-posta gönderir; e-Fatura'da `Email` kullanılmaz. e-Arşiv iptalinde
+    `InvoiceNo`, `CancelDate` (0: bugün), `TotalAmount` ve `Note` gönderilir.
+  - İzibiz durumunda `Code` İzibiz'in sayısal kodu, `Text` uzun açıklamadır; sonucu `State` verir (106 hem
+    imzalanıyor hem `SIGN - FAILED` olabilir, `State` metinden ayırır).
   - Thread: kütüphane thread yaratmaz. `OnGetSettings` ve `OnTrace` işlemi çağıran thread'de tetiklenir. Bir
     provider aynı anda tek çağrı yürütür, farklı hesaplar paralel çalışır. Bileşeni yok etmeden önce arka plan
     görevlerinizi bitirin.
@@ -1391,7 +1404,48 @@ entegratör koduyla başlar: `'11048: ...'`), `Settings` (ayar, kimlik, saat), `
 - **Ölçüldü (Faz 5):** taşımanın baytları yerel dinleyiciyle; bütün istek zarfları EDM WSDL şemasına karşı;
   **EDM test ortamında** `CheckUser`, e-Fatura ve e-Arşiv `Send`, `Status`, PDF/HTML/XML `Render` çalıştı. Aynı
   ETTN'nin ikinci gönderimi `Duplicate` (11048), bilinmeyen ETTN'nin durumu `NotFound` (11017) döner.
-  `DOĞRULANMADI:` e-Arşiv `Cancel`'ın başarılı yolu; test ortamında fatura işlenmedi (`PACKAGE - PROCESSING`).
+  e-Arşiv `Cancel` da çalıştı: `SEND - SUCCEED` durumundaki fatura iptal edildi, durum `esCancelled` oldu.
+- **Gelen fatura:**
+
+```pascal
+LInbox := EBelge1.Inbox(SirketVkn, Default(TEBelgeInboxQuery));   // TEBelgeInboxResult: okunmamışlar
+for LItem in LInbox.Value do
+begin
+  LInv := TUblInvoice.Create;
+  try
+    LUyarilar := LInv.LoadFromXml(LItem.Xml);       // tanınmayan eleman uyarı olur; uyarı = kaybolan veri
+    GelenKaydet(LItem.Uuid, LItem.Xml, LInv);       // imzalı aslı (Xml) da saklayın
+  finally
+    LInv.Free;
+  end;
+  EBelge1.MarkRead(SirketVkn, [LItem.Uuid]);        // kayıttan sonra; çökme olursa sonraki çekişte yine gelir
+end;
+```
+
+  - Yalnız e-Fatura; e-Arşiv gelen kutusuyla gelmez.
+  - `IssueDate` sorgu aralığı belge tarihidir. `Limit` boşsa entegratörün varsayılanı.
+  - `LoadFromXml`'in döndürdüğü uyarı, modelin taşımadığı bir eleman demektir; o veri modele geçmez. Asıl kayıt
+    imzalı `Xml`'dir, onu da saklayın. İzibiz test kutusundaki 40 gerçek fatura uyarısız okunuyor (vade
+    `PaymentMeans.PaymentDueDate`, vergi kuru `TaxExchangeRate`, para birimi kodları, yuvarlama
+    `LegalMonetaryTotal.PayableRoundingAmount`, sipariş satırı `InvoiceLine.OrderLineReference` dahil).
+  - `BillingReference` öğesi `TUblBillingReference`'tır: iade edilen fatura `InvoiceDocumentReference`'ta,
+    varsa ek belge (e-Arşiv faturası) `AdditionalDocumentReference`'ta.
+  - `PayableRoundingAmount` verilirse `CalculateTotals` onu ödenecek tutara ekler, `Validate` da öyle karşılaştırır.
+  - İzibiz'de numara atamak için kullanıcınıza portalda e-Fatura ve e-Arşiv serisi tanımlı olmalı; yoksa
+    `Settings` döner ("seri ön eki sistemde bulunamadı/tanımlı değil").
+  - İzibiz e-Arşiv faturasında gönderim şeklini ister: `AdditionalDocumentReference` öğesine
+    `DocumentTypeCode := 'SendingType'`, `DocumentType := 'KAGIT'` (ya da `'ELEKTRONIK'`) ekleyin. Yoksa istek
+    gönderilmeden `Rejected` döner (İzibiz'in kendisi ayrıntısız 10003 verir).
+  - İzibiz e-Arşiv durum sorgusu 10008 dönerse fatura yok demek değildir (kuyruktaki fatura için ölçüldü): sonuç
+    `NotFound` değil, sonra yeniden sorun. Yalnız `NotFound` yeniden gönderim gerektirir.
+- **Ölçüldü (Faz 6, İzibiz test ortamı):** `CheckUser`, e-Fatura `Send`, `Status`, PDF/HTML/XML `Render` çalıştı;
+  aynı ETTN `Duplicate`, bilinmeyen ETTN iki türde de `NotFound`. e-Arşiv `Send`, `Status`, PDF/HTML/XML
+  `Render`, `Cancel` da çalıştı (`SendingType` referansıyla). `DOĞRULANMADI:` e-Fatura imzasının tamamlanması:
+  test hesabında İzibiz'in kendi örnek faturası da `SIGN - FAILED`; İzibiz'e sorulacak.
+- **Ölçüldü (gelen kutusu, İzibiz test ortamı):** 20 gelen fatura alındı ve 20'si `TUblInvoice`'a aktarıldı;
+  `MarkRead` READ/UNREAD çalışıyor. EDM'de de ölçüldü: 20 fatura uyarısız, `MarkRead` READ/UNREAD çalışıyor.
+- EDM gelen kutusunda tarih aralığı en çok 59 gün olabilir (60 gün 11098 ile `Rejected`). `EndDate` boşsa bugün
+  gönderilir. EDM başlığındaki `ProfileID` bazen `0` gelir; kesin profil için `Xml`'i okuyun.
 - **Spesifikasyon:** `docs/specs/e-belge/faz4-provider.md`.
 
 ## Çekirdek servisler (RTL + mORMot2)

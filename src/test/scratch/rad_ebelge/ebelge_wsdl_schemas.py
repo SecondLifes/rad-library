@@ -4,6 +4,10 @@ faz4-provider.md Section 13.1-2: the envelope test validates each request body a
 types. Each xs:schema gets the namespace declarations it inherits from wsdl:definitions, and every
 xs:import without schemaLocation gets one pointing at the sibling file. Writes <ns-index>.xsd and
 index.txt (namespace TAB file) into the output folder. Usage: ebelge_wsdl_schemas.py <wsdl> <outdir>.
+
+Izibiz (JAX-WS) keeps its schemas out of the WSDL, as ?xsd=N files saved next to it under the name
+<service>_xsd_N.xsd. Mode "izibiz" copies each service's set into <outdir>/<service> with the remote
+schemaLocation URLs pointed at the sibling files. Usage: ebelge_wsdl_schemas.py izibiz <wsdldir> <outdir>.
 """
 import os
 import re
@@ -41,5 +45,33 @@ def main(wsdl, out):
     return 0
 
 
+IZIBIZ = {'auth': 'AuthenticationWS', 'efatura': '443_EFaturaOIB', 'earsiv': 'EIArchiveWS_EFaturaArchive'}
+
+
+def izibiz(wsdldir, out):
+    count = 0
+    for service, prefix in IZIBIZ.items():
+        target = os.path.join(out, service)
+        os.makedirs(target, exist_ok=True)
+        index = []
+        for name in sorted(os.listdir(wsdldir)):
+            if not (name.startswith(prefix + '_xsd_') and name.endswith('.xsd')):
+                continue
+            text = open(os.path.join(wsdldir, name), encoding='utf-8').read()
+            text = re.sub(r'schemaLocation="https://[^"?]*\?xsd=(\d+)"',
+                          lambda m: f'schemaLocation="{prefix}_xsd_{m.group(1)}.xsd"', text)
+            with open(os.path.join(target, name), 'w', encoding='utf-8') as f:
+                f.write(text)
+            tns = re.search(r'targetNamespace="([^"]*)"', text).group(1)
+            index.append(f'{tns}\t{name}\n')
+            count += 1
+        with open(os.path.join(target, 'index.txt'), 'w', encoding='utf-8') as f:
+            f.writelines(index)
+    print(f'IZIBIZ SCHEMAS: {count} -> {out}')
+    return 0 if count else 1
+
+
 if __name__ == '__main__':
+    if sys.argv[1] == 'izibiz':
+        sys.exit(izibiz(sys.argv[2], sys.argv[3]))
     sys.exit(main(sys.argv[1], sys.argv[2]))

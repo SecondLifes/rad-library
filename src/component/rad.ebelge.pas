@@ -8,10 +8,11 @@ interface
 
 uses
   System.SysUtils, rad.core, rad.ebelge.ubl, rad.ebelge.invoice, rad.ebelge.core,
-  rad.ebelge.edm;   // registers 'edm'
+  rad.ebelge.edm,      // registers 'edm'
+  rad.ebelge.izibiz;   // registers 'izibiz'
 
 type
-  /// <summary>e-Belge component: five operations over the integrator chosen per company in OnGetSettings.</summary>
+  /// <summary>e-Belge component: the operations over the integrator chosen per company in OnGetSettings.</summary>
   TRadEBelge = class(rad.ebelge.core.TCustomRadEBelge)
   published
     property ConnectTimeout;
@@ -32,6 +33,8 @@ type
   TEBelgeCancelOptions = rad.ebelge.core.TEBelgeCancelOptions;
   TEBelgeStatus = rad.ebelge.core.TEBelgeStatus;
   TEBelgeSent = rad.ebelge.core.TEBelgeSent;
+  TEBelgeInboxQuery = rad.ebelge.core.TEBelgeInboxQuery;
+  TEBelgeIncoming = rad.ebelge.core.TEBelgeIncoming;
   TEBelgeTrace = rad.ebelge.core.TEBelgeTrace;
   TEBelgeErr = rad.ebelge.core.TEBelgeErr;
   TEBelgeGetSettingsEvent = rad.ebelge.core.TEBelgeGetSettingsEvent;
@@ -46,6 +49,8 @@ type
   TEBelgeSentResult = TResult<TEBelgeSent>;
   TEBelgeStatusResult = TResult<TEBelgeStatus>;
   TEBelgeBytesResult = TResult<TBytes>;
+  TEBelgeInboxResult = TResult<TArray<TEBelgeIncoming>>;
+  TEBelgeBoolResult = TResult<Boolean>;
   TEBelgeProviderResult = TResult<IEBelgeProvider>;
 
 type
@@ -69,6 +74,7 @@ type
   TUblFinancialAccount = rad.ebelge.ubl.TUblFinancialAccount;
   TUblAttachment = rad.ebelge.ubl.TUblAttachment;
   TUblDocumentReference = rad.ebelge.ubl.TUblDocumentReference;
+  TUblBillingReference = rad.ebelge.ubl.TUblBillingReference;
   TUblPeriod = rad.ebelge.ubl.TUblPeriod;
   TUblExchangeRate = rad.ebelge.ubl.TUblExchangeRate;
   TUblAllowanceCharge = rad.ebelge.ubl.TUblAllowanceCharge;
@@ -104,6 +110,7 @@ const
   eoStatus = rad.ebelge.core.eoStatus;
   eoCancel = rad.ebelge.core.eoCancel;
   eoRender = rad.ebelge.core.eoRender;
+  eoInbox = rad.ebelge.core.eoInbox;
   efPdf = rad.ebelge.core.efPdf;
   efHtml = rad.ebelge.core.efHtml;
   efXml = rad.ebelge.core.efXml;

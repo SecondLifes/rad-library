@@ -40,6 +40,8 @@ type
       const AOptions: TEBelgeCancelOptions): TEBelgeStatus; override;
     function DoRender(const AVkn: string; AKind: TEBelgeKind; const AUuid: string;
       AFormat: TEBelgeFormat): TBytes; override;
+    function DoInbox(const AVkn: string; const AQuery: TEBelgeInboxQuery): TArray<TEBelgeIncoming>; override;
+    procedure DoMarkRead(const AVkn: string; const AUuids: TArray<string>; ARead: Boolean); override;
   public
     function Id: string; override;
     function Supports(AKind: TEBelgeKind; AOperation: TEBelgeOperation): Boolean; override;
@@ -70,6 +72,7 @@ begin
   case AOperation of
     eoCheckUser: Result := AKind = ekEFatura;   // the GIB user list is e-Fatura only
     eoCancel: Result := AKind = ekEArsiv;       // ADR-4.2: first release cancels e-Arsiv only
+    eoInbox: Result := AKind = ekEFatura;       // e-Arsiv is not delivered through an inbox
   else
     Result := True;
   end;
@@ -417,6 +420,55 @@ begin
     Result := Base64Decode(ChildValue(LInvoice, 'CONTENT'));
   if Length(Result) = 0 then
     Fail(TEBelgeErr.NotFound, Format(SEdmNoInvoice, [AUuid]));
+end;
+
+function TEBelgeEdm.DoInbox(const AVkn: string; const AQuery: TEBelgeInboxQuery): TArray<TEBelgeIncoming>;
+var
+  LResponse: TUblReader;
+  LEnd: TDate;
+begin
+  // Measured: EDM reads a missing END_DATE as open-ended and refuses with 11098 (range over 2 months).
+  LEnd := AQuery.EndDate;
+  if (LEnd = 0) and (AQuery.StartDate <> 0) then
+    LEnd := Date;
+  LResponse := SoapCall('GetInvoice', 'GetInvoiceRequest', Envelope('GetInvoiceRequest',
+    procedure(AWriter: TUblWriter)
+    begin
+      AWriter.Open('INVOICE_SEARCH_KEY');
+      if AQuery.Limit > 0 then
+        AWriter.Leaf('LIMIT', IntToStr(AQuery.Limit));
+      AWriter.Date('START_DATE', AQuery.StartDate);
+      AWriter.Date('END_DATE', LEnd);
+      AWriter.Bool('READ_INCLUDED', AQuery.IncludeRead);
+      AWriter.Leaf('DIRECTION', 'IN');
+      AWriter.Close;
+      AWriter.Leaf('HEADER_ONLY', 'N');
+      AWriter.Leaf('INVOICE_CONTENT_TYPE', 'XML');
+    end));
+  Result := nil;
+  LResponse := LResponse.Children;
+  while LResponse.Next do
+    if LocalName(LResponse.Name) = 'INVOICE' then
+      Result := Result + [ReadIncoming(LResponse)];
+end;
+
+procedure TEBelgeEdm.DoMarkRead(const AVkn: string; const AUuids: TArray<string>; ARead: Boolean);
+const
+  CMark: array[Boolean] of string = ('UNREAD', 'READ');
+begin
+  CheckReturn(SoapCall('MarkInvoice', 'MarkInvoiceRequest', Envelope('MarkInvoiceRequest',
+    procedure(AWriter: TUblWriter)
+    var
+      LUuid: string;
+    begin
+      AWriter.Open('MARK', ['value', CMark[ARead]]);
+      for LUuid in AUuids do
+      begin
+        AWriter.Open('INVOICE', ['TRXID', '0', 'UUID', LUuid]);
+        AWriter.Close;
+      end;
+      AWriter.Close;
+    end)));
 end;
 
 initialization

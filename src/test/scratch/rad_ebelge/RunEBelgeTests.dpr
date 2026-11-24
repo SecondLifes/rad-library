@@ -1,6 +1,6 @@
 program RunEBelgeTests;
 
-{ rad.ebelge DUnitX runner (scratch): RTL, xmlrtl, MSXML, mORMot2, RESTRequest4D and DUnitX. Phases 2-3: reading and writing; phase 5: EDM provider (no network). }
+{ rad.ebelge DUnitX runner (scratch): RTL, xmlrtl, MSXML, mORMot2, RESTRequest4D and DUnitX. Phases 2-3: reading and writing; phase 5: EDM provider; phase 6: Izibiz provider (no network). }
 
 {$APPTYPE CONSOLE}
 {$STRONGLINKTYPES ON}
@@ -11,7 +11,8 @@ uses
   DUnitX.Loggers.Console,
   rad.ebelge in '..\..\..\component\rad.ebelge.pas',
   rad.ebelge.invoice.Tests in '..\..\unit\rad.ebelge.invoice.Tests.pas',
-  rad.ebelge.edm.Tests in '..\..\unit\rad.ebelge.edm.Tests.pas';
+  rad.ebelge.edm.Tests in '..\..\unit\rad.ebelge.edm.Tests.pas',
+  rad.ebelge.izibiz.Tests in '..\..\unit\rad.ebelge.izibiz.Tests.pas';
 
 var
   LRunner: ITestRunner;

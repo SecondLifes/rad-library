@@ -13,7 +13,7 @@ uses
 type
   // New values only at the end: a host may store the ordinal.
   TEBelgeKind = (ekEFatura, ekEArsiv);
-  TEBelgeOperation = (eoCheckUser, eoSend, eoStatus, eoCancel, eoRender);
+  TEBelgeOperation = (eoCheckUser, eoSend, eoStatus, eoCancel, eoRender, eoInbox);
   TEBelgeFormat = (efPdf, efHtml, efXml);
   TEBelgeState = (esUnknown, esProcessing, esDelivered, esWaitingAnswer, esAccepted, esRefused,
     esFailed, esCancelled);
@@ -45,7 +45,7 @@ type
   end;
 
   TEBelgeSendOptions = record
-    SeriesPrefix: string;  // 3 capital letters; empty: the integrator's default series
+    SeriesPrefix: string;  // 3 characters A-Z or 0-9 (GIB number pattern); empty: the integrator's default
     ReceiverAlias: string;
     SenderAlias: string;
     Email: string;         // e-Arsiv delivery by e-mail; not sent when empty
@@ -74,6 +74,24 @@ type
     No: string;            // may be empty: Status gives it later
     State: TEBelgeState;
     TxnId: string;         // the integrator's transaction id, for a support request
+  end;
+
+  /// <summary>Filter of Inbox; Default() asks for every unread incoming e-Fatura.</summary>
+  TEBelgeInboxQuery = record
+    StartDate, EndDate: TDate;   // issue date range; 0: not sent
+    IncludeRead: Boolean;        // False: only invoices not marked read yet
+    Limit: Integer;              // 0: the integrator's default
+  end;
+
+  /// <summary>An incoming e-Fatura; Xml is the signed UBL as received (TUblInvoice.LoadFromXml reads it).</summary>
+  TEBelgeIncoming = record
+    Uuid: string;
+    No: string;
+    SenderVkn: string;
+    SenderTitle: string;
+    ProfileID: string;
+    IssueDate: TDate;
+    Xml: TBytes;
   end;
 
   TEBelgeTrace = record
@@ -157,6 +175,8 @@ type
       const AOptions: TEBelgeCancelOptions): TResult<TEBelgeStatus>;
     function Render(const AVkn: string; AKind: TEBelgeKind; const AUuid: string;
       AFormat: TEBelgeFormat): TResult<TBytes>;
+    function Inbox(const AVkn: string; const AQuery: TEBelgeInboxQuery): TResult<TArray<TEBelgeIncoming>>;
+    function MarkRead(const AVkn: string; const AUuids: TArray<string>; ARead: Boolean = True): TResult<Boolean>;
     function Close: TResult<Boolean>;
   end;
 
@@ -187,7 +207,6 @@ type
     function Run<T>(AOperation: TEBelgeOperation; const AFunc: TFunc<T>): TResult<T>;
     function Attempt<T>(const AFunc: TFunc<T>): T;
     procedure EnsureSession;
-    function TransportCode: string;
     function HttpCode(AStatus: Integer): string;
     function Mask(const ABytes: TBytes): TBytes;
     procedure Trace(const AOperation: string; const ARequest: TEBelgeHttpRequest;
@@ -209,8 +228,12 @@ type
     /// <summary>Endpoint of the next call; raises a Settings fault when there is none.</summary>
     function Url: string; virtual;
     function Operation: TEBelgeOperation;
+    /// <summary>Code of a failure whose effect is unknown: Uncertain in Send/Cancel, NotSent otherwise.</summary>
+    function TransportCode: string;
     /// <summary>Posts a SOAP envelope; returns the reader on the body's first element or raises.</summary>
-    function SoapCall(const AOperation, ASoapAction: string; const AEnvelope: UTF8String): TUblReader;
+    function SoapCall(const AOperation, ASoapAction: string; const AEnvelope: UTF8String): TUblReader; overload;
+    /// <summary>Same, to an explicit endpoint (a provider with several services).</summary>
+    function SoapCall(const AUrl, AOperation, ASoapAction: string; const AEnvelope: UTF8String): TUblReader; overload;
     procedure Fail(const ACode, AMessage: string);
     function FaultMessage(const AFault: TEBelgeFault): string;
     procedure DoLogin; virtual; abstract;
@@ -226,6 +249,13 @@ type
       const AOptions: TEBelgeCancelOptions): TEBelgeStatus; virtual;
     function DoRender(const AVkn: string; AKind: TEBelgeKind; const AUuid: string;
       AFormat: TEBelgeFormat): TBytes; virtual;
+    function DoInbox(const AVkn: string; const AQuery: TEBelgeInboxQuery): TArray<TEBelgeIncoming>; virtual;
+    procedure DoMarkRead(const AVkn: string; const AUuids: TArray<string>; ARead: Boolean); virtual;
+    /// <summary>One INVOICE element of an inbox reply (both integrators share its shape); the content unzipped.</summary>
+    class function ReadIncoming(const AInvoice: TUblReader): TEBelgeIncoming; static;
+    class function Zip(const AName: string; const AData: TBytes): TBytes; static;
+    /// <summary>The first entry when AData is a ZIP, AData itself otherwise.</summary>
+    class function Unzip(const AData: TBytes): TBytes; static;
     class function LocalName(const AName: string): string; static;
     class function FindChild(const AParent: TUblReader; const AName: string; out AChild: TUblReader): Boolean; static;
     class function ChildValue(const AParent: TUblReader; const AName: string): string; static;
@@ -253,6 +283,8 @@ type
       const AOptions: TEBelgeCancelOptions): TResult<TEBelgeStatus>;
     function Render(const AVkn: string; AKind: TEBelgeKind; const AUuid: string;
       AFormat: TEBelgeFormat): TResult<TBytes>;
+    function Inbox(const AVkn: string; const AQuery: TEBelgeInboxQuery): TResult<TArray<TEBelgeIncoming>>;
+    function MarkRead(const AVkn: string; const AUuids: TArray<string>; ARead: Boolean = True): TResult<Boolean>;
     /// <summary>Logs out when a session is open; never raises.</summary>
     function Close: TResult<Boolean>;
   end;
@@ -307,6 +339,9 @@ type
       const AOptions: TEBelgeCancelOptions): TResult<TEBelgeStatus>;
     function Render(const AVkn: string; AKind: TEBelgeKind; const AUuid: string;
       AFormat: TEBelgeFormat): TResult<TBytes>;
+    /// <summary>Incoming e-Fatura; mark them with MarkRead only after the host has stored them.</summary>
+    function Inbox(const AVkn: string; const AQuery: TEBelgeInboxQuery): TResult<TArray<TEBelgeIncoming>>;
+    function MarkRead(const AVkn: string; const AUuids: TArray<string>; ARead: Boolean = True): TResult<Boolean>;
     /// <summary>Logs out of every cached session and empties the cache; safe to call twice.</summary>
     procedure CloseSessions;
     /// <summary>Transport for new providers; nil uses TEBelgeHttp. Tests put a fake here.</summary>
@@ -316,7 +351,7 @@ type
 implementation
 
 uses
-  System.DateUtils, System.Diagnostics, System.StrUtils, Winapi.Windows,
+  System.DateUtils, System.Diagnostics, System.StrUtils, System.Zip, Winapi.Windows,
   mormot.core.buffers,   // after System.SysUtils; mormot.core.base would hide SysUtils.Trim with its RawUtf8 one
   RESTRequest4D;
 
@@ -327,7 +362,7 @@ resourcestring
   SEBelgeUnsupported = 'Bu entegratör %s için %s işlemini desteklemiyor';
   SEBelgeNoSession = 'Giriş yanıtında oturum kimliği yok';
   SEBelgeLogin = 'Giriş başarısız: %s';
-  SEBelgeSeries = 'Seri öneki üç büyük harf olmalı: "%s"';
+  SEBelgeSeries = 'Seri öneki üç karakter olmalı, büyük harf ya da rakam: "%s"';
   SEBelgeNoSettings = '%s için e-Belge ayarı bulunamadı';
   SEBelgeNoHandler = 'OnGetSettings atanmamış';
   SEBelgeNoProvider = 'Kayıtlı olmayan e-Belge entegratörü: "%s"';
@@ -335,7 +370,7 @@ resourcestring
 
 const
   CKindNames: array[TEBelgeKind] of string = ('e-Fatura', 'e-Arşiv');
-  COperationNames: array[TEBelgeOperation] of string = ('CheckUser', 'Send', 'Status', 'Cancel', 'Render');
+  COperationNames: array[TEBelgeOperation] of string = ('CheckUser', 'Send', 'Status', 'Cancel', 'Render', 'Inbox');
   CCloseTimeoutMs = 10000;
   CSnippetLength = 200;
 
@@ -596,7 +631,7 @@ begin
   if Length(AOptions.SeriesPrefix) <> 3 then
     Exit(Format(SEBelgeSeries, [AOptions.SeriesPrefix]));
   for LChar in AOptions.SeriesPrefix do
-    if not CharInSet(LChar, ['A'..'Z']) then
+    if not CharInSet(LChar, ['A'..'Z', '0'..'9']) then   // GIB: ^[A-Z0-9]{3}20[0-9]{2}[0-9]{9}$; AK2 is real
       Exit(Format(SEBelgeSeries, [AOptions.SeriesPrefix]));
 end;
 
@@ -659,6 +694,33 @@ begin
     end);
 end;
 
+function TEBelgeProvider.Inbox(const AVkn: string;
+  const AQuery: TEBelgeInboxQuery): TResult<TArray<TEBelgeIncoming>>;
+begin
+  if not Supports(ekEFatura, eoInbox) then
+    Exit(TResult<TArray<TEBelgeIncoming>>.Failure(UnsupportedText(ekEFatura, eoInbox), TEBelgeErr.Unsupported));
+  Result := Run<TArray<TEBelgeIncoming>>(eoInbox,
+    function: TArray<TEBelgeIncoming>
+    begin
+      Result := DoInbox(AVkn, AQuery);
+    end);
+end;
+
+function TEBelgeProvider.MarkRead(const AVkn: string; const AUuids: TArray<string>; ARead: Boolean): TResult<Boolean>;
+begin
+  if not Supports(ekEFatura, eoInbox) then
+    Exit(TResult<Boolean>.Failure(UnsupportedText(ekEFatura, eoInbox), TEBelgeErr.Unsupported));
+  if Length(AUuids) = 0 then
+    Exit(TResult<Boolean>.Success(True));
+  // Marking is idempotent, so a lost reply is NotSent (eoInbox is a read for TransportCode): mark again.
+  Result := Run<Boolean>(eoInbox,
+    function: Boolean
+    begin
+      DoMarkRead(AVkn, AUuids, ARead);
+      Result := True;
+    end);
+end;
+
 function TEBelgeProvider.SendProblem(ADoc: TUblInvoice; const AOptions: TEBelgeSendOptions;
   out ACode: string): string;
 begin
@@ -693,6 +755,79 @@ begin
   raise EEBelgeFault.Create(TEBelgeErr.Unsupported, UnsupportedText(AKind, eoRender));
 end;
 
+function TEBelgeProvider.DoInbox(const AVkn: string; const AQuery: TEBelgeInboxQuery): TArray<TEBelgeIncoming>;
+begin
+  raise EEBelgeFault.Create(TEBelgeErr.Unsupported, UnsupportedText(ekEFatura, eoInbox));
+end;
+
+procedure TEBelgeProvider.DoMarkRead(const AVkn: string; const AUuids: TArray<string>; ARead: Boolean);
+begin
+  raise EEBelgeFault.Create(TEBelgeErr.Unsupported, UnsupportedText(ekEFatura, eoInbox));
+end;
+
+class function TEBelgeProvider.ReadIncoming(const AInvoice: TUblReader): TEBelgeIncoming;
+var
+  LHeader: TUblReader;
+begin
+  Result := Default(TEBelgeIncoming);
+  Result.Uuid := AInvoice.Attr('UUID');
+  Result.No := AInvoice.Attr('ID');
+  if FindChild(AInvoice, 'HEADER', LHeader) then
+  begin
+    Result.SenderVkn := ChildValue(LHeader, 'SENDER');
+    Result.SenderTitle := ChildValue(LHeader, 'SUPPLIER');
+    Result.ProfileID := ChildValue(LHeader, 'PROFILEID');
+    Result.IssueDate := DateOf(ParseDateTime(Copy(ChildValue(LHeader, 'ISSUE_DATE'), 1, 10)));
+  end;
+  Result.Xml := Unzip(Base64Decode(ChildValue(AInvoice, 'CONTENT')));
+end;
+
+class function TEBelgeProvider.Zip(const AName: string; const AData: TBytes): TBytes;
+var
+  LStream: TBytesStream;
+  LZip: TZipFile;
+begin
+  LStream := TBytesStream.Create;
+  try
+    LZip := TZipFile.Create;
+    try
+      LZip.Open(LStream, zmWrite);
+      LZip.Add(AData, AName);
+      LZip.Close;
+    finally
+      LZip.Free;
+    end;
+    Result := Copy(LStream.Bytes, 0, LStream.Size);
+  finally
+    LStream.Free;
+  end;
+end;
+
+class function TEBelgeProvider.Unzip(const AData: TBytes): TBytes;
+var
+  LStream: TBytesStream;
+  LZip: TZipFile;
+begin
+  // The services answer zipped or plain depending on the operation and COMPRESSED; the magic decides.
+  if (Length(AData) < 4) or (AData[0] <> Ord('P')) or (AData[1] <> Ord('K')) or (AData[2] <> 3) or
+    (AData[3] <> 4) then
+    Exit(AData);
+  LStream := TBytesStream.Create(AData);
+  try
+    LZip := TZipFile.Create;
+    try
+      LZip.Open(LStream, zmRead);
+      if LZip.FileCount = 0 then
+        Exit(nil);
+      LZip.Read(0, Result);
+    finally
+      LZip.Free;
+    end;
+  finally
+    LStream.Free;
+  end;
+end;
+
 { TEBelgeProvider - SOAP }
 
 function TEBelgeProvider.Url: string;
@@ -708,11 +843,17 @@ begin
 end;
 
 function TEBelgeProvider.SoapCall(const AOperation, ASoapAction: string; const AEnvelope: UTF8String): TUblReader;
+begin
+  Result := SoapCall(Url, AOperation, ASoapAction, AEnvelope);
+end;
+
+function TEBelgeProvider.SoapCall(const AUrl, AOperation, ASoapAction: string;
+  const AEnvelope: UTF8String): TUblReader;
 var
   LRequest: TEBelgeHttpRequest;
   LResponse: TEBelgeHttpResponse;
 begin
-  LRequest.Url := Url;
+  LRequest.Url := AUrl;
   LRequest.SoapAction := ASoapAction;
   LRequest.ContentType := SoapContentType;
   LRequest.Body := BytesOf(RawByteString(AEnvelope));   // copy: a hard cast reads the wrong length on Win64
@@ -1113,6 +1254,30 @@ begin
     Result := LProvider.Value.Render(AVkn, AKind, AUuid, AFormat)
   else
     Result := TResult<TBytes>.Failure(LProvider.ErrorMsg, LProvider.ErrorCode);
+end;
+
+function TCustomRadEBelge.Inbox(const AVkn: string;
+  const AQuery: TEBelgeInboxQuery): TResult<TArray<TEBelgeIncoming>>;
+var
+  LProvider: TResult<IEBelgeProvider>;
+begin
+  LProvider := Provider(AVkn);
+  if LProvider.IsSuccess then
+    Result := LProvider.Value.Inbox(AVkn, AQuery)
+  else
+    Result := TResult<TArray<TEBelgeIncoming>>.Failure(LProvider.ErrorMsg, LProvider.ErrorCode);
+end;
+
+function TCustomRadEBelge.MarkRead(const AVkn: string; const AUuids: TArray<string>;
+  ARead: Boolean): TResult<Boolean>;
+var
+  LProvider: TResult<IEBelgeProvider>;
+begin
+  LProvider := Provider(AVkn);
+  if LProvider.IsSuccess then
+    Result := LProvider.Value.MarkRead(AVkn, AUuids, ARead)
+  else
+    Result := TResult<Boolean>.Failure(LProvider.ErrorMsg, LProvider.ErrorCode);
 end;
 
 procedure TCustomRadEBelge.CloseSessions;

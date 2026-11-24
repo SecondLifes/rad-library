@@ -83,7 +83,7 @@ else if LSent.ErrorCode = TEBelgeErr.Uncertain then
 |---|---|---|---|
 | `rad.ebelge.core` | `src/core` | Bölüm 4'teki tipler, `IEBelgeProvider`, `TEBelgeProvider` (taban), provider kaydı, `IEBelgeHttp` ve `TEBelgeHttp`, SOAP yardımcısı, `TCustomRadEBelge` ve oturum önbelleği | `rad.core`, `rad.ebelge.ubl`, `rad.ebelge.invoice`, RESTRequest4D, `System.Zip`, mORMot2 Base64 |
 | `rad.ebelge.edm` | `src/core` | `TEBelgeEdm`: tek SOAP servisi; `initialization`'da `'edm'` adıyla kaydolur | `rad.ebelge.core` |
-| `rad.ebelge.izibiz` | `src/core` | `TEBelgeIzibiz`: AuthenticationWS, EInvoiceWS, EArchiveWS; `'izibiz'` | `rad.ebelge.core` |
+| `rad.ebelge.izibiz` | `src/core` | `TEBelgeIzibiz`: AuthenticationWS, EFaturaOIB, EIArchiveWS; `'izibiz'`; e-Arşiv ZIP'i (Faz 6) | `rad.ebelge.core`, `System.Zip` |
 | `rad.ebelge` | `src/component` | giriş birimi: takma adlar, `TRadEBelge` (yayımlayan alt sınıf); `uses` iki provider birimini de bağlar | hepsi |
 | `rad.ebelge.ubl`, `.invoice`, `.xsd` | `src/core` | Faz 1-3; `.invoice`'a yazma seçenekleri eklenir (Bölüm 11) | |
 
@@ -141,7 +141,7 @@ TEBelgeUser = record
 end;
 
 TEBelgeSendOptions = record
-  SeriesPrefix: string;   // 3 büyük harf; boşsa entegratörün varsayılan serisi (ADR-8 kuralı)
+  SeriesPrefix: string;   // 3 karakter A-Z ya da 0-9 (GİB deseni; Faz 6'da düzeltildi); boşsa entegratörün varsayılan serisi (ADR-8 kuralı)
   ReceiverAlias: string;  // e-Fatura alıcı PK etiketi; EDM'de zorunlu (11059, Faz 5 ölçümü), e-Arşiv'de yok sayılır
   SenderAlias: string;    // GB etiketi; boşsa hesabın varsayılanı (EDM: başka etiket 11023)
   Email: string;          // e-Arşiv: alıcıya e-posta ile iletim; boşsa gönderilmez
@@ -353,7 +353,7 @@ TEBelgeProviderClass = class of TEBelgeProvider;
 2. Tür `ProfileID`'den; `Supports(tür, eoSend)` değilse `Unsupported`.
 3. Yerel denetim (ADR-8 kuralı): `ADoc.Validate`'in hata düzeyindeki bulguları varsa `Rejected`; ileti bulguların
    yolu ve metnidir. Boş ETTN `Validate`'in zorunlu alan denetimine takılır (ADR-8.3; `UUID` iki istisnadan
-   biri değildir). Seri öneki 3 büyük harf değilse `Rejected`.
+   biri değildir). Seri öneki `[A-Z0-9]{3}` değilse `Rejected`.
 4. Provider yazma seçeneklerini ve numara kuralını uygular (Bölüm 11), `ADoc.ToXml(LOptions)` çağırır, zarfı
    kurar, gönderir.
 5. Başarıda atanan numara yanıtta varsa `ADoc.ID`'ye yazılır; nesnede değişen tek alan budur (ADR-3.1).
@@ -635,11 +635,11 @@ oturumun notlar klasöründe (`faz4-entegrator-dokuman.md`, `faz4-wsdl-akinsoft.
 
 | # | Soru | Durum | Yanıt |
 |---|---|---|---|
-| 5 | Aynı ETTN ikinci kez gönderilince ne dönüyor; mükerrer kodlarının anlamı | **EDM ölçüldü (Faz 5): 11048, iki türde de; İzibiz Faz 6.** Faz 4'teki durum: **Kısmen.** Kodların anlamı yanıtlandı; davranış Faz 5-6'da test ortamında | EDM 11048 "daha önce gönderdiğiniz faturayı tekrar göndermeye çalıştınız" (gönderim), 11056 aynısı yüklemede. İzibiz 10009 ve 10017 aynı metin: "gönderilen belge daha önce gönderilmiş bir belge ile eşleşmektedir. ID: ve UUID:", 10011 "tekrarlanan işlem: kayıt sistemde mevcuttur". İzibiz: GİB'de hata almış fatura aynı numara ve aynı ETTN ile yeniden gönderilebilir, 1300 almış belge gönderilemez. EDM: `SEND-FAILED` "aynı fatura no ile tekrar gönderilmelidir"; aynı ETTN'nin kabul edildiği yazmıyor. Hepsi `Duplicate`'e eşlenir (Bölüm 10). |
-| 6 | Durum sorgusu bilinmeyen ETTN için ne dönüyor | **EDM ölçüldü (Faz 5): 11017 Fault'u, iki türde de; ayırt edilebiliyor, ADR-8.3 tutuyor. İzibiz Faz 6.** | Doküman bağlamıyor. Adaylar: EDM 11017 "fatura bulunamadı"; İzibiz e-Fatura 10013 "kritere uygun fatura bulunamadı" (yalnız `GetInvoiceStatusAll` sayfasında); İzibiz e-Arşiv durum 200 "fatura ID bulunamadı". ADR-8.3 buna dayanır: belirsiz gönderimden sonra `NotFound` "yeniden gönder", başka her sonuç "gönderme" demektir. Ayırt edilemezse ADR-8.3 yeniden açılır (karar belgesi Bölüm 8 riski). |
+| 5 | Aynı ETTN ikinci kez gönderilince ne dönüyor; mükerrer kodlarının anlamı | **EDM ölçüldü (Faz 5): 11048, iki türde de; İzibiz ölçüldü (Faz 6): Fault 2005 metniyle, e-Fatura (13.4).** Faz 4'teki durum: **Kısmen.** Kodların anlamı yanıtlandı; davranış Faz 5-6'da test ortamında | EDM 11048 "daha önce gönderdiğiniz faturayı tekrar göndermeye çalıştınız" (gönderim), 11056 aynısı yüklemede. İzibiz 10009 ve 10017 aynı metin: "gönderilen belge daha önce gönderilmiş bir belge ile eşleşmektedir. ID: ve UUID:", 10011 "tekrarlanan işlem: kayıt sistemde mevcuttur". İzibiz: GİB'de hata almış fatura aynı numara ve aynı ETTN ile yeniden gönderilebilir, 1300 almış belge gönderilemez. EDM: `SEND-FAILED` "aynı fatura no ile tekrar gönderilmelidir"; aynı ETTN'nin kabul edildiği yazmıyor. Hepsi `Duplicate`'e eşlenir (Bölüm 10). |
+| 6 | Durum sorgusu bilinmeyen ETTN için ne dönüyor | **EDM ölçüldü (Faz 5): 11017 Fault'u, iki türde de; ayırt edilebiliyor, ADR-8.3 tutuyor. İzibiz ölçüldü (Faz 6): e-Fatura Fault 2005 "Fatura Bulunamadı", e-Arşiv `STATUS` 200; ADR-8.3 tutuyor (13.4).** | Doküman bağlamıyor. Adaylar: EDM 11017 "fatura bulunamadı"; İzibiz e-Fatura 10013 "kritere uygun fatura bulunamadı" (yalnız `GetInvoiceStatusAll` sayfasında); İzibiz e-Arşiv durum 200 "fatura ID bulunamadı". ADR-8.3 buna dayanır: belirsiz gönderimden sonra `NotFound` "yeniden gönder", başka her sonuç "gönderme" demektir. Ayırt edilemezse ADR-8.3 yeniden açılır (karar belgesi Bölüm 8 riski). |
 | 7 | EDM'nin test adresi, oturum süresi, toplu gönderim sınırı | **Yanıtlandı (tasarım için yeterli)** | Test: `https://test.edmbilisim.com.tr/EFaturaEDM21ea/EFaturaEDM.svc`. Canlı adres dokümanda yok; AkınSoft bayiye özel adres kullanıyor → canlıda `Url` ayarı gerekebilir (Bölüm 14, alt karar 4). Oturum süresi ve toplu sınır belgelenmemiş; ikisi de tasarımı etkilemiyor: oturum düşünce bir kez yeniden girilir (ADR-8.2), toplu gönderim kapsam dışı. `ACTION_DATE` örneği `2018-11-01T10:56:36.6274908+03:00`, tolerans yazmıyor. **Yeni bulgu:** EDM `LoginRequest`'te isteğe bağlı `SECRET_KEY` var; AkınSoft bir yazılımcı anahtarı gönderiyor (Bölüm 14, alt karar 4). |
 | 8 | İzibiz tek VKN sorgusunda sıklık sınırı | **Yanıtlandı: belgelenmemiş** | `CheckUser` için sınır yazmıyor; liste çekimi için sayfalar çelişkili ("2 saatte bir" / "günlük"). `CheckUserResponse/USER` WSDL'de çoklu: her etiket bir kayıt. Kütüphane sonucu önbelleğe almaz; aynı alıcıyı gün içinde tekrar soran host sonucu kendisi tutar. Sınır sahada görülürse Faz 6'da yeniden değerlendirilir. |
-| 9 | İzibiz'de numara ile seri öneki birlikte verilince hangisi geçerli | **Hayır; Faz 6'da test ortamında** | Dokümanda yok. AkınSoft ERP numarası + `SERI_PREFIX` gönderip yanıttaki `INVOICE_ID`'yi kaydediyor; sunucunun ön eki esas aldığına işaret, kanıt değil. Bu tasarım ikisini birlikte göndermez (Bölüm 11, numara kuralı); açık kalan, numara atanacakken `cbc:ID`'nin yer tutucusu. `SendInvoice` numarayı örnekte eşzamanlı döner, ama 140/141 durumları da var: `Send` boş numara dönebilir, `Status` sonradan verir (Bölüm 4). |
+| 9 | İzibiz'de numara ile seri öneki birlikte verilince hangisi geçerli | **Kısmen ölçüldü (Faz 6, 13.4): önek yoksa `cbc:ID` numara olarak alınıyor; önekli atama tanımlı önek bilinmediği için ölçülemedi** | Dokümanda yok. AkınSoft ERP numarası + `SERI_PREFIX` gönderip yanıttaki `INVOICE_ID`'yi kaydediyor; sunucunun ön eki esas aldığına işaret, kanıt değil. Bu tasarım ikisini birlikte göndermez (Bölüm 11, numara kuralı); açık kalan, numara atanacakken `cbc:ID`'nin yer tutucusu. `SendInvoice` numarayı örnekte eşzamanlı döner, ama 140/141 durumları da var: `Send` boş numara dönebilir, `Status` sonradan verir (Bölüm 4). |
 | 10 | Giden ticari faturanın kabul/ret sonucunu EDM'nin durum sorgusu veriyor mu | **Yanıtlandı: evet** | `SEND-WAIT_APPLICATION_RESPONSE`, `ACCEPTED-SUCCEED`, `REJECTED-SUCCEED`; yanıt kodu `INVOICE_STATUS/RESPONSE_CODE` ve `RESPONSE_DESCRIPTION`'da (WSDL birimi aynı alanları gösteriyor). |
 | 11 | SOAP alan adları gerçek WSDL ile uyuşuyor mu | **Yanıtlandı (sözleşme düzeyinde).** Kullanıcı izniyle (alt karar 1) dört test adresinden yalnız `GET ?wsdl` ve İzibiz'in `?xsd=N` ekleri indirildi (2026-11-23; hesap ve kimlik gönderilmedi); `src/test/data/ebelge/wsdl/`, git dışında | Bu spec'in kullandığı her işlemin adı, `SOAPAction`'ı, istek ve yanıt elemanları, sıraları, zorunlulukları, ad alanları ve Fault tipleri WSDL'den okundu (Bölüm 9.2). AkınSoft birimleriyle iki fark: EDM çocukları gerçekten niteliksiz (çelişki çözüldü: yamalanan metin Delphi'nin hatasıydı); İzibiz `RECEIVER` artık isteğe bağlı ve e-Arşiv başlığında 2020'deki `SIGN_STATUS` yok. Zarfın bayt düzeyinde WSDL şemasına karşı doğrulanması zarfı yazan kodla birlikte Faz 5'te (Bölüm 13.1, 2): bugün zarf kodu yok. |
 
@@ -722,7 +722,7 @@ istek ve yanıtlar maskeli olarak `src/test/data/ebelge/responses/edm/`, git dı
 | e-Arşiv `Send` | çalıştı (`SNE2026000000092`); alıcı etiketi gönderilmiyor |
 | `Status` | çalıştı; `STATUS` boşluklu geliyor (`PACKAGE - PROCESSING`). Test ortamında faturalar 10 dakika sonra da bu durumda kaldı |
 | `Render` | PDF, HTML, XML (imzalı aslı) çalıştı, iki türde de; içerik sıkıştırılmadan base64 geliyor |
-| e-Arşiv `Cancel` | 11049 "faturalar iptal edilemedi". EDM dokümanı: e-Arşiv iptali yalnız taslak (`LOAD-SUCCEED`), başarısız ve `SEND-SUCCEED` durumunda. Fatura `PACKAGE - PROCESSING`'den çıkmadığı için **ölçülemedi**; zarfın kendisi WSDL'e uygun |
+| e-Arşiv `Cancel` | 11049 "faturalar iptal edilemedi". EDM dokümanı: e-Arşiv iptali yalnız taslak (`LOAD-SUCCEED`), başarısız ve `SEND-SUCCEED` durumunda. **Ölçüldü (2026-11-25):** bir gün önce gönderilen fatura (`SNE2026000000092`) `SEND - SUCCEED` olmuştu; iptal başarılı, sonraki durum `CANCELLED - SUCCEED` → `esCancelled`. Aynı gün gönderilen fatura `PACKAGE - PROCESSING`'de kaldı ve yine 11049 aldı: iptal için faturanın işlenmesini beklemek gerekir |
 | Soru 5 | aynı ETTN ikinci gönderim → 11048 (`Duplicate`), e-Fatura ve e-Arşiv |
 | Soru 6 | bilinmeyen ETTN → 11017 (`NotFound`), e-Fatura ve e-Arşiv; reddedilen gönderimden sonra da 11017 (EDM reddedileni saklamıyor). **ADR-8.3 ölçümle tutuyor** |
 
@@ -738,8 +738,178 @@ alıcı etiketi gönderilmez; ayardaki adresin `?...` kısmı atılır (kullanı
 kontrolü). `SENDER vkn` doldurmanın zararı görülmedi.
 
 **Hâlâ açık:** e-Arşiv iptalinin ölçümü. Test ortamında fatura `SEND - SUCCEED`'e geçince
-`RunEBelgeEdmLive.exe later <ETTN>` durum, iptal ve yeniden durum ölçer. Geçmezse EDM'ye test ortamında
-faturanın neden işlenmediği sorulur.
+`RunEBelgeLive.exe edm later <ETTN>` durum, iptal ve yeniden durum ölçer (Faz 6'da koşucu iki entegratöre
+genelleşti: `run_live.bat <edm|izibiz>`). Geçmezse EDM'ye test ortamında faturanın neden işlenmediği sorulur.
+
+### 13.4 Faz 6 durumu: İzibiz (2026-11-23)
+
+**Ağsız kısım bitti. Test ortamında e-Fatura'nın `CheckUser`, `Send`, `Status`, `Render` (PDF/HTML/XML) işlemleri
+çalıştı; soru 5, 6 ve 9 ölçüldü. Test ortamı faturayı imzalayamadı (`SIGN - FAILED`) ve e-Arşiv gönderimi İzibiz'in
+kendi şematronundan geçmedi (10003); bu yüzden e-Arşiv `Status`/`Render`/`Cancel` ölçülemedi.**
+
+| Madde | Durum | Kanıt |
+|---|---|---|
+| `rad.ebelge.izibiz` | bitti | `TEBelgeIzibiz`, `'izibiz'`; giriş birimi bağlar; RadKon ve RadKonD Win32 + Win64 derlendi |
+| Çekirdek ekleri | bitti | `SoapCall(AUrl, ...)` aşırı yüklemesi (üç servis), `TransportCode` korumalı |
+| 13.1-2 zarf ↔ şema | bitti | on istek (giriş, sekiz işlem çağrısı, çıkış) servisin kendi XSD'lerine karşı MSXML6 ile temiz; doğrulayıcının bozuk gövdeyi yakaladığı negatif kontrol testin içinde. Şemalar WSDL'e gömülü değil, ayrı `?xsd=N`: `ebelge_wsdl_schemas.py izibiz` |
+| 13.1-3 yanıt çevirisi | bitti | `ERROR_TYPE` (HTTP 200), `RETURN_CODE`, iç içe e-Arşiv Fault'u, tek yeniden giriş, ZIP iki yönde, durum eşlemesi, maskeleme; kayıtlı test ortamı yanıtları örnek alındı |
+| Testler | 105 (Faz 5'in 88'i + 17), Win32 ve Win64 `-$Q+ -$R+`, sızıntısız | |
+
+**İzibiz test ortamı (kullanıcı izniyle, `run_live.bat izibiz`; hesap `src/Bilgiler/test.json`, git dışı; kayıtlar
+maskeli olarak `src/test/data/ebelge/responses/izibiz/`, git dışı):**
+
+| İşlem | Sonuç |
+|---|---|
+| `CheckUser` | çalıştı; 8 etiket, tür `UNIT`'te (`PK`), ayrıca `DELETED` (`N`/`Y`) alanı. Test hesabının VKN'si İzibiz'in kendi VKN'si (4840847211) |
+| e-Fatura `Send` | çalıştı (host numarası ile); yanıt `REQUEST_RETURN` + `INVOICE_ID`. Şablon zorunlu: belgede XSLT yoksa `XSLT_NAME` verilmezse 2005 "belge içerisinde şablon bulunamadı"; `CUSTOMER_DEFAULT` kabul edildi |
+| `Status` | çalıştı. `STATUS` kısa "AŞAMA - SONUÇ" metni, `STATUS_DESCRIPTION` uzun açıklama, `STATUS_CODE` sayı (AkınSoft'un 2020 kodu ilk ikisini ters okuyordu); sayı aşamadır, sonuç değildir: 106 `SIGN - FAILED` olarak geldi. `GIB_STATUS_CODE` -1: GİB'e henüz sorulmadı |
+| `Render` | PDF, HTML, XML çalıştı (e-Fatura); `GetInvoiceWithType` yanıtı ZIP, açılıyor |
+| İmza | test ortamı faturayı imzalamadı: `SIGN - FAILED ... Could not sign UblDocument document! vkn:4840847211`; hem fikstürün imza bloğuyla hem sağlayıcının İzibiz bloğuyla. Hata entegratör tarafında; `SignerVkn`'in doğruluğu bu hesapla ayırt edilemiyor (satıcı = İzibiz) |
+| e-Arşiv `Send` | `ERROR_TYPE` 10003 "Belge şematron kontrolünden geçemedi", HTTP 200 içinde, ayrıntısız. Aynı belge GİB e-Arşiv şematronundan yerelde bulgusuz geçiyor: kural İzibiz'e özgü. **Ölçülemedi:** e-Arşiv `Status` (başarılı yol), `Render`, `Cancel` |
+| Soru 5 | aynı ETTN, başka numara → Fault 2005 "Fatura UUID/ID daha önce gönderilmiş bir faturayla eşleşmektedir" → `Duplicate` |
+| Soru 6 | e-Fatura: Fault 2005 "Fatura Bulunamadı! Fatura UUID: ..." → `NotFound`; e-Arşiv: `STATUS` 200 "FATURA ID BULUNAMADI" → `NotFound`. **ADR-8.3 İzibiz'de de tutuyor** |
+| Soru 9 | `SERI_PREFIX` yoksa İzibiz `cbc:ID`'deki yer tutucuyu **numara olarak alıyor** (`ABC2026000000001` mükerrere düştü). Tanımsız önek: 2005 "Gönderilen seri ön eki sistemde tanım değildir". Test hesabında tanımlı bir önek bilinmediği için önekli numara atamasının yanıtı ölçülemedi |
+
+**Ölçümle değişen kod:**
+
+- **2005 İzibiz'in genel iş hatası kodudur** (mükerrer, şablon yok, fatura yok ve tanımsız seri, dördü de 2005
+  ile geldi); yalnız metniyle ayrılır: mükerrer → `Duplicate`, `Status`/`Render`'da "Fatura bulunamadı" →
+  `NotFound`, tanımsız seri → `Settings`, diğerleri `Rejected`. Metne bağlı eşleme kırılgandır; tanınmayan metin
+  `Rejected` olur, hiçbir zaman `NotFound` değil (ADR-8.3).
+- `ID` boş ve `SeriesPrefix` boşsa istek gitmeden `Rejected` (`SendProblem`): yoksa her fatura aynı yer tutucu
+  numarayı alırdı.
+- Belgede XSLT (`AdditionalDocumentReference/DocumentType = 'XSLT'`) yoksa `XSLT_NAME = CUSTOMER_DEFAULT`.
+- `STATUS`'un sonuç kısmı `FAIL` ise `esFailed`; GİB kodu sıfır ya da eksi ise yanıt kodu boş.
+- `CheckUser` `DELETED = Y` ve silinme tarihli etiketleri atar.
+- Bölüm 10 tablosundan sapmalar: -1 ve 10001 `Send`/`Cancel`'da `Uncertain`, okumada `NotSent` (Faz 5 ek kuralının
+  gerekçesi: sunucu işi yapıp sonra hata dönebilir); 10010 (boyut) `Rejected`; 10013 `Status`/`Render`'da
+  `NotFound`. 10008 `Status`/`Render`'da sınıfsız (okumada `NotSent`), diğerlerinde `Rejected`: kabul edilip kuyrukta
+  bekleyen bir e-Arşiv faturasının durumu 10008 döndü (ölçüldü, 2026-11-24), `NotFound` yeniden gönderim demek olurdu.
+  e-Arşiv durumu 201 (`İPTAL`, iptalden sonra ölçüldü) `esCancelled`. GİB kodu: 1300 `esDelivered`, 1100 ve 1200 dışındaki 11xx-12xx `esFailed`.
+- Adres: `Url` İzibiz'de taban adrestir, yalnız şema ve host'u kullanılır (yapıştırılan WSDL adresi de çalışır);
+  canlıda `Url` boşsa AkınSoft'un üç canlı adresi. e-Arşiv başlığında `API_KEY` elemanı yok (şema), yazılmaz.
+- e-Fatura'da `Email` kullanılmaz (`TEBelgeSendOptions` gereği e-Arşiv seçeneği).
+
+**Hâlâ açık (İzibiz'e sorulacak):** (1) test hesabında imzanın neden başarısız olduğu; (2) e-Arşiv'deki 10003'ün
+hangi kurala takıldığı (yanıtta ayrıntı yok); (3) test hesabının tanımlı seri öneki. Bunlar gelince
+`run_live.bat izibiz` (test.json'a `series` eklenerek) e-Arşiv `Status`/`Render`/`Cancel` ve önekli numara
+atamasını ölçer.
+
+### 13.5 Gelen e-Fatura (Faz 7'nin ilk işi, 2026-11-24)
+
+Karar belgesi ADR-4.4 ve Bölüm 2: gelen kutusu (listele, indir, alındı işaretle) Faz 7'nin ilk işi. Kullanıcı
+kararları (2026-11-24): (1) `Inbox` + ayrı `MarkRead`: host faturayı kendi kaydına yazdıktan sonra işaretler, arada
+çökme fatura kaybettirmez; (2) içe aktarma mevcut `TUblInvoice.LoadFromXml` ile, yeni API yok; (3) test ortamında
+işaret konup geri alınabilir. Kabul/ret (uygulama yanıtı) sonraki iş.
+
+```pascal
+TEBelgeOperation = (..., eoInbox);   // sona eklendi
+TEBelgeInboxQuery = record StartDate, EndDate: TDate; IncludeRead: Boolean; Limit: Integer; end;
+TEBelgeIncoming = record Uuid, No, SenderVkn, SenderTitle, ProfileID: string; IssueDate: TDate; Xml: TBytes; end;
+function Inbox(const AVkn: string; const AQuery: TEBelgeInboxQuery): TResult<TArray<TEBelgeIncoming>>;
+function MarkRead(const AVkn: string; const AUuids: TArray<string>; ARead: Boolean = True): TResult<Boolean>;
+```
+
+- İki entegratörde aynı sözleşme: `GetInvoiceRequest` (`INVOICE_SEARCH_KEY`: `LIMIT`, `START_DATE`, `END_DATE`,
+  `READ_INCLUDED`, `DIRECTION=IN`; `HEADER_ONLY=N`; EDM ayrıca zorunlu `INVOICE_CONTENT_TYPE=XML`) ve
+  `MarkInvoiceRequest` (`MARK value="READ|UNREAD"`, `INVOICE/@UUID`). Yanıttaki `INVOICE` ortak biçimde okunur
+  (`TEBelgeProvider.ReadIncoming`); içerik ZIP ise açılır (`Zip`/`Unzip` çekirdeğe taşındı).
+- Yalnız e-Fatura (`Supports(ekEArsiv, eoInbox) = False`): e-Arşiv gelen kutusuyla iletilmez.
+- `MarkRead` tekrarlanabilir bir işlemdir; taşıma hatası `NotSent` (yeniden işaretlemek güvenli). Boş liste istek
+  göndermez.
+- **Ağsız:** İzibiz ve EDM zarfları kendi şemalarına karşı temiz; ZIP'li ve düz içerik; `LoadFromXml` ile içe
+  aktarma uyarısız; `ERROR_TYPE`. Testler 108, Win32 ve Win64.
+
+**İzibiz test ortamı (kullanıcı izniyle, `RunEBelgeLive.exe izibiz inbox`):** 20 gelen fatura alındı (son 60 gün,
+okunmuşlar dahil; ortak test hesabına başkalarının kestiği faturalar, üç farklı gönderici), **20'si de
+`TUblInvoice`'a aktarıldı, `Validate` hatası 0**. `MarkRead`: READ sonrası okunmamışlar sorgusunda yok, UNREAD sonrası
+var; fatura eski hâline (okunmuş) döndürüldü. İçerik bu serviste düz geldi.
+
+**Ölçümle bulunan ve kapatılan model açığı (2026-11-24, kullanıcı onayıyla):** okuyucu gerçek gelen faturalardaki beş
+geçerli UBL-TR elemanını tanımıyor ve içe aktarmada kaybediyordu. Beşi de modele, okuyucuya ve yazıcıya eklendi (XSD
+sırasıyla, `rad.ebelge.ubl` / `rad.ebelge.invoice`):
+
+| Eleman | Model |
+|---|---|
+| `cac:Contact/cbc:Note` | `TUblContact.Note` |
+| `cac:PaymentMeans/cbc:PaymentDueDate` | `TUblPaymentMeans.PaymentDueDate` (vade) |
+| `cac:AllowanceCharge/cbc:SequenceNumeric` | `TUblAllowanceCharge.SequenceNumeric` |
+| `cac:TaxExchangeRate` | `TUblInvoice.TaxExchangeRate` (döviz faturasında vergi kuru) |
+| `cac:InvoiceLine/cac:OrderLineReference/cbc:LineID` | `TUblInvoiceLine.OrderLineReference` (satır başına liste) |
+
+İlk koşu her faturanın yalnız ilk uyarısını yazdığı için son ikisi önce gözden kaçtı; `RunEBelgeLive.exe izibiz reread`
+(ağsız: indirilen faturaları yeniden okur) bütün uyarıları gösterir. **Sonuç: 20 gerçek gelen faturanın 20'si
+uyarısız okunuyor.** Kurgu faturası yeni alanlarla XSD ve GİB şematronundan geçiyor; Python model karşılaştırması
+farksız; `TaxExchangeRate` için ayrı gidiş-dönüş testi. Testler 109.
+
+**İkinci tur (son 30 gün, 20 fatura daha; toplam 40):** yedi eleman daha kayboluyordu ve eklendi: başlıkta
+`TaxCurrencyCode`, `PricingCurrencyCode`, `PaymentCurrencyCode`, `PaymentAlternativeCurrencyCode`;
+`cac:Country/cbc:IdentificationCode` (`TUblAddress.CountryCode`); `LegalMonetaryTotal/cbc:PayableRoundingAmount`
+(`CalculateTotals` ve `Validate` ödenecek tutara ekler); tek `cac:BillingReference` içinde `InvoiceDocumentReference` ile
+birlikte gelen `AdditionalDocumentReference` (e-Arşiv faturaya iade). Sonuncusu için `BillingReference` listesi
+`TUblBillingReference` tutar (**kırıcı değişiklik**, kullanıcı onayı). **40 gerçek faturanın 40'ı uyarısız.**
+Bu turda bulunan test açığı: GİB örneklerinin kâhini (`expected.tsv`) yalnız `prepare_samples.ps1` ile
+üretiliyordu; Python tarafı değişince test eski kâhine karşı koşuyordu. `build.bat` artık her koşuda yeniden üretir.
+Testler 110.
+
+**Olay:** `reread` modu eklenirken derleme sessizce başarısız oldu ve eski koşucu tanımadığı modu tam koşu sayıp İzibiz
+test ortamına yaklaşık 12 istek gönderdi (dünkü koşunun tekrarı; yalnız test ortamı). Koşucu artık bilinmeyen modda
+istek göndermeden durur.
+
+**İzibiz hataları, ölçümle (2026-11-24):**
+
+- **Tanımsız seri:** önekle (`OXP`) gönderilince İzibiz açıkça "Seri ön eki sistemde bulunamadı" dedi (10013, HTTP
+  200 içinde `ERROR_TYPE`). 10013 + "seri ön eki" artık `Settings` (önce `Rejected`).
+- **Kullanıcı seri tanımladıktan sonra (2026-11-24: e-Fatura `AKN`, e-Arşiv `AKA` ve `AK2`):**
+  - **Soru 9 ölçüldü (e-Fatura):** `SERI_PREFIX` ile İzibiz sıralı numara atıyor (`AKN2026000000001`, `...0002`, ...) ve
+    numarayı `SendInvoice` yanıtının `INVOICE_ID`'sinde dönüyor; atama sürerken durum 141 `WAIT_ID_ASSIGN`.
+  - **Bulunan hata:** yer tutucu `<önek><yıl>000000001` serinin ilk gerçek numarasıyla aynıydı; kod yanıttaki eşit
+    numarayı "yankı" sayıp attığı için ilk fatura numarasız döndü. Yer tutucu artık sıra numarası 0
+    (`<önek><yıl>000000000`); GİB deseni `[0-9]{9}` bunu kabul eder, hiçbir seri 0 atamaz. Regresyon testi var.
+  - **Bulunan hata:** yerel kontrol seri önekini yalnız A-Z kabul ediyordu; GİB deseni `[A-Z0-9]{3}` ve kullanıcının
+    e-Arşiv serisi `AK2`. Rakam artık geçerli.
+  - **e-Arşiv 10003 çözüldü — sebep gönderim şekli:** İzibiz e-Arşiv faturasında
+    `AdditionalDocumentReference` içinde `DocumentTypeCode = SendingType`, `DocumentType = KAGIT|ELEKTRONIK` ister
+    (dev.izibiz.com.tr "E-Arşiv Dikkat Edilmesi Gereken Hususlar": "DocumentTypeCode ve DocumentType alanları
+    zorunludur"; İzibiz'in GitHub istemci örneklerindeki e-Arşiv XML'leri de taşıyor). GİB şematronunda bu kural yok,
+    o yüzden yerel denetim geçiyordu. Ölçüm: aynı belge bu referans olmadan 10003, yalnız bu referans eklenince kabul
+    (`AK22026000000002`). Sağlayıcı artık referans yoksa istek göndermeden `Rejected` döner; değer (kağıt ya da
+    elektronik teslim) satıcının bilgisi olduğu için tahmin edilmez.
+  - **e-Arşiv tam yol ölçüldü (`run AKN AK2`, `AK22026000000003`):** `Send` + numara, `Status` (100 `KUYRUĞA
+    EKLENDİ`), PDF/HTML/XML `Render`, aynı ETTN ikinci gönderim 10009 `Duplicate`, `Cancel` başarılı, bilinmeyen ETTN
+    STATUS 200 `NotFound`. İptalden sonra durum hemen 100 kalabiliyor, sonra 201 `İPTAL` (ayrı ölçüm).
+- **Seri kullanıcıya bağlı:** aynı VKN'nin diğer kullanıcıları `OXP`, `LQD`, `LPF`, `IZB`... önekleriyle ardışık
+  numara alıyor; bu önekler bizim kullanıcıda "tanımlı değil". Soru 9'un kalanı bu yüzden ölçülemedi.
+- **İmza (`SIGN - FAILED`) — belge kaynaklı olmadığı ölçüldü:** İzibiz'in 26 Ekim'de kendisinin imzalayıp teslim
+  ettiği bir fatura (`ESD2026000000139`, kendi gömülü XSLT'si ve tam adresli imza bloğuyla) `RunEBelgeLive.exe izibiz
+  resend <dosya>` ile yalnız ETTN'si ve numarası değiştirilip gönderildi: o da `SIGN - FAILED ... Could not sign
+  UblDocument document! vkn:4840847211` ile düştü. Sebep bu kullanıcının imza yetkisi (karar belgesi açık soru 16) ya
+  da test ortamının imza servisi; ikisi de kütüphane dışında, ayırt etmek İzibiz'in sunucu kaydını ister.
+- Seri tanımı imzayı değiştirmedi: `AKN` numaralı faturalar da `SIGN - FAILED`. **İzibiz'in kendi GitHub örnek
+  e-Faturası** (`izibiz-java-soap-client/xml/draft-invoice.xml`) da aynı hatayla düştü (`AKN2026000000007`). Belge
+  kaynaklı olmadığı artık kesin: imza İzibiz'e sorulacak tek açık iş. e-Arşiv imzası sorunsuz (e-Arşiv'i İzibiz
+  ayrı imzalıyor).
+
+**EDM test ortamı:** ölçülemedi. 2026-11-24 03:55 ile 06:09 arasında on bir denemenin hepsinde giriş Fault 20005
+"...LoginService.svc is unavailable" döndü (servis kendi iç adresine ulaşamıyor); kütüphane bunu `NotSent` olarak
+sınıfladı. 07:40'taki on ikinci deneme de aynı (HTTP 500, 101 ms); adres EDM dokümanındaki test adresiyle aynı
+(`test.edmbilisim.com.tr/EFaturaEDM21ea/EFaturaEDM.svc`), sorun EDM'nin iç servisindeydi.
+
+**EDM gelen kutusu ölçüldü (2026-11-25, servis döndükten sonra):**
+
+- **Bulunan hata:** `EndDate` verilmeyince `END_DATE` hiç yazılmıyordu; EDM eksik bitişi açık uçlu sayıp 11098
+  "START_DATE ve END_DATE arasındaki tarih aralığı 2 ayı geçemez" ile reddetti (İzibiz saymıyor). EDM sağlayıcısı
+  artık `StartDate` verilip `EndDate` boşsa bugünü gönderir. Test genişletildi.
+- **Sınır:** 59 günlük aralık kabul, 60 gün (26 Eylül – 25 Kasım) 11098 ile ret. Kütüphane aralığı bölmez; 11098
+  `Rejected` döner.
+- **Sonuç (30 gün):** 20 fatura, 20'si `TUblInvoice`'a uyarısız ve `Validate` hatasız aktarıldı. `MarkRead` READ
+  sonrası fatura okunmamışlardan çıktı, UNREAD sonrası geri geldi (paylaşılan test hesabı eski hâline döndü).
+- EDM başlığındaki `PROFILEID` iki faturada `0` geldi; UBL'deki `cbc:ProfileID` doğru. `TEBelgeIncoming.ProfileID`
+  başlıktan gelir, kesin değer için UBL okunmalı.
+
+**`RequestFault.ERROR_CODE`:** EDM dokümanı alanı "kullanılmıyor" diye yazıyor, ama ölçülen her Fault'ta dolu geldi
+(11017, 11048, 11049, 20005). Sınıflandırma bu ölçüme dayanır; kod boş gelirse sınıflandırma boş döner ve temel
+sınıf `Send`/`Cancel` için `Uncertain`, okuma için `NotSent` verir.
 
 ## 14. Kararlar (kullanıcıya sorulacak)
 

@@ -19,6 +19,10 @@ if exist "%LOG%" del "%LOG%"
 set RC=0
 REM EDM envelope test: the WSDL's schemas as standalone XSD files (git-ignored, faz4-provider.md 13.1-2).
 python -I "%~dp0ebelge_wsdl_schemas.py" "%~dp0..\..\data\ebelge\wsdl\edm.wsdl" "%~dp0..\..\data\ebelge\wsdl\edm" >> "%LOG%" 2>&1
+REM The reading test's oracle follows ebelge_expected.py: regenerated every run, never stale.
+python -I "%~dp0ebelge_expected.py" "%~dp0..\..\data\ebelge\gib" >> "%LOG%" 2>&1
+REM Izibiz: the ?xsd=N files saved next to its three WSDLs, one folder per service (Faz 6).
+python -I "%~dp0ebelge_wsdl_schemas.py" izibiz "%~dp0..\..\data\ebelge\wsdl" "%~dp0..\..\data\ebelge\wsdl\izibiz" >> "%LOG%" 2>&1
 for %%P in (RunEBelgeBuild RunEBelgeTests RunEBelgeHttpProbe) do (
   call :run Win32 dcc32 "%~dp0bin" "%~dp0dcu" %%P %1
   call :run Win64 dcc64 "%~dp0bin64" "%~dp0dcu64" %%P %1

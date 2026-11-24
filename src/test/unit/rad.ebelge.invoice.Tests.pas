@@ -35,6 +35,7 @@ type
     procedure Attachment(const K: string; A: TUblAttachment);
     procedure DocumentReference(const K: string; R: TUblDocumentReference);
     procedure DocumentReferences(const K: string; L: TObjectList<TUblDocumentReference>);
+    procedure BillingReferences(const K: string; L: TObjectList<TUblBillingReference>);
     procedure Period(const K: string; P: TUblPeriod);
     procedure ExchangeRate(const K: string; R: TUblExchangeRate);
     procedure AllowanceCharges(const K: string; L: TObjectList<TUblAllowanceCharge>);
@@ -147,7 +148,9 @@ type
     [TearDownFixture] procedure TearDownFixture;
     [Test] procedure ToXml_EverySample_PassesXsdAndRereadsAsTheOracle;
     [Test] procedure ToXml_HandBuilt_PassesValidateXsdAndRereadsSame;
-    [Test] procedure ToXml_HandBuilt_WritesTheFiveOutOfSampleFields;
+    [Test] procedure ToXml_HandBuilt_WritesTheOutOfSampleFields;
+    [Test] procedure ToXml_TaxExchangeRate_PassesXsdAndRereadsSame;
+    [Test] procedure ToXml_BillingReferenceWithAdditional_PassesXsdAndRereadsSame;
     [Test] procedure SchemaValidate_MissingAndBadElements_ReportsEach;
     [Test] procedure SchemaValidate_NotWellFormed_ReportsParseError;
     [Test] procedure SchemaValidate_NoSchemaFolder_Raises;
@@ -320,6 +323,7 @@ begin
   Str(K + '.Region', A.Region);
   Str(K + '.District', A.District);
   Str(K + '.Country', A.Country);
+  Str(K + '.CountryCode', A.CountryCode);
 end;
 
 procedure TUblModelDump.Contact(const K: string; C: TUblContact);
@@ -327,6 +331,7 @@ begin
   Str(K + '.Telephone', C.Telephone);
   Str(K + '.Telefax', C.Telefax);
   Str(K + '.ElectronicMail', C.ElectronicMail);
+  Str(K + '.Note', C.Note);
 end;
 
 procedure TUblModelDump.FinancialAccount(const K: string; F: TUblFinancialAccount);
@@ -378,6 +383,20 @@ begin
     DocumentReference(Key(K, I), L[I]);
 end;
 
+procedure TUblModelDump.BillingReferences(const K: string; L: TObjectList<TUblBillingReference>);
+var
+  I: Integer;
+begin
+  List(K, L.Count);
+  for I := 0 to L.Count - 1 do
+  begin
+    if L[I].InvoiceDocumentReference.HasData then
+      DocumentReference(Key(K, I) + '.InvoiceDocumentReference', L[I].InvoiceDocumentReference);
+    if L[I].AdditionalDocumentReference.HasData then
+      DocumentReference(Key(K, I) + '.AdditionalDocumentReference', L[I].AdditionalDocumentReference);
+  end;
+end;
+
 procedure TUblModelDump.Period(const K: string; P: TUblPeriod);
 begin
   Date(K + '.StartDate', P.StartDate);
@@ -403,6 +422,7 @@ begin
     Bool(Key(K, I) + '.ChargeIndicator', L[I].ChargeIndicator);
     Str(Key(K, I) + '.AllowanceChargeReason', L[I].AllowanceChargeReason);
     OptNumber(Key(K, I) + '.MultiplierFactorNumeric', L[I].MultiplierFactorNumeric);
+    OptNumber(Key(K, I) + '.SequenceNumeric', L[I].SequenceNumeric);
     Amount(Key(K, I) + '.Amount', L[I].Amount);
     OptAmount(Key(K, I) + '.BaseAmount', L[I].BaseAmount);
   end;
@@ -448,6 +468,7 @@ begin
   Amount(K + '.PayableAmount', M.PayableAmount);
   OptAmount(K + '.AllowanceTotalAmount', M.AllowanceTotalAmount);
   OptAmount(K + '.ChargeTotalAmount', M.ChargeTotalAmount);
+  OptAmount(K + '.PayableRoundingAmount', M.PayableRoundingAmount);
 end;
 
 procedure TUblModelDump.PaymentMeans(const K: string; L: TObjectList<TUblPaymentMeans>);
@@ -458,6 +479,7 @@ begin
   for I := 0 to L.Count - 1 do
   begin
     Str(Key(K, I) + '.PaymentMeansCode', L[I].PaymentMeansCode);
+    Date(Key(K, I) + '.PaymentDueDate', L[I].PaymentDueDate);
     if L[I].PayeeFinancialAccount.HasData then
       FinancialAccount(Key(K, I) + '.PayeeFinancialAccount', L[I].PayeeFinancialAccount);
   end;
@@ -620,6 +642,7 @@ begin
   Number(K + '.InvoicedQuantity', L.InvoicedQuantity);
   Str(K + '.InvoicedQuantityUnitCode', L.InvoicedQuantityUnitCode);
   Amount(K + '.LineExtensionAmount', L.LineExtensionAmount);
+  Texts(K + '.OrderLineReference', L.OrderLineReference);
   Deliveries(K + '.Delivery', L.Delivery);
   AllowanceCharges(K + '.AllowanceCharge', L.AllowanceCharge);
   if L.TaxTotal.HasData then
@@ -645,12 +668,16 @@ begin
   Str('InvoiceTypeCode', AInvoice.InvoiceTypeCode);
   Texts('Note', AInvoice.Note);
   Str('DocumentCurrencyCode', AInvoice.DocumentCurrencyCode);
+  Str('TaxCurrencyCode', AInvoice.TaxCurrencyCode);
+  Str('PricingCurrencyCode', AInvoice.PricingCurrencyCode);
+  Str('PaymentCurrencyCode', AInvoice.PaymentCurrencyCode);
+  Str('PaymentAlternativeCurrencyCode', AInvoice.PaymentAlternativeCurrencyCode);
   Number('LineCountNumeric', AInvoice.LineCountNumeric);
   if AInvoice.InvoicePeriod.HasData then
     Period('InvoicePeriod', AInvoice.InvoicePeriod);
   if AInvoice.OrderReference.HasData then
     OrderReference('OrderReference', AInvoice.OrderReference);
-  DocumentReferences('BillingReference', AInvoice.BillingReference);
+  BillingReferences('BillingReference', AInvoice.BillingReference);
   DocumentReferences('DespatchDocumentReference', AInvoice.DespatchDocumentReference);
   DocumentReferences('OriginatorDocumentReference', AInvoice.OriginatorDocumentReference);
   DocumentReferences('ContractDocumentReference', AInvoice.ContractDocumentReference);
@@ -665,6 +692,8 @@ begin
   if AInvoice.PaymentTerms.HasData then
     PaymentTerms('PaymentTerms', AInvoice.PaymentTerms);
   AllowanceCharges('AllowanceCharge', AInvoice.AllowanceCharge);
+  if AInvoice.TaxExchangeRate.HasData then
+    ExchangeRate('TaxExchangeRate', AInvoice.TaxExchangeRate);
   if AInvoice.PricingExchangeRate.HasData then
     ExchangeRate('PricingExchangeRate', AInvoice.PricingExchangeRate);
   if AInvoice.PaymentAlternativeExchangeRate.HasData then
@@ -1210,6 +1239,7 @@ end;
 class procedure TUblWriteTests.BuildInvoice(AInvoice: TUblInvoice);
 var
   LLine: TUblInvoiceLine;
+  LMeans: TUblPaymentMeans;
 begin
   AInvoice.ProfileID := TUblProfile.TicariFatura;
   AInvoice.InvoiceTypeCode := TUblInvoiceType.Satis;
@@ -1236,6 +1266,17 @@ begin
   LLine.Note.Add('Kalem notu');
   LLine.AddAllowance(10, 'İskonto').AddTax(TUblTaxType.Kdv, 20, 'KDV');
   AInvoice.AddLine('Kalem 2', 3.5, 'KGM', 33.335).AddTax(TUblTaxType.Kdv, 10, 'KDV');
+  // Three elements real incoming invoices carry (Izibiz test inbox, 2026-11-24); the reader used to drop them.
+  AInvoice.AccountingSupplierParty.Contact.Note := 'İletişim notu';
+  LLine.AllowanceCharge[0].SequenceNumeric := 1;
+  LLine.OrderLineReference.Add('1');
+  AInvoice.TaxCurrencyCode := 'TRY';
+  AInvoice.AccountingSupplierParty.PostalAddress.CountryCode := 'TR';
+  AInvoice.LegalMonetaryTotal.PayableRoundingAmount := 0.01;   // CalculateTotals adds it to PayableAmount
+  LMeans := TUblPaymentMeans.Create;
+  AInvoice.PaymentMeans.Add(LMeans);
+  LMeans.PaymentMeansCode := '42';
+  LMeans.PaymentDueDate := EncodeDate(2026, 12, 23);
   AInvoice.CalculateTotals;
 end;
 
@@ -1282,7 +1323,7 @@ begin
   end;
 end;
 
-procedure TUblWriteTests.ToXml_HandBuilt_WritesTheFiveOutOfSampleFields;
+procedure TUblWriteTests.ToXml_HandBuilt_WritesTheOutOfSampleFields;
 var
   LXml: string;
 begin
@@ -1294,6 +1335,80 @@ begin
     '</cbc:Description><cbc:Name>Kalem &amp; &lt;1&gt;</cbc:Name><cbc:BrandName>Marka</cbc:BrandName>' +
     '<cac:BuyersItemIdentification><cbc:ID>ALICI-001</cbc:ID></cac:BuyersItemIdentification>' +
     '<cac:SellersItemIdentification><cbc:ID>STK-0001</cbc:ID></cac:SellersItemIdentification>');
+  // Read from real incoming invoices (Izibiz test inbox); written where UBL-TR puts them.
+  Assert.Contains(LXml, '<cbc:ElectronicMail>satis@example.com</cbc:ElectronicMail><cbc:Note>İletişim notu</cbc:Note>' +
+    '</cac:Contact>');
+  Assert.Contains(LXml, '<cac:PaymentMeans><cbc:PaymentMeansCode>42</cbc:PaymentMeansCode>' +
+    '<cbc:PaymentDueDate>2026-12-23</cbc:PaymentDueDate></cac:PaymentMeans>');
+  Assert.Contains(LXml, '<cbc:SequenceNumeric>1</cbc:SequenceNumeric><cbc:Amount');
+  Assert.Contains(LXml, '</cbc:LineExtensionAmount><cac:OrderLineReference><cbc:LineID>1</cbc:LineID>' +
+    '</cac:OrderLineReference>');
+  Assert.Contains(LXml, '<cbc:DocumentCurrencyCode>TRY</cbc:DocumentCurrencyCode><cbc:TaxCurrencyCode>TRY' +
+    '</cbc:TaxCurrencyCode>');
+  Assert.Contains(LXml, '<cac:Country><cbc:IdentificationCode>TR</cbc:IdentificationCode><cbc:Name>Türkiye</cbc:Name>');
+  Assert.Contains(LXml, '<cbc:PayableRoundingAmount currencyID="TRY">0.01</cbc:PayableRoundingAmount>');
+end;
+
+procedure TUblWriteTests.ToXml_BillingReferenceWithAdditional_PassesXsdAndRereadsSame;
+var
+  LBuilt, LRead: TUblInvoice;
+  LXml: UTF8String;
+  LReference: TUblBillingReference;
+begin
+  // A return referring to an e-Arsiv invoice: both references in one cac:BillingReference (Izibiz test inbox).
+  LBuilt := TUblInvoice.Create;
+  LRead := nil;
+  try
+    BuildInvoice(LBuilt);
+    LReference := TUblBillingReference.Create;
+    LBuilt.BillingReference.Add(LReference);
+    LReference.InvoiceDocumentReference.ID := 'ABC2026000000001';
+    LReference.InvoiceDocumentReference.IssueDate := EncodeDate(2026, 10, 26);
+    LReference.InvoiceDocumentReference.DocumentTypeCode := 'IADE';
+    LReference.AdditionalDocumentReference.ID := '55805bc7-2548-4008-a13a-743a2036fe26';
+    LReference.AdditionalDocumentReference.IssueDate := EncodeDate(2026, 10, 26);
+    LReference.AdditionalDocumentReference.DocumentType := 'EARSIV';
+    LXml := LBuilt.ToXml;
+    Assert.Contains(UTF8ToString(LXml), '<cac:BillingReference><cac:InvoiceDocumentReference><cbc:ID>ABC2026000000001' +
+      '</cbc:ID>');
+    Assert.Contains(UTF8ToString(LXml), '</cac:InvoiceDocumentReference><cac:AdditionalDocumentReference><cbc:ID>' +
+      '55805bc7-2548-4008-a13a-743a2036fe26</cbc:ID>');
+    Assert.AreEqual('', string.Join(sLineBreak, TUblSchema.Validate(SchemaFolder, LXml)), 'XSD');
+    LRead := TUblInvoice.Create;
+    Assert.AreEqual('', string.Join(sLineBreak, LRead.LoadFromXml(LXml)), 'okuma uyarısı');
+    Assert.AreEqual(DumpText(LBuilt), DumpText(LRead), 'yeniden okunan model');
+    Assert.AreEqual('EARSIV', LRead.BillingReference[0].AdditionalDocumentReference.DocumentType);
+  finally
+    LRead.Free;
+    LBuilt.Free;
+  end;
+end;
+
+procedure TUblWriteTests.ToXml_TaxExchangeRate_PassesXsdAndRereadsSame;
+var
+  LBuilt, LRead: TUblInvoice;
+  LXml: UTF8String;
+begin
+  // A foreign-currency invoice carries the tax rate too (seen in the Izibiz test inbox); no GIB sample has it.
+  LBuilt := TUblInvoice.Create;
+  LRead := nil;
+  try
+    BuildInvoice(LBuilt);
+    LBuilt.TaxExchangeRate.SourceCurrencyCode := 'GBP';
+    LBuilt.TaxExchangeRate.TargetCurrencyCode := 'TRY';
+    LBuilt.TaxExchangeRate.CalculationRate := 64.8122;
+    LXml := LBuilt.ToXml;
+    Assert.Contains(UTF8ToString(LXml), '<cac:TaxExchangeRate><cbc:SourceCurrencyCode>GBP</cbc:SourceCurrencyCode>' +
+      '<cbc:TargetCurrencyCode>TRY</cbc:TargetCurrencyCode><cbc:CalculationRate>64.8122</cbc:CalculationRate>' +
+      '</cac:TaxExchangeRate>');
+    Assert.AreEqual('', string.Join(sLineBreak, TUblSchema.Validate(SchemaFolder, LXml)), 'XSD');
+    LRead := TUblInvoice.Create;
+    Assert.AreEqual('', string.Join(sLineBreak, LRead.LoadFromXml(LXml)), 'okuma uyarısı');
+    Assert.AreEqual(DumpText(LBuilt), DumpText(LRead), 'yeniden okunan model');
+  finally
+    LRead.Free;
+    LBuilt.Free;
+  end;
 end;
 
 procedure TUblWriteTests.SchemaValidate_MissingAndBadElements_ReportsEach;

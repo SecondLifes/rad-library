@@ -102,7 +102,9 @@ Paket: üç birim `RadKon.dpk`'ye eklenir, `requires`'a `xmlrtl` eklenir. Palet 
    sütunundadır.
 3. **Tek alt elemanlı sarmalayıcı kapsayıcıya iner.** `AccountingSupplierParty`, `AccountingCustomerParty`,
    `BuyerCustomerParty` yalnız `cac:Party` taşır; özellik doğrudan `TUblParty`'dir. `BillingReference`
-   yalnız `InvoiceDocumentReference` taşır; liste doğrudan `TUblDocumentReference` tutar.
+   için bu kural 2026-11-24'te kaldırıldı: gerçek bir iade faturası tek `cac:BillingReference` içinde hem
+   `InvoiceDocumentReference` hem `AdditionalDocumentReference` taşıyor; liste `TUblBillingReference` tutar
+   (kullanıcı onayı, kırıcı değişiklik).
 4. **Ad:** class ve özellik adı UBL adını izler; liste özelliği de UBL'deki tekil adı taşır
    (`InvoiceLine`, `TaxTotal`). Öznitelik özelliği `<Eleman><Öznitelik>` (`InvoicedQuantityUnitCode`,
    `IDSchemeID`). Kural 2'nin iki istisnası: `TaxCategory/TaxScheme/Name` → `TaxSchemeName`,
@@ -133,9 +135,14 @@ Paket: üç birim `RadKon.dpk`'ye eklenir, `requires`'a `xmlrtl` eklenir. Palet 
    `DocumentCurrencyCode = 'TRY'`. Diğer her şey boş.
 8. **Örnek dışı, kullanıcı onayıyla eklenen:** `Item.Description`, `Item.BrandName`,
    `Item.BuyersItemIdentification`, `Item.SellersItemIdentification` (stok kodu), `Invoice.OrderReference`.
-   **Dışarıda kalan, bilinçli:** `SubInvoiceLine`, `PayableRoundingAmount`, `BillingReference` altındaki
-   `AdditionalDocumentReference`, `OrderReference/DocumentReference`, `Item`'ın diğer alanları. Okunurken
-   uyarı listesine yazılırlar.
+   **Gerçek gelen faturalarla eklenen (2026-11-24, kullanıcı onayıyla; İzibiz test kutusundaki 40 fatura):**
+   `Contact.Note`, `PaymentMeans.PaymentDueDate`, `AllowanceCharge.SequenceNumeric`, `TaxExchangeRate`,
+   `InvoiceLine.OrderLineReference`, `TaxCurrencyCode`, `PricingCurrencyCode`, `PaymentCurrencyCode`,
+   `PaymentAlternativeCurrencyCode`, `Address.CountryCode` (`cac:Country/cbc:IdentificationCode`),
+   `LegalMonetaryTotal.PayableRoundingAmount` (`CalculateTotals` ve `Validate` ödenecek tutara ekler) ve
+   `BillingReference` altındaki `AdditionalDocumentReference`.
+   **Dışarıda kalan, bilinçli:** `SubInvoiceLine`, `OrderReference/DocumentReference`, `Item`'ın diğer alanları.
+   Okunurken uyarı listesine yazılırlar.
 
 ## 6. Class listesi ve alanlar
 
@@ -268,7 +275,7 @@ ItemInstance: TObjectList<TUblItemInstance>.
 | LineCountNumeric [z] | Integer | `AddLine` ve `CalculateTotals` günceller; `Validate` kalem sayısıyla karşılaştırır |
 | InvoicePeriod | TUblPeriod | |
 | OrderReference | TUblOrderReference | örnek dışı, onaylı ek |
-| BillingReference | TObjectList<TUblDocumentReference> | `cac:BillingReference/cac:InvoiceDocumentReference` |
+| BillingReference | TObjectList<TUblBillingReference> | `cac:BillingReference` (`InvoiceDocumentReference`, `AdditionalDocumentReference`) |
 | DespatchDocumentReference, OriginatorDocumentReference, ContractDocumentReference, AdditionalDocumentReference | TObjectList<TUblDocumentReference> | gömülü XSLT `AdditionalDocumentReference/Attachment`'ta veridir |
 | Signature [z, 1..n] | TObjectList<TUblSignature> | Provider modele eklemez; yazma seçeneğiyle (`TUblWriteOptions.SignatureVkn`) imzalayan entegratörün yer tutucu bloğunu yazdırır (Faz 4 spec Bölüm 11) |
 | AccountingSupplierParty, AccountingCustomerParty [z] | TUblParty | `.../cac:Party` |

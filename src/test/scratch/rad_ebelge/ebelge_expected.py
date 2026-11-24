@@ -127,15 +127,21 @@ class Dump:
         if elem is not None:
             writer(key, elem)
 
+    def billing_reference(self, k, e):
+        self.part(k + '.InvoiceDocumentReference', find(e, 'cac:InvoiceDocumentReference'), self.document_reference)
+        self.part(k + '.AdditionalDocumentReference', find(e, 'cac:AdditionalDocumentReference'),
+                  self.document_reference)
+
     # --- section 6.1 --------------------------------------------------------------------------
     def address(self, k, e):
         for name in ('ID', 'Room', 'StreetName', 'BlockName', 'BuildingName', 'BuildingNumber',
                      'CitySubdivisionName', 'CityName', 'PostalZone', 'Region', 'District'):
             self.s(k + '.' + name, e, 'cbc:' + name)
         self.s(k + '.Country', e, 'cac:Country/cbc:Name')
+        self.s(k + '.CountryCode', e, 'cac:Country/cbc:IdentificationCode')
 
     def contact(self, k, e):
-        for name in ('Telephone', 'Telefax', 'ElectronicMail'):
+        for name in ('Telephone', 'Telefax', 'ElectronicMail', 'Note'):
             self.s(k + '.' + name, e, 'cbc:' + name)
 
     def financial_account(self, k, e):
@@ -181,6 +187,7 @@ class Dump:
         self.boolean(k + '.ChargeIndicator', e, 'cbc:ChargeIndicator')
         self.s(k + '.AllowanceChargeReason', e, 'cbc:AllowanceChargeReason')
         self.opt(k + '.MultiplierFactorNumeric', e, 'cbc:MultiplierFactorNumeric')
+        self.opt(k + '.SequenceNumeric', e, 'cbc:SequenceNumeric')
         self.req(k + '.Amount', e, 'cbc:Amount')
         self.opt(k + '.BaseAmount', e, 'cbc:BaseAmount')
 
@@ -202,11 +209,12 @@ class Dump:
     def monetary_total(self, k, e):
         for name in ('LineExtensionAmount', 'TaxExclusiveAmount', 'TaxInclusiveAmount', 'PayableAmount'):
             self.req(k + '.' + name, e, 'cbc:' + name)
-        for name in ('AllowanceTotalAmount', 'ChargeTotalAmount'):
+        for name in ('AllowanceTotalAmount', 'ChargeTotalAmount', 'PayableRoundingAmount'):
             self.opt(k + '.' + name, e, 'cbc:' + name)
 
     def payment_means(self, k, e):
         self.s(k + '.PaymentMeansCode', e, 'cbc:PaymentMeansCode')
+        self.date(k + '.PaymentDueDate', e, 'cbc:PaymentDueDate')
         self.part(k + '.PayeeFinancialAccount', find(e, 'cac:PayeeFinancialAccount'),
                   self.financial_account)
 
@@ -310,6 +318,7 @@ class Dump:
         self.req(k + '.InvoicedQuantity', e, 'cbc:InvoicedQuantity')
         self.attr(k + '.InvoicedQuantityUnitCode', e, 'cbc:InvoicedQuantity', 'unitCode')
         self.req(k + '.LineExtensionAmount', e, 'cbc:LineExtensionAmount')
+        self.texts(k + '.OrderLineReference', [x for x in (find(r, 'cbc:LineID') for r in find_all(e, 'cac:OrderLineReference')) if x is not None])
         self.parts(k + '.Delivery', find_all(e, 'cac:Delivery'), self.delivery)
         self.parts(k + '.AllowanceCharge', find_all(e, 'cac:AllowanceCharge'), self.allowance_charge)
         self.part(k + '.TaxTotal', find(e, 'cac:TaxTotal'), self.tax_total)
@@ -330,13 +339,12 @@ class Dump:
         self.s('InvoiceTypeCode', e, 'cbc:InvoiceTypeCode')
         self.texts('Note', find_all(e, 'cbc:Note'))
         self.s('DocumentCurrencyCode', e, 'cbc:DocumentCurrencyCode')
+        for name in ('TaxCurrencyCode', 'PricingCurrencyCode', 'PaymentCurrencyCode', 'PaymentAlternativeCurrencyCode'):
+            self.s(name, e, 'cbc:' + name)
         self.req('LineCountNumeric', e, 'cbc:LineCountNumeric')
         self.part('InvoicePeriod', find(e, 'cac:InvoicePeriod'), self.period)
         self.part('OrderReference', find(e, 'cac:OrderReference'), self.order_reference)
-        billing = []
-        for ref in find_all(e, 'cac:BillingReference'):
-            billing.extend(find_all(ref, 'cac:InvoiceDocumentReference'))
-        self.parts('BillingReference', billing, self.document_reference)
+        self.parts('BillingReference', find_all(e, 'cac:BillingReference'), self.billing_reference)
         for name in ('DespatchDocumentReference', 'OriginatorDocumentReference',
                      'ContractDocumentReference', 'AdditionalDocumentReference'):
             self.parts(name, find_all(e, 'cac:' + name), self.document_reference)
@@ -349,6 +357,7 @@ class Dump:
         self.parts('PaymentMeans', find_all(e, 'cac:PaymentMeans'), self.payment_means)
         self.part('PaymentTerms', find(e, 'cac:PaymentTerms'), self.payment_terms)
         self.parts('AllowanceCharge', find_all(e, 'cac:AllowanceCharge'), self.allowance_charge)
+        self.part('TaxExchangeRate', find(e, 'cac:TaxExchangeRate'), self.exchange_rate)
         self.part('PricingExchangeRate', find(e, 'cac:PricingExchangeRate'), self.exchange_rate)
         self.part('PaymentAlternativeExchangeRate', find(e, 'cac:PaymentAlternativeExchangeRate'),
                   self.exchange_rate)

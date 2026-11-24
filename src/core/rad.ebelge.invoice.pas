@@ -13,7 +13,7 @@ type
   TUblInvoiceLine = class(TUblPart)
   private
     FID, FInvoicedQuantityUnitCode: string;
-    FNote: TList<string>;
+    FNote, FOrderLineReference: TList<string>;
     FInvoicedQuantity, FPrice: Double;
     FLineExtensionAmount: Currency;
     FDelivery: TObjectList<TUblDelivery>;
@@ -25,6 +25,7 @@ type
     function GetItem: TUblItem;
     function ReadGroup(AReader: TUblReader): Boolean;
     procedure ReadPrice(AReader: TUblReader);
+    procedure ReadOrderLine(AReader: TUblReader);
     function AllowanceSum(AChargeIndicator: Boolean): Currency;
   public
     constructor Create; override;
@@ -41,6 +42,8 @@ type
     property InvoicedQuantity: Double read FInvoicedQuantity write FInvoicedQuantity;
     property InvoicedQuantityUnitCode: string read FInvoicedQuantityUnitCode write FInvoicedQuantityUnitCode;
     property LineExtensionAmount: Currency read FLineExtensionAmount write FLineExtensionAmount;
+    /// <summary>cac:OrderLineReference/cbc:LineID, one per referenced order line.</summary>
+    property OrderLineReference: TList<string> read FOrderLineReference;
     property Delivery: TObjectList<TUblDelivery> read FDelivery;
     property AllowanceCharge: TObjectList<TUblAllowanceCharge> read FAllowanceCharge;
     property TaxTotal: TUblTaxTotal read GetTaxTotal;
@@ -73,13 +76,15 @@ type
   private
     FUBLVersionID, FCustomizationID, FProfileID, FID, FUUID, FIssueTime: string;
     FInvoiceTypeCode, FDocumentCurrencyCode: string;
+    FTaxCurrencyCode, FPricingCurrencyCode, FPaymentCurrencyCode, FPaymentAlternativeCurrencyCode: string;
     FCopyIndicator: Boolean;
     FIssueDate: TDate;
     FLineCountNumeric: Integer;
     FNote: TList<string>;
     FInvoicePeriod: TUblPeriod;
     FOrderReference: TUblOrderReference;
-    FBillingReference, FDespatchDocumentReference, FOriginatorDocumentReference: TObjectList<TUblDocumentReference>;
+    FBillingReference: TObjectList<TUblBillingReference>;
+    FDespatchDocumentReference, FOriginatorDocumentReference: TObjectList<TUblDocumentReference>;
     FContractDocumentReference, FAdditionalDocumentReference: TObjectList<TUblDocumentReference>;
     FSignature: TObjectList<TUblSignature>;
     FAccountingSupplierParty, FAccountingCustomerParty, FBuyerCustomerParty, FTaxRepresentativeParty: TUblParty;
@@ -87,7 +92,7 @@ type
     FPaymentMeans: TObjectList<TUblPaymentMeans>;
     FPaymentTerms: TUblPaymentTerms;
     FAllowanceCharge: TObjectList<TUblAllowanceCharge>;
-    FPricingExchangeRate, FPaymentAlternativeExchangeRate: TUblExchangeRate;
+    FTaxExchangeRate, FPricingExchangeRate, FPaymentAlternativeExchangeRate: TUblExchangeRate;
     FTaxTotal, FWithholdingTaxTotal: TObjectList<TUblTaxTotal>;
     FLegalMonetaryTotal: TUblMonetaryTotal;
     FInvoiceLine: TObjectList<TUblInvoiceLine>;
@@ -101,6 +106,7 @@ type
     function GetBuyerCustomerParty: TUblParty;
     function GetTaxRepresentativeParty: TUblParty;
     function GetPaymentTerms: TUblPaymentTerms;
+    function GetTaxExchangeRate: TUblExchangeRate;
     function GetPricingExchangeRate: TUblExchangeRate;
     function GetPaymentAlternativeExchangeRate: TUblExchangeRate;
     function GetLegalMonetaryTotal: TUblMonetaryTotal;
@@ -114,7 +120,6 @@ type
     function ReadReferences(AReader: TUblReader): Boolean;
     function ReadParties(AReader: TUblReader): Boolean;
     function ReadTotals(AReader: TUblReader): Boolean;
-    procedure ReadBillingReference(AReader: TUblReader);
     class procedure ReadWrappedParty(AReader: TUblReader; AParty: TUblParty); static;
     function HasLineTaxes: Boolean;
     function HasLineWithholding: Boolean;
@@ -177,11 +182,17 @@ type
     property InvoiceTypeCode: string read FInvoiceTypeCode write FInvoiceTypeCode;
     property Note: TList<string> read FNote;
     property DocumentCurrencyCode: string read FDocumentCurrencyCode write FDocumentCurrencyCode;
+    /// <summary>Optional currency codes; empty is not written.</summary>
+    property TaxCurrencyCode: string read FTaxCurrencyCode write FTaxCurrencyCode;
+    property PricingCurrencyCode: string read FPricingCurrencyCode write FPricingCurrencyCode;
+    property PaymentCurrencyCode: string read FPaymentCurrencyCode write FPaymentCurrencyCode;
+    property PaymentAlternativeCurrencyCode: string read FPaymentAlternativeCurrencyCode
+      write FPaymentAlternativeCurrencyCode;
     property LineCountNumeric: Integer read FLineCountNumeric write FLineCountNumeric;
     property InvoicePeriod: TUblPeriod read GetInvoicePeriod;
     property OrderReference: TUblOrderReference read GetOrderReference;
-    /// <summary>cac:BillingReference/cac:InvoiceDocumentReference</summary>
-    property BillingReference: TObjectList<TUblDocumentReference> read FBillingReference;
+    /// <summary>cac:BillingReference: InvoiceDocumentReference and, optionally, AdditionalDocumentReference.</summary>
+    property BillingReference: TObjectList<TUblBillingReference> read FBillingReference;
     property DespatchDocumentReference: TObjectList<TUblDocumentReference> read FDespatchDocumentReference;
     property OriginatorDocumentReference: TObjectList<TUblDocumentReference> read FOriginatorDocumentReference;
     property ContractDocumentReference: TObjectList<TUblDocumentReference> read FContractDocumentReference;
@@ -198,6 +209,8 @@ type
     property PaymentMeans: TObjectList<TUblPaymentMeans> read FPaymentMeans;
     property PaymentTerms: TUblPaymentTerms read GetPaymentTerms;
     property AllowanceCharge: TObjectList<TUblAllowanceCharge> read FAllowanceCharge;
+    /// <summary>Rate of the tax currency (cac:TaxExchangeRate); foreign-currency invoices carry it.</summary>
+    property TaxExchangeRate: TUblExchangeRate read GetTaxExchangeRate;
     property PricingExchangeRate: TUblExchangeRate read GetPricingExchangeRate;
     property PaymentAlternativeExchangeRate: TUblExchangeRate read GetPaymentAlternativeExchangeRate;
     property TaxTotal: TObjectList<TUblTaxTotal> read FTaxTotal;
@@ -288,6 +301,7 @@ constructor TUblInvoiceLine.Create;
 begin
   inherited;
   FNote := TList<string>.Create;
+  FOrderLineReference := TList<string>.Create;
   FDelivery := TObjectList<TUblDelivery>.Create;
   FAllowanceCharge := TObjectList<TUblAllowanceCharge>.Create;
   FWithholdingTaxTotal := TObjectList<TUblTaxTotal>.Create;
@@ -300,6 +314,7 @@ begin
   FTaxTotal.Free;
   FAllowanceCharge.Free;
   FDelivery.Free;
+  FOrderLineReference.Free;
   FNote.Free;
   inherited;
 end;
@@ -315,12 +330,20 @@ begin
 end;
 
 procedure TUblInvoiceLine.ToUbl(AWriter: TUblWriter; const AName: string);
+var
+  LLineID: string;
 begin
   AWriter.Open(AName);
   AWriter.LeafReq('cbc:ID', FID);
   WriteTexts(AWriter, 'cbc:Note', FNote);
   AWriter.Number('cbc:InvoicedQuantity', FInvoicedQuantity, FInvoicedQuantityUnitCode);
   AWriter.Amount('cbc:LineExtensionAmount', FLineExtensionAmount);
+  for LLineID in FOrderLineReference do
+  begin
+    AWriter.Open('cac:OrderLineReference');
+    AWriter.LeafReq('cbc:LineID', LLineID);
+    AWriter.Close;
+  end;
   WriteList<TUblDelivery>(AWriter, 'cac:Delivery', FDelivery);
   WriteList<TUblAllowanceCharge>(AWriter, 'cac:AllowanceCharge', FAllowanceCharge);
   if FTaxTotal <> nil then
@@ -332,6 +355,13 @@ begin
   AWriter.AmountNumber('cbc:PriceAmount', FPrice);
   AWriter.Close;
   AWriter.Close;
+end;
+
+procedure TUblInvoiceLine.ReadOrderLine(AReader: TUblReader);
+begin
+  while AReader.Next do
+    if AReader.Name = 'cbc:LineID' then FOrderLineReference.Add(AReader.Text)
+    else AReader.Unknown;   // SalesOrderLineID, UUID, OrderReference: not seen in real invoices yet
 end;
 
 function TUblInvoiceLine.ReadGroup(AReader: TUblReader): Boolean;
@@ -348,6 +378,7 @@ begin
     FInvoicedQuantityUnitCode := AReader.Attr('unitCode');
   end
   else if LName = 'cbc:LineExtensionAmount' then FLineExtensionAmount := AReader.AsCurrency
+  else if LName = 'cac:OrderLineReference' then ReadOrderLine(AReader.Children)
   else if LName = 'cac:Delivery' then ReadItem<TUblDelivery>(FDelivery, AReader)
   else if LName = 'cac:AllowanceCharge' then ReadItem<TUblAllowanceCharge>(FAllowanceCharge, AReader)
   else if LName = 'cac:TaxTotal' then TaxTotal.FromUbl(AReader.Children)
@@ -451,7 +482,7 @@ begin
   FCustomizationID := DefaultCustomizationID;
   FDocumentCurrencyCode := DefaultCurrency;
   FNote := TList<string>.Create;
-  FBillingReference := TObjectList<TUblDocumentReference>.Create;
+  FBillingReference := TObjectList<TUblBillingReference>.Create;
   FDespatchDocumentReference := TObjectList<TUblDocumentReference>.Create;
   FOriginatorDocumentReference := TObjectList<TUblDocumentReference>.Create;
   FContractDocumentReference := TObjectList<TUblDocumentReference>.Create;
@@ -473,6 +504,7 @@ begin
   FreeAndNil(FTaxTotal);
   FreeAndNil(FPaymentAlternativeExchangeRate);
   FreeAndNil(FPricingExchangeRate);
+  FreeAndNil(FTaxExchangeRate);
   FreeAndNil(FAllowanceCharge);
   FreeAndNil(FPaymentTerms);
   FreeAndNil(FPaymentMeans);
@@ -541,6 +573,11 @@ begin
   Result := Lazy<TUblPaymentTerms>(FPaymentTerms);
 end;
 
+function TUblInvoice.GetTaxExchangeRate: TUblExchangeRate;
+begin
+  Result := Lazy<TUblExchangeRate>(FTaxExchangeRate);
+end;
+
 function TUblInvoice.GetPricingExchangeRate: TUblExchangeRate;
 begin
   Result := Lazy<TUblExchangeRate>(FPricingExchangeRate);
@@ -588,24 +625,20 @@ begin
   AWriter.LeafReq('cbc:InvoiceTypeCode', FInvoiceTypeCode);
   WriteTexts(AWriter, 'cbc:Note', FNote);
   AWriter.LeafReq('cbc:DocumentCurrencyCode', FDocumentCurrencyCode);
+  AWriter.Leaf('cbc:TaxCurrencyCode', FTaxCurrencyCode);
+  AWriter.Leaf('cbc:PricingCurrencyCode', FPricingCurrencyCode);
+  AWriter.Leaf('cbc:PaymentCurrencyCode', FPaymentCurrencyCode);
+  AWriter.Leaf('cbc:PaymentAlternativeCurrencyCode', FPaymentAlternativeCurrencyCode);
   AWriter.Int('cbc:LineCountNumeric', FLineCountNumeric);
 end;
 
 procedure TUblInvoice.WriteReferences(AWriter: TUblWriter);
-var
-  LReference: TUblDocumentReference;
 begin
   if FInvoicePeriod <> nil then
     FInvoicePeriod.ToUbl(AWriter, 'cac:InvoicePeriod');
   if FOrderReference <> nil then
     FOrderReference.ToUbl(AWriter, 'cac:OrderReference');
-  for LReference in FBillingReference do
-  begin
-    AWriter.Open('cac:BillingReference');
-    AWriter.KeepNext;
-    LReference.ToUbl(AWriter, 'cac:InvoiceDocumentReference');
-    AWriter.Close;
-  end;
+  WriteList<TUblBillingReference>(AWriter, 'cac:BillingReference', FBillingReference);
   WriteList<TUblDocumentReference>(AWriter, 'cac:DespatchDocumentReference', FDespatchDocumentReference);
   WriteList<TUblDocumentReference>(AWriter, 'cac:OriginatorDocumentReference', FOriginatorDocumentReference);
   WriteList<TUblDocumentReference>(AWriter, 'cac:ContractDocumentReference', FContractDocumentReference);
@@ -666,6 +699,8 @@ begin
   if FPaymentTerms <> nil then
     FPaymentTerms.ToUbl(AWriter, 'cac:PaymentTerms');
   WriteList<TUblAllowanceCharge>(AWriter, 'cac:AllowanceCharge', FAllowanceCharge);
+  if FTaxExchangeRate <> nil then
+    FTaxExchangeRate.ToUbl(AWriter, 'cac:TaxExchangeRate');
   if FPricingExchangeRate <> nil then
     FPricingExchangeRate.ToUbl(AWriter, 'cac:PricingExchangeRate');
   if FPaymentAlternativeExchangeRate <> nil then
@@ -720,17 +755,12 @@ begin
   else if LName = 'cbc:InvoiceTypeCode' then FInvoiceTypeCode := AReader.Text
   else if LName = 'cbc:Note' then FNote.Add(AReader.Text)
   else if LName = 'cbc:DocumentCurrencyCode' then FDocumentCurrencyCode := AReader.Text
+  else if LName = 'cbc:TaxCurrencyCode' then FTaxCurrencyCode := AReader.Text
+  else if LName = 'cbc:PricingCurrencyCode' then FPricingCurrencyCode := AReader.Text
+  else if LName = 'cbc:PaymentCurrencyCode' then FPaymentCurrencyCode := AReader.Text
+  else if LName = 'cbc:PaymentAlternativeCurrencyCode' then FPaymentAlternativeCurrencyCode := AReader.Text
   else if LName = 'cbc:LineCountNumeric' then FLineCountNumeric := AReader.AsInteger
   else Result := False;
-end;
-
-procedure TUblInvoice.ReadBillingReference(AReader: TUblReader);
-begin
-  while AReader.Next do
-    if AReader.Name = 'cac:InvoiceDocumentReference' then
-      ReadItem<TUblDocumentReference>(FBillingReference, AReader)
-    else
-      AReader.Unknown;
 end;
 
 function TUblInvoice.ReadReferences(AReader: TUblReader): Boolean;
@@ -741,7 +771,7 @@ begin
   LName := AReader.Name;
   if LName = 'cac:InvoicePeriod' then InvoicePeriod.FromUbl(AReader.Children)
   else if LName = 'cac:OrderReference' then OrderReference.FromUbl(AReader.Children)
-  else if LName = 'cac:BillingReference' then ReadBillingReference(AReader.Children)
+  else if LName = 'cac:BillingReference' then ReadItem<TUblBillingReference>(FBillingReference, AReader)
   else if LName = 'cac:DespatchDocumentReference' then
     ReadItem<TUblDocumentReference>(FDespatchDocumentReference, AReader)
   else if LName = 'cac:OriginatorDocumentReference' then
@@ -784,6 +814,7 @@ begin
   else if LName = 'cac:PaymentMeans' then ReadItem<TUblPaymentMeans>(FPaymentMeans, AReader)
   else if LName = 'cac:PaymentTerms' then PaymentTerms.FromUbl(AReader.Children)
   else if LName = 'cac:AllowanceCharge' then ReadItem<TUblAllowanceCharge>(FAllowanceCharge, AReader)
+  else if LName = 'cac:TaxExchangeRate' then TaxExchangeRate.FromUbl(AReader.Children)
   else if LName = 'cac:PricingExchangeRate' then PricingExchangeRate.FromUbl(AReader.Children)
   else if LName = 'cac:PaymentAlternativeExchangeRate' then
     PaymentAlternativeExchangeRate.FromUbl(AReader.Children)
@@ -1056,7 +1087,7 @@ begin
     LegalMonetaryTotal.ChargeTotalAmount := TUblOptAmount.Empty;
   LegalMonetaryTotal.TaxExclusiveAmount := LTotals.TaxExclusive;
   LegalMonetaryTotal.TaxInclusiveAmount := LTotals.TaxInclusive;
-  LegalMonetaryTotal.PayableAmount := LTotals.Payable;
+  LegalMonetaryTotal.PayableAmount := LTotals.Payable + LegalMonetaryTotal.PayableRoundingAmount.Value;
 end;
 
 function TUblInvoice.AddLine(const AName: string; AQuantity: Double; const AUnitCode: string;
@@ -1103,9 +1134,10 @@ begin
   CheckOptional(AIssues, FBuyerCustomerParty, 'BuyerCustomerParty');
   CheckOptional(AIssues, FTaxRepresentativeParty, 'TaxRepresentativeParty');
   CheckOptional(AIssues, FOrderReference, 'OrderReference');
+  CheckOptional(AIssues, FTaxExchangeRate, 'TaxExchangeRate');
   CheckOptional(AIssues, FPricingExchangeRate, 'PricingExchangeRate');
   CheckOptional(AIssues, FPaymentAlternativeExchangeRate, 'PaymentAlternativeExchangeRate');
-  CheckList<TUblDocumentReference>(AIssues, FBillingReference, 'BillingReference');
+  CheckList<TUblBillingReference>(AIssues, FBillingReference, 'BillingReference');
   CheckList<TUblDocumentReference>(AIssues, FDespatchDocumentReference, 'DespatchDocumentReference');
   CheckList<TUblDocumentReference>(AIssues, FOriginatorDocumentReference, 'OriginatorDocumentReference');
   CheckList<TUblDocumentReference>(AIssues, FContractDocumentReference, 'ContractDocumentReference');
@@ -1344,7 +1376,8 @@ begin
     LTotals.TaxExclusive);
   CompareTotal(AIssues, 'LegalMonetaryTotal.TaxInclusiveAmount', FLegalMonetaryTotal.TaxInclusiveAmount,
     LTotals.TaxInclusive);
-  CompareTotal(AIssues, 'LegalMonetaryTotal.PayableAmount', FLegalMonetaryTotal.PayableAmount, LTotals.Payable);
+  CompareTotal(AIssues, 'LegalMonetaryTotal.PayableAmount', FLegalMonetaryTotal.PayableAmount,
+    LTotals.Payable + FLegalMonetaryTotal.PayableRoundingAmount.Value);
   LTaxAmount := 0;
   for LTotal in FTaxTotal do
     LTaxAmount := LTaxAmount + LTotal.TaxAmount;

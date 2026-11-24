@@ -359,7 +359,8 @@ type
   TUblAddress = class(TUblPart)
   private
     FID, FRoom, FStreetName, FBlockName, FBuildingName, FBuildingNumber: string;
-    FCitySubdivisionName, FCityName, FPostalZone, FRegion, FDistrict, FCountry: string;
+    FCitySubdivisionName, FCityName, FPostalZone, FRegion, FDistrict, FCountry, FCountryCode: string;
+    procedure ReadCountry(AReader: TUblReader);
   public
     procedure ToUbl(AWriter: TUblWriter; const AName: string); override;
     procedure FromUbl(AReader: TUblReader); override;
@@ -377,17 +378,20 @@ type
     property District: string read FDistrict write FDistrict;
     /// <summary>cac:Country/cbc:Name</summary>
     property Country: string read FCountry write FCountry;
+    /// <summary>cac:Country/cbc:IdentificationCode ('TR'); optional.</summary>
+    property CountryCode: string read FCountryCode write FCountryCode;
   end;
 
   TUblContact = class(TUblPart)
   private
-    FTelephone, FTelefax, FElectronicMail: string;
+    FTelephone, FTelefax, FElectronicMail, FNote: string;
   public
     procedure ToUbl(AWriter: TUblWriter; const AName: string); override;
     procedure FromUbl(AReader: TUblReader); override;
     property Telephone: string read FTelephone write FTelephone;
     property Telefax: string read FTelefax write FTelefax;
     property ElectronicMail: string read FElectronicMail write FElectronicMail;
+    property Note: string read FNote write FNote;
   end;
 
   TUblFinancialAccount = class(TUblPart)
@@ -447,6 +451,22 @@ type
     property IssuerParty: TUblParty read GetIssuerParty;
   end;
 
+  /// <summary>cac:BillingReference: the invoice referred to and, optionally, another document (an e-Arsiv
+  /// invoice a return refers to; seen in real incoming invoices).</summary>
+  TUblBillingReference = class(TUblPart)
+  private
+    FInvoiceDocumentReference, FAdditionalDocumentReference: TUblDocumentReference;
+    function GetInvoiceDocumentReference: TUblDocumentReference;
+    function GetAdditionalDocumentReference: TUblDocumentReference;
+  public
+    destructor Destroy; override;
+    procedure ToUbl(AWriter: TUblWriter; const AName: string); override;
+    procedure FromUbl(AReader: TUblReader); override;
+    procedure CheckRequired(AIssues: TList<TUblIssue>; const APath: string); override;
+    property InvoiceDocumentReference: TUblDocumentReference read GetInvoiceDocumentReference;
+    property AdditionalDocumentReference: TUblDocumentReference read GetAdditionalDocumentReference;
+  end;
+
   TUblPeriod = class(TUblPart)
   private
     FStartDate, FEndDate: TDate;
@@ -478,6 +498,7 @@ type
     FChargeIndicator: Boolean;
     FAllowanceChargeReason: string;
     FMultiplierFactorNumeric: TUblOptNumber;
+    FSequenceNumeric: TUblOptNumber;
     FAmount: Currency;
     FBaseAmount: TUblOptAmount;
   public
@@ -486,6 +507,8 @@ type
     property ChargeIndicator: Boolean read FChargeIndicator write FChargeIndicator;
     property AllowanceChargeReason: string read FAllowanceChargeReason write FAllowanceChargeReason;
     property MultiplierFactorNumeric: TUblOptNumber read FMultiplierFactorNumeric write FMultiplierFactorNumeric;
+    /// <summary>Order of this allowance or charge in the calculation.</summary>
+    property SequenceNumeric: TUblOptNumber read FSequenceNumeric write FSequenceNumeric;
     property Amount: Currency read FAmount write FAmount;
     property BaseAmount: TUblOptAmount read FBaseAmount write FBaseAmount;
   end;
@@ -535,7 +558,7 @@ type
   TUblMonetaryTotal = class(TUblPart)
   private
     FLineExtensionAmount, FTaxExclusiveAmount, FTaxInclusiveAmount, FPayableAmount: Currency;
-    FAllowanceTotalAmount, FChargeTotalAmount: TUblOptAmount;
+    FAllowanceTotalAmount, FChargeTotalAmount, FPayableRoundingAmount: TUblOptAmount;
   public
     procedure ToUbl(AWriter: TUblWriter; const AName: string); override;
     procedure FromUbl(AReader: TUblReader); override;
@@ -544,12 +567,15 @@ type
     property TaxInclusiveAmount: Currency read FTaxInclusiveAmount write FTaxInclusiveAmount;
     property AllowanceTotalAmount: TUblOptAmount read FAllowanceTotalAmount write FAllowanceTotalAmount;
     property ChargeTotalAmount: TUblOptAmount read FChargeTotalAmount write FChargeTotalAmount;
+    /// <summary>Added to the calculated payable amount (CalculateTotals and Validate count it).</summary>
+    property PayableRoundingAmount: TUblOptAmount read FPayableRoundingAmount write FPayableRoundingAmount;
     property PayableAmount: Currency read FPayableAmount write FPayableAmount;
   end;
 
   TUblPaymentMeans = class(TUblPart)
   private
     FPaymentMeansCode: string;
+    FPaymentDueDate: TDate;
     FPayeeFinancialAccount: TUblFinancialAccount;
     function GetPayeeFinancialAccount: TUblFinancialAccount;
   public
@@ -558,6 +584,8 @@ type
     procedure FromUbl(AReader: TUblReader); override;
     procedure CheckRequired(AIssues: TList<TUblIssue>; const APath: string); override;
     property PaymentMeansCode: string read FPaymentMeansCode write FPaymentMeansCode;
+    /// <summary>Due date of this payment means; 0 when absent.</summary>
+    property PaymentDueDate: TDate read FPaymentDueDate write FPaymentDueDate;
     property PayeeFinancialAccount: TUblFinancialAccount read GetPayeeFinancialAccount;
   end;
 
@@ -1597,9 +1625,18 @@ begin
   AWriter.Leaf('cbc:Region', FRegion);
   AWriter.Leaf('cbc:District', FDistrict);
   AWriter.Open('cac:Country');
+  AWriter.Leaf('cbc:IdentificationCode', FCountryCode);
   AWriter.LeafReq('cbc:Name', FCountry);
   AWriter.Close;
   AWriter.Close;
+end;
+
+procedure TUblAddress.ReadCountry(AReader: TUblReader);
+begin
+  while AReader.Next do
+    if AReader.Name = 'cbc:IdentificationCode' then FCountryCode := AReader.Text
+    else if AReader.Name = 'cbc:Name' then FCountry := AReader.Text
+    else AReader.Unknown;
 end;
 
 procedure TUblAddress.FromUbl(AReader: TUblReader);
@@ -1620,7 +1657,7 @@ begin
     else if LName = 'cbc:PostalZone' then FPostalZone := AReader.Text
     else if LName = 'cbc:Region' then FRegion := AReader.Text
     else if LName = 'cbc:District' then FDistrict := AReader.Text
-    else if LName = 'cac:Country' then FCountry := AReader.ChildText('cbc:Name')
+    else if LName = 'cac:Country' then ReadCountry(AReader.Children)
     else AReader.Unknown;
   end;
 end;
@@ -1640,6 +1677,7 @@ begin
   AWriter.Leaf('cbc:Telephone', FTelephone);
   AWriter.Leaf('cbc:Telefax', FTelefax);
   AWriter.Leaf('cbc:ElectronicMail', FElectronicMail);
+  AWriter.Leaf('cbc:Note', FNote);
   AWriter.Close;
 end;
 
@@ -1649,6 +1687,7 @@ begin
     if AReader.Name = 'cbc:Telephone' then FTelephone := AReader.Text
     else if AReader.Name = 'cbc:Telefax' then FTelefax := AReader.Text
     else if AReader.Name = 'cbc:ElectronicMail' then FElectronicMail := AReader.Text
+    else if AReader.Name = 'cbc:Note' then FNote := AReader.Text
     else AReader.Unknown;
 end;
 
@@ -1786,6 +1825,51 @@ begin
     AIssues.Add(TUblIssue.Error(APath + '.IssueDate', SUblRequired));
 end;
 
+{ TUblBillingReference }
+
+destructor TUblBillingReference.Destroy;
+begin
+  FAdditionalDocumentReference.Free;
+  FInvoiceDocumentReference.Free;
+  inherited;
+end;
+
+function TUblBillingReference.GetInvoiceDocumentReference: TUblDocumentReference;
+begin
+  Result := Lazy<TUblDocumentReference>(FInvoiceDocumentReference);
+end;
+
+function TUblBillingReference.GetAdditionalDocumentReference: TUblDocumentReference;
+begin
+  Result := Lazy<TUblDocumentReference>(FAdditionalDocumentReference);
+end;
+
+procedure TUblBillingReference.ToUbl(AWriter: TUblWriter; const AName: string);
+begin
+  // The two references are written only with data: a lazy getter (a dump, a HasData check) must not add one.
+  AWriter.Open(AName);
+  if FInvoiceDocumentReference <> nil then
+    FInvoiceDocumentReference.ToUbl(AWriter, 'cac:InvoiceDocumentReference');
+  if FAdditionalDocumentReference <> nil then
+    FAdditionalDocumentReference.ToUbl(AWriter, 'cac:AdditionalDocumentReference');
+  AWriter.Close;
+end;
+
+procedure TUblBillingReference.FromUbl(AReader: TUblReader);
+begin
+  while AReader.Next do
+    if AReader.Name = 'cac:InvoiceDocumentReference' then InvoiceDocumentReference.FromUbl(AReader.Children)
+    else if AReader.Name = 'cac:AdditionalDocumentReference' then
+      AdditionalDocumentReference.FromUbl(AReader.Children)
+    else AReader.Unknown;
+end;
+
+procedure TUblBillingReference.CheckRequired(AIssues: TList<TUblIssue>; const APath: string);
+begin
+  CheckOptional(AIssues, FInvoiceDocumentReference, APath + '.InvoiceDocumentReference');
+  CheckOptional(AIssues, FAdditionalDocumentReference, APath + '.AdditionalDocumentReference');
+end;
+
 { TUblPeriod }
 
 procedure TUblPeriod.ToUbl(AWriter: TUblWriter; const AName: string);
@@ -1844,6 +1928,7 @@ begin
   AWriter.Bool('cbc:ChargeIndicator', FChargeIndicator);
   AWriter.Leaf('cbc:AllowanceChargeReason', FAllowanceChargeReason);
   AWriter.OptNumber('cbc:MultiplierFactorNumeric', FMultiplierFactorNumeric);
+  AWriter.OptNumber('cbc:SequenceNumeric', FSequenceNumeric);
   AWriter.Amount('cbc:Amount', FAmount);
   AWriter.OptAmount('cbc:BaseAmount', FBaseAmount);
   AWriter.Close;
@@ -1855,6 +1940,7 @@ begin
     if AReader.Name = 'cbc:ChargeIndicator' then FChargeIndicator := AReader.AsBoolean
     else if AReader.Name = 'cbc:AllowanceChargeReason' then FAllowanceChargeReason := AReader.Text
     else if AReader.Name = 'cbc:MultiplierFactorNumeric' then FMultiplierFactorNumeric := AReader.AsOptNumber
+    else if AReader.Name = 'cbc:SequenceNumeric' then FSequenceNumeric := AReader.AsOptNumber
     else if AReader.Name = 'cbc:Amount' then FAmount := AReader.AsCurrency
     else if AReader.Name = 'cbc:BaseAmount' then FBaseAmount := AReader.AsOptAmount
     else AReader.Unknown;
@@ -1966,6 +2052,7 @@ begin
   AWriter.Amount('cbc:TaxInclusiveAmount', FTaxInclusiveAmount);
   AWriter.OptAmount('cbc:AllowanceTotalAmount', FAllowanceTotalAmount);
   AWriter.OptAmount('cbc:ChargeTotalAmount', FChargeTotalAmount);
+  AWriter.OptAmount('cbc:PayableRoundingAmount', FPayableRoundingAmount);
   AWriter.Amount('cbc:PayableAmount', FPayableAmount);
   AWriter.Close;
 end;
@@ -1982,6 +2069,7 @@ begin
     else if LName = 'cbc:TaxInclusiveAmount' then FTaxInclusiveAmount := AReader.AsCurrency
     else if LName = 'cbc:AllowanceTotalAmount' then FAllowanceTotalAmount := AReader.AsOptAmount
     else if LName = 'cbc:ChargeTotalAmount' then FChargeTotalAmount := AReader.AsOptAmount
+    else if LName = 'cbc:PayableRoundingAmount' then FPayableRoundingAmount := AReader.AsOptAmount
     else if LName = 'cbc:PayableAmount' then FPayableAmount := AReader.AsCurrency
     else AReader.Unknown;
   end;
@@ -2004,6 +2092,7 @@ procedure TUblPaymentMeans.ToUbl(AWriter: TUblWriter; const AName: string);
 begin
   AWriter.OpenOpt(AName);
   AWriter.LeafReq('cbc:PaymentMeansCode', FPaymentMeansCode);
+  AWriter.Date('cbc:PaymentDueDate', FPaymentDueDate);
   if FPayeeFinancialAccount <> nil then
     FPayeeFinancialAccount.ToUbl(AWriter, 'cac:PayeeFinancialAccount');
   AWriter.Close;
@@ -2013,6 +2102,7 @@ procedure TUblPaymentMeans.FromUbl(AReader: TUblReader);
 begin
   while AReader.Next do
     if AReader.Name = 'cbc:PaymentMeansCode' then FPaymentMeansCode := AReader.Text
+    else if AReader.Name = 'cbc:PaymentDueDate' then FPaymentDueDate := AReader.AsDate
     else if AReader.Name = 'cac:PayeeFinancialAccount' then PayeeFinancialAccount.FromUbl(AReader.Children)
     else AReader.Unknown;
 end;

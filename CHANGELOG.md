@@ -24,6 +24,85 @@ that break something else in the kit.
 
 ## [Unreleased]
 
+### Fixed — EDM gelen kutusu `END_DATE` (canlı ölçüm)
+
+- `EndDate` boşken `END_DATE` yazılmıyordu; EDM bunu açık uçlu sayıp 11098 ile reddediyordu. `StartDate` verilip
+  `EndDate` boşsa artık bugün gönderilir. EDM gelen kutusu canlıda çalıştı: 20 fatura uyarısız, `MarkRead`
+  READ/UNREAD. EDM aralık sınırı ölçüldü: 59 gün kabul, 60 gün ret. 112/112.
+- EDM e-Arşiv `Cancel` canlıda çalıştı: `SEND - SUCCEED` durumundaki fatura iptal edildi, durum `CANCELLED -
+  SUCCEED` (`esCancelled`). İşlenmekte olan (`PACKAGE - PROCESSING`) fatura 11049 almaya devam ediyor.
+
+### Fixed — İzibiz e-Arşiv 10003, durum 10008 ve 201 (canlı ölçüm)
+
+- e-Arşiv 10003'ün sebebi bulundu: İzibiz `AdditionalDocumentReference` içinde `DocumentTypeCode = SendingType`
+  (KAGIT/ELEKTRONIK) ister; aynı belge bu referansla kabul edildi. Sağlayıcı referans yoksa istek göndermeden
+  `Rejected` döner. e-Arşiv `Send`, `Status`, `Render`, `Cancel` canlıda çalıştı.
+- e-Arşiv durumunda 10008 artık `NotFound` değil (kuyruktaki kabul edilmiş fatura için döndü; `NotFound` yeniden
+  gönderime yol açardı). Durum 201 (`İPTAL`) `esCancelled`.
+- İmza (`SIGN - FAILED`) İzibiz'in kendi örnek e-Faturasında da oluyor: hesap ya da test ortamı kaynaklı. 112/112.
+
+### Fixed — İzibiz numara yer tutucusu ve seri öneki kontrolü (canlı ölçüm)
+
+- İzibiz yer tutucusu `<önek><yıl>000000001` serinin ilk gerçek numarasıyla aynıydı; ilk faturanın numarası "yankı"
+  sanılıp atılıyordu (ölçüldü: `AKN2026000000001`). Yer tutucu artık sıra numarası 0. Regresyon testi.
+- `SeriesPrefix` yerel kontrolü rakamı reddediyordu; GİB deseni `[A-Z0-9]{3}` (kullanıcının e-Arşiv serisi `AK2`).
+- `RunEBelgeLive.exe <s> run <e-Fatura önek> [<e-Arşiv önek>]`, `resend <dosya> [<önek>] [keepsig]`. 111/111.
+
+### Changed (Breaking) — `TUblInvoice.BillingReference`
+
+- Liste artık `TObjectList<TUblBillingReference>` (yeni class, `rad.ebelge.ubl`; giriş biriminde takma ad).
+  Gerçek bir iade faturası tek `cac:BillingReference` içinde `InvoiceDocumentReference` ile `AdditionalDocumentReference`'ı
+  birlikte taşıyor; eski model ikincisini atıyordu. **Geçiş:** `LInv.BillingReference.Add(LRef)` yerine
+  `LBill := TUblBillingReference.Create; LInv.BillingReference.Add(LBill);` ve alanlar
+  `LBill.InvoiceDocumentReference.ID := ...` ile.
+
+### Added — UBL modeli: gerçek gelen faturalardaki yedi eleman daha
+
+- `TUblInvoice.TaxCurrencyCode`, `PricingCurrencyCode`, `PaymentCurrencyCode`, `PaymentAlternativeCurrencyCode`;
+  `TUblAddress.CountryCode`; `TUblMonetaryTotal.PayableRoundingAmount` (`CalculateTotals` ve `Validate` ödenecek tutara
+  ekler). İzibiz test kutusundaki 40 gerçek faturanın 40'ı uyarısız. 110/110.
+- `build.bat`: GİB örneklerinin kâhini (`expected.tsv`) her koşuda yeniden üretilir; önce yalnız `prepare_samples.ps1`
+  üretiyordu ve Python tarafı değişince test eski kâhine karşı koşuyordu.
+- İzibiz: `ERROR_TYPE` 10013 "seri ön eki ... bulunamadı" artık `Settings`; `RunEBelgeLive.exe <s> run <önek>`,
+  `inbox <gün>` ve `resend <dosya>` (imzalanmış bir faturayı yeni ETTN ile yeniden gönderir). Ölçüm: İzibiz'in daha
+  önce imzaladığı belge de test hesabında `SIGN - FAILED` veriyor; imza hatası belgeden değil hesaptan/ortamdan.
+
+### Added — UBL modeli: gerçek gelen faturalardaki beş eleman
+
+- `TUblContact.Note`, `TUblPaymentMeans.PaymentDueDate`, `TUblAllowanceCharge.SequenceNumeric`,
+  `TUblInvoice.TaxExchangeRate`, `TUblInvoiceLine.OrderLineReference`: okunur ve XSD sırasıyla yazılır. Önceden
+  okuyucu bunları uyarıyla atıyordu; İzibiz test kutusundaki 20 gerçek fatura artık uyarısız okunuyor. Kurgu
+  faturası ve Python beklenen dökümü yeni alanları kapsıyor; `ToXml_TaxExchangeRate_PassesXsdAndRereadsSame`. 109/109.
+- `RunEBelgeLive.exe <saglayici> reread` (ağsız yeniden okuma); bilinmeyen mod artık istek göndermeden durur.
+
+### Added — e-Belge: gelen e-Fatura (Faz 7'nin ilk işi)
+
+- `rad.ebelge.core`: `eoInbox`, `TEBelgeInboxQuery`, `TEBelgeIncoming`; `IEBelgeProvider` ve `TRadEBelge`'ye `Inbox`
+  ve `MarkRead`. Ortak `ReadIncoming`; `Zip`/`Unzip` İzibiz biriminden çekirdeğe taşındı. Giriş biriminde takma adlar
+  ve `TEBelgeInboxResult`, `TEBelgeBoolResult`.
+- `rad.ebelge.edm`, `rad.ebelge.izibiz`: `GetInvoice` (`DIRECTION=IN`) ve `MarkInvoice`.
+- Testler: üç yeni ağsız test (108/108 Win32 ve Win64); `RunEBelgeLive.exe <edm|izibiz> inbox` canlı modu.
+- İzibiz test ortamı: 20 gelen fatura alındı, 20'si `TUblInvoice`'a aktarıldı, `MarkRead` ölçüldü. Okuyucunun
+  tanımadığı üç UBL-TR elemanı bulundu (`faz4-provider.md` 13.5). EDM test ortamı kapalıydı, ölçülmedi.
+
+### Added — e-Belge Faz 6: İzibiz provider
+
+- `src/core/rad.ebelge.izibiz.pas` — `TEBelgeIzibiz`: AuthenticationWS, EFaturaOIB, EIArchiveWS; `'izibiz'` adıyla
+  kaydolur, giriş birimi `rad.ebelge` ve RadKon bağlar. HTTP 200 gövdesindeki `ERROR_TYPE` ve sıfır olmayan
+  `RETURN_CODE` hata sayılır; e-Arşiv içeriği ZIP; 2005 (genel iş hatası) metniyle sınıflanır; numara için önek
+  zorunlu (`SendProblem`); şablonsuz belgede `XSLT_NAME = CUSTOMER_DEFAULT`.
+- `rad.ebelge.core`: `TEBelgeProvider.SoapCall(AUrl, ...)` aşırı yüklemesi ve korumalı `TransportCode`.
+- `src/test/unit/rad.ebelge.izibiz.Tests.pas` — 17 ağsız test: zarflar İzibiz XSD'lerine karşı (negatif kontrollü),
+  adresler, hata yolları, durum eşlemesi, ZIP, maskeleme. 105/105 Win32 ve Win64. `TFakeHttp` boş `SOAPAction`'da
+  istek elemanı adına göre yanıtlar.
+- `src/test/scratch/rad_ebelge/ebelge_wsdl_schemas.py`: `izibiz` modu (ayrı `?xsd=N` dosyalarını servis başına
+  hazırlar); `build.bat` çalıştırır.
+- Yeniden adlandırıldı: `src/test/scratch/rad_ebelge/RunEBelgeEdmLive.dpr` → `RunEBelgeLive.dpr` ve
+  `run_edm_live.bat` → `run_live.bat` — canlı koşu iki entegratöre genelleşti (`run_live.bat <edm|izibiz>`).
+- İzibiz test ortamı (kullanıcı izniyle): e-Fatura `CheckUser`, `Send`, `Status`, `Render` çalıştı; soru 5
+  `Duplicate`, soru 6 `NotFound` (ADR-8.3 tutuyor), soru 9 kısmen. Açık: test hesabında imza `SIGN - FAILED`,
+  e-Arşiv 10003. Ayrıntı: `faz4-provider.md` 13.4.
+
 ### Added — e-Belge Faz 5: EDM provider ve ortak çekirdek (ağsız kısım)
 
 - `src/core/rad.ebelge.core.pas` — e-Belge tipleri, `IEBelgeProvider`, `TEBelgeProvider` (kilit, tembel giriş,

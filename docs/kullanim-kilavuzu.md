@@ -1323,6 +1323,8 @@ Beş işlem: mükellef sorgusu, gönderim, durum, e-Arşiv iptali, görüntü (P
 
 - **Birim:** yalnız `rad.ebelge`. **Paket:** RadKon (`RESTComponents` ve mORMot2 ister), palette `RadKon`.
 - **Kurulum çağrısı yok:** veri modülüne bir `TRadEBelge` bırakın, `OnGetSettings`'i bağlayın.
+- **Çalışan tam örnek (EDM):** `src/samples/ebelge/EdmFaturaGonder.dpr`. Akışı: alıcının PK etiketi, fatura kurma,
+  `Send`, `Status`, PDF. Hesap bir JSON dosyasından okunur; `build_and_run.bat` derler ve test ortamına gönderir.
 
 ```pascal
 uses rad.ebelge;

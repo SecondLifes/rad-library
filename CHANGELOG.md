@@ -24,6 +24,17 @@ that break something else in the kit.
 
 ## [Unreleased]
 
+### Added — EDM fatura gönderim örneği
+
+- `src/samples/ebelge/EdmFaturaGonder.dpr` + `build_and_run.bat`: `CheckUser` ile PK etiketi, fatura kurma,
+  `Send` (gönderildi / belirsiz / reddedildi), `Status`, `Render` ile PDF. EDM test ortamında çalıştı
+  (`SNF2026000000086`). Kılavuzdaki `TRadEBelge` bölümünden bağlantılı.
+
+### Changed — EDM e-Arşiv e-postası kalıcı olarak desteklenmiyor
+
+- EDM bu özelliği sunmuyor (kullanıcı onayı). `Email` dolu e-Arşiv `Send` yine `Unsupported`; ileti artık
+  "doğrulanmadı" yerine e-postayı host'un göndermesi gerektiğini söylüyor.
+
 ### Fixed — EDM gelen kutusu `END_DATE` (canlı ölçüm)
 
 - `EndDate` boşken `END_DATE` yazılmıyordu; EDM bunu açık uçlu sayıp 11098 ile reddediyordu. `StartDate` verilip

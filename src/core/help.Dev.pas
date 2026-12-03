@@ -103,6 +103,11 @@ type
       //function _ID:Variant;
       function _IDS: TArray<Variant>;
       function _RecNolar: TArray<Integer>;
+      procedure _EofGrid(const Proc:TProc<TcxCustomGridRecord>; const aSync:Boolean=false);
+      /// <summary>AKosul True dönen veri satırlarını seçer, önceki seçimi temizler; seçilen satır sayısı döner. Çoklu
+      /// seçim açık olmalı. Kapalı grubun içindeki satır seçilmez. Grid mode'da grid gezilir (odak her satırdan geçer
+      /// ve son satırda kalır).</summary>
+      function _Sec(const AKosul: TFunc<TcxCustomGridRecord, Boolean>): Integer;
     end;
 
 (*  ── Tuketici erisimcileri ────────────────────────────────────────────────
@@ -243,6 +248,7 @@ implementation
  const
   SAnahtarYok = 'Seçili kayıtlar okunamıyor: listenin anahtar alanı (KeyFieldNames) tanımlı değil.';
   SGridModeSecim = 'Seçili kayıtlar grid mode açıkken bu yolla okunamaz.';
+  SCokluSecimKapali = 'Satır seçimi için görünümün çoklu seçimi (OptionsSelection.MultiSelect) açık olmalı.';
 
 type
   (* TcxCustomEdit.Properties PROTECTED'tir (cxEdit.pas) - her somut editor
@@ -290,7 +296,7 @@ procedure TcxNavigatorControlButtonsHelper._TR;
 Procedure up(Btn:TcxNavigatorButton;Img:Byte;Hints:String);
 begin
   Btn.ImageIndex:=Img;
-  Btn.Hint:=Hints;
+  //Btn.Hint:=Hints;
 end;
 begin
 
@@ -930,6 +936,23 @@ end;
 
 
 
+procedure TcxCustomGridTableViewhelper._EofGrid(const Proc:TProc<TcxCustomGridRecord>; const aSync:Boolean);
+var
+  i :Integer;
+begin
+  if not Assigned(Proc) then Exit;
+
+  for i in _RecNolar do
+  begin
+   //if aSync then
+   // Controller.FocusRecord()
+   Proc(Controller.SelectedRecords[i]);
+  end;
+
+
+
+end;
+
 function TcxCustomGridTableViewhelper._IDS: TArray<Variant>;
 var
   I, N: Integer;
@@ -972,6 +995,45 @@ begin
   end;
   SetLength(Result, N);
 
+end;
+
+function TcxCustomGridTableViewhelper._Sec(const AKosul: TFunc<TcxCustomGridRecord, Boolean>): Integer;
+var
+  I: Integer;
+  LKayit: TcxCustomGridRecord;
+begin
+  Result := 0;
+  if not Assigned(AKosul) then
+    Exit;
+  if not OptionsSelection.MultiSelect then
+    raise EInvalidOperation.Create(SCokluSecimKapali);
+  BeginUpdate;
+  try
+    Controller.ClearSelection;
+    if DataController.IsGridMode then begin
+      // Grid mode: yalnız ekrandaki kayıtlar bellekte; grid gezilir. ASyncSelection = False, yoksa her adım seçimi
+      // odaktaki satıra göre yeniden kurar.
+      if Controller.GoToFirst(False) then
+        repeat
+          LKayit := Controller.FocusedRecord;
+          if LKayit.IsData and AKosul(LKayit) then begin
+            LKayit.Selected := True;
+            Inc(Result);
+          end;
+        until not Controller.GoToNext(False, False);
+    end
+    else
+      // Normal mod: görünen satırlar; odak ve veri kümesi kımıldamaz. Kapalı gruptaki satır listede yoktur.
+      for I := 0 to ViewData.RecordCount - 1 do begin
+        LKayit := ViewData.Records[I];
+        if LKayit.IsData and AKosul(LKayit) then begin
+          LKayit.Selected := True;
+          Inc(Result);
+        end;
+      end;
+  finally
+    EndUpdate;
+  end;
 end;
 
 { TcxVerticalGridHelp }

@@ -24,6 +24,13 @@ that break something else in the kit.
 
 ## [Unreleased]
 
+### Added — grid satırlarını koşula göre seçme
+
+- `help.Dev`: `TcxCustomGridTableViewhelper._Sec(AKosul: TFunc<TcxCustomGridRecord, Boolean>)` koşulu tutan veri
+  satırlarını seçer, önceki seçimi temizler, seçilen sayıyı döner. Normal modda görünen satırlar odak kımıldamadan,
+  grid mode'da grid gezilerek (`GoToFirst`/`GoToNext`, `ASyncSelection = False`) seçilir; çoklu seçim kapalıysa
+  `EInvalidOperation`. ERPPlus Win32 ile derlendi; ERPPlus Birimler Aktar penceresinde ekranda denendi (2026-12-03).
+
 ### Added — EDM fatura gönderim örneği
 
 - `src/samples/ebelge/EdmFaturaGonder.dpr` + `build_and_run.bat`: `CheckUser` ile PK etiketi, fatura kurma,

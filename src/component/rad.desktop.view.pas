@@ -64,6 +64,8 @@ type
   end;
 
   TRadDeskItemEvent = procedure(Sender: TObject; AItem: TRadDeskItem) of object;
+  TRadDeskNavigation = (dnBack, dnForward, dnUp);
+  TRadDeskNavigateEvent = procedure(Sender: TObject; ADirection: TRadDeskNavigation) of object;
   TRadDeskExecuteEvent = procedure(Sender: TObject; AItem: TRadDeskItem; var AHandled: Boolean) of object;
   TRadDeskConfirmEvent = procedure(Sender: TObject; const AMessage: string; var AConfirmed: Boolean) of object;
   TRadDeskMenuEvent = procedure(Sender: TObject; const AHit: TRadDeskHit; const AScreenPoint: TPoint;
@@ -176,6 +178,7 @@ type
     FLayoutListeners: TList<TNotifyEvent>;
     FOnOpenDashboard: TRadDeskItemEvent;
     FOnOpenPage: TRadDeskItemEvent;
+    FOnNavigate: TRadDeskNavigateEvent;
     FPageKey: string;
     FPageBase: TRadDeskLayout;
     FOnConfirm: TRadDeskConfirmEvent;
@@ -184,6 +187,9 @@ type
     function NewStore(AStorage: TRadAppStorage): TRadDeskStore;
     procedure MergePage;
     procedure SavePage;
+    procedure FreeViewObjects;
+    function Navigate(ADirection: TRadDeskNavigation): Boolean;
+    function NavigationKey(AKey: Word; AShift: TShiftState): Boolean;
     procedure Reloaded;
     function DeskStorage: TRadAppStorage;
     procedure SkipOldProperty(AReader: TReader);
@@ -302,6 +308,7 @@ type
     procedure WMEraseBkgnd(var Message: TWMEraseBkgnd); message WM_ERASEBKGND;
     procedure WMGetDlgCode(var Message: TWMGetDlgCode); message WM_GETDLGCODE;
     procedure WMDropFiles(var Message: TWMDropFiles); message WM_DROPFILES;
+    procedure WMAppCommand(var Message: TMessage); message WM_APPCOMMAND;
     procedure CMFontChanged(var Message: TMessage); message CM_FONTCHANGED;
   protected
     procedure CreateWnd; override;
@@ -486,6 +493,8 @@ type
     property OnOpenDashboard: TRadDeskItemEvent read FOnOpenDashboard write FOnOpenDashboard;
     /// <summary>A menu page tile (dkPage) was opened; TRadDeskMenuTree sets it on its Sayfa.</summary>
     property OnOpenPage: TRadDeskItemEvent read FOnOpenPage write FOnOpenPage;
+    /// <summary>Back/forward/up asked by Alt+arrows, Backspace or the mouse side buttons; TRadDeskMenuTree sets it.</summary>
+    property OnNavigate: TRadDeskNavigateEvent read FOnNavigate write FOnNavigate;
     property OnConfirm: TRadDeskConfirmEvent read FOnConfirm write FOnConfirm;
     /// <summary>Set AHandled to replace the built-in menus.</summary>
     property OnContextMenu: TRadDeskMenuEvent read FOnContextMenu write FOnContextMenu;
@@ -825,6 +834,18 @@ end;
 
 destructor TRADDesktopView.Destroy;
 begin
+  try
+    // Pages have no form store: a pending page save would be lost on close otherwise.
+    if FSaveTimer.Enabled and (FPageKey <> '') then
+      SavePage;
+  finally
+    FreeViewObjects;
+    inherited Destroy;
+  end;
+end;
+
+procedure TRADDesktopView.FreeViewObjects;
+begin
   if Assigned(FCommands) then
     FCommands.RemoveChangeListener(CommandsChanged);
   FreeAndNil(FSkinWatcher);
@@ -851,7 +872,6 @@ begin
   FUndo.Free;
   FRedo.Free;
   FreeAndNil(FLayoutListeners);
-  inherited Destroy;
 end;
 
 procedure TRADDesktopView.Notification(AComponent: TComponent; Operation: TOperation);
@@ -898,6 +918,22 @@ begin
   FAllowFiles := AValue;
   AcceptFiles;
   Rebuild;
+end;
+
+// Mouse side buttons arrive as APPCOMMAND_BROWSER_BACKWARD/FORWARD; the VCL handles neither.
+procedure TRADDesktopView.WMAppCommand(var Message: TMessage);
+const
+  CBrowserBackward = 1;
+  CBrowserForward = 2;
+var
+  LCommand: Word;
+begin
+  LCommand := HiWord(Message.LParam) and not $F000;
+  if ((LCommand = CBrowserBackward) and Navigate(dnBack))
+    or ((LCommand = CBrowserForward) and Navigate(dnForward)) then
+    Message.Result := 1
+  else
+    inherited;
 end;
 
 procedure TRADDesktopView.WMDropFiles(var Message: TWMDropFiles);
@@ -3794,6 +3830,11 @@ var
   LItem: TRadDeskItem;
 begin
   inherited KeyDown(Key, Shift);
+  if NavigationKey(Key, Shift) then
+  begin
+    Key := 0;
+    Exit;
+  end;
   LItem := FocusedItem;
   case Key of
     VK_LEFT: MoveFocus(ddLeft);
@@ -3821,6 +3862,28 @@ begin
       Exit;
   end;
   Key := 0;
+end;
+
+// Explorer keys: Alt+Left/Right/Up and Backspace; True when OnNavigate took one.
+function TRADDesktopView.NavigationKey(AKey: Word; AShift: TShiftState): Boolean;
+begin
+  if (AShift = [ssAlt]) and (AKey = VK_LEFT) then
+    Result := Navigate(dnBack)
+  else if (AShift = [ssAlt]) and (AKey = VK_RIGHT) then
+    Result := Navigate(dnForward)
+  else if (AShift = [ssAlt]) and (AKey = VK_UP) then
+    Result := Navigate(dnUp)
+  else if (AShift = []) and (AKey = VK_BACK) then
+    Result := Navigate(dnBack)
+  else
+    Result := False;
+end;
+
+function TRADDesktopView.Navigate(ADirection: TRadDeskNavigation): Boolean;
+begin
+  Result := Assigned(FOnNavigate);
+  if Result then
+    FOnNavigate(Self, ADirection);
 end;
 
 // Ctrl+Z, Ctrl+Y (also Ctrl+Shift+Z), Ctrl+A; True when the key was one of them.

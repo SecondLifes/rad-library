@@ -24,6 +24,20 @@ that break something else in the kit.
 
 ## [Unreleased]
 
+### Fixed — menü sayfasının son düzenlemesi kapanışta kayboluyordu
+
+- `TRADDesktopView` yok edilirken bekleyen sayfa kaydını yazar. Sayfa görünümünün form store'u yok; `SaveDelayMs`
+  dolmadan form kapanırsa son düzenleme kayboluyordu. Test `Sayfa_KapanistaBekleyenKayitYazilir` önce kırmızı.
+
+### Added — gezinme tuşları ve fare yan tuşları
+
+- `TRADDesktopView.OnNavigate` (`TRadDeskNavigation`: `dnBack`, `dnForward`, `dnUp`): Alt+Sol/Sağ/Yukarı, Backspace
+  ve fare geri/ileri tuşu (`WM_APPCOMMAND`).
+- `TRadDeskMenuTree.Yukari` ve Explorer tuşları ağaçta da, iki görünümde de: Alt+Sol ve Backspace geri, Alt+Sağ ileri,
+  Alt+Yukarı üst grup, fare yan tuşları. Ağaç görünümlerin `OnNavigate`'ini bağlar.
+- Test: `rad.desktop.menutree.Tests` 3 yeni (34/34), `RunDesktopTests` 44/44, `RunDesktopVclTests` 89/89; Win32 ve
+  Win64. RadKon Win32/Win64 derlendi.
+
 ### Changed — menü sayfası masaüstünü her yerleşimde gizler
 
 - `TRadDeskMenuTree`, `Masaustu` ile `Sayfa`'nın `Visible`'ını artık `Parent`'larına bakmadan değiştirir. Eskiden

@@ -235,12 +235,19 @@ bileşeni ve `TRadCommandSource`. Masaüstü komutlarını `TRADDesktopView.Comm
   grubudur, adsız grup yer değildir. Geçmiş odak değişiminde yazılır (en çok 50); `Geri`/`Ileri` sırasında yazılmaz,
   geriden yeni yere gitmek ileri dalını keser, bulunamayan yer geçmişten düşer. `GeriDugmesi`/`IleriDugmesi`
   (`TcxButton`) ve Alt+Sol/Sağ.
+  - Tuşlar ve fare (2026-12-06): Alt+Sol/Backspace geri, Alt+Sağ ileri, Alt+Yukarı `Yukari`. Görünüm bunları
+    `OnNavigate(Sender, TRadDeskNavigation)` ile bildirir; ağaç `Masaustu` ve `Sayfa`'ya bağlar. Fare yan tuşları
+    `WM_APPCOMMAND` (DefWindowProc, `WM_XBUTTONUP`'tan üretir; komut `HIWORD(lParam) and not $F000`, 1 geri, 2 ileri,
+    işlenince `Result := 1`; Microsoft belgesi). VCL'de karşılığı yok: görünümde mesaj işleyicisi, ağaçta
+    `WindowProc` kancası. Görünüm değişince odak gizlenen görünümdeyse gösterilene geçer.
+  - Bekleyen sayfa kaydı: `TRADDesktopView.Destroy` `FSaveTimer` açık ve `PageKey <> ''` ise `SavePage` çağırır.
+    Masaüstü kipine gerek yok, onu form store'u `OnDestroy`'da yazar.
   - `Adres` (`TdxBreadcrumbEdit`): kök masaüstü, altında adı olan gruplar (`AddChild(Name, Başlık, ImageIndex)`).
     `Doldur` sonunda yeniden kurulur; silmeden önce seçim köke alınır.
   - Doğrulandı (`dxBreadcrumbEdit.pas`): `Selected := X` `OnPathSelected`'ı tetikler (`SetSelected` →
     `Changed([bcecSelection])` → `SelectionChanged`). Ağaçtan adrese eşleme `FSyncingAddress` ile korunur, yoksa
     ağaç ve adres birbirini çağırır.
-- **Testler:** `test/unit/rad.desktop.menutree.Tests.pas` (31), runner `RunMenuTreeTests`; yalnız
+- **Testler:** `test/unit/rad.desktop.menutree.Tests.pas` (34), runner `RunMenuTreeTests`; yalnız
   `rad.desktop` kullanır.
 
 ## Görünüm

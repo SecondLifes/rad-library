@@ -16,12 +16,14 @@
    Sayfa verilirse seçilen menü grubunun çocukları o görünümde döşeme olur (alt menü klasör, komut kısayol);
    klasör döşemesi açılınca ağaçta o menü seçilir. Masaustu.Layout.Settings.MenuPages kapalıysa sayfa yok.
    Gezinme geçmişi Explorer'daki gibidir: kayıt gösterilen yer (menü grubu ya da masaüstü) değişince yazılır,
-   yaprak seçmek yeni kayıt değildir. Geri/Ileri, Alt+Sol/Sağ ve GeriDugmesi/IleriDugmesi onu gezer.
+   yaprak seçmek yeni kayıt değildir. Geri/Ileri, Alt+Sol/Sağ, Backspace, farenin yan tuşları ve
+   GeriDugmesi/IleriDugmesi onu gezer (ağaçta da, iki görünümde de); Yukari ve Alt+Yukarı üst gruba çıkar.
    Adres verilirse breadcrumb adı olan menü gruplarından kurulur (kök masaüstü) ve ağaçla iki yönlü eşlenir. *)
 
 interface
 
 uses
+  Winapi.Messages,
   System.Classes,
   System.SysUtils,
   System.Generics.Collections,
@@ -67,7 +69,10 @@ type
     FSyncingAddress: Boolean;
     FBack: TcxButton;
     FForward: TcxButton;
+    FOldTreeProc: TWndMethod;
     function DeskCaption: string;
+    procedure TreeWndProc(var Message: TMessage);
+    procedure ViewNavigate(Sender: TObject; ADirection: TRadDeskNavigation);
     function TryLocation(ANode: TcxTreeListNode; out AKey: string): Boolean;
     function FocusLocation(const AKey: string): Boolean;
     procedure RememberFocused;
@@ -161,6 +166,8 @@ type
     function Ileri: Boolean;
     function GeriVar: Boolean;
     function IleriVar: Boolean;
+    /// <summary>Gösterilen yerin üst menü grubuna, en üstte masaüstüne gider. Masaüstündeyse False.</summary>
+    function Yukari: Boolean;
     /// <summary>Adres çubuğu: ağaç onun düğümlerini Doldur'da kurar ve OnPathSelected'ı zincirler.</summary>
     property Adres: TdxBreadcrumbEdit read FAddress write SetAddress;
     /// <summary>Geri düğmesi: OnClick'ini ve Enabled'ını ağaç yönetir.</summary>
@@ -252,6 +259,9 @@ begin
   FTree.OnStartDrag := TreeStartDrag;
   FOldFocused := FTree.OnFocusedNodeChanged;
   FTree.OnFocusedNodeChanged := TreeFocusedChanged;
+  // Farenin yan tuşları WM_APPCOMMAND olarak gelir; VCL'de olayı yok.
+  FOldTreeProc := FTree.WindowProc;
+  FTree.WindowProc := TreeWndProc;
 end;
 
 procedure TRadDeskMenuTree.Coz;
@@ -271,6 +281,9 @@ begin
       FTree.OnBeginDragNode := FOldBeginDrag;
       FTree.OnStartDrag := FOldStartDrag;
       FTree.OnFocusedNodeChanged := FOldFocused;
+      // Bizden sonra kanca takan olduysa zinciri kırmamak için dokunulmaz.
+      if TMethod(FTree.WindowProc).Data = Self then
+        FTree.WindowProc := FOldTreeProc;
       FTree.Clear;
     end;
   end;
@@ -283,6 +296,7 @@ begin
   FOldBeginDrag := nil;
   FOldStartDrag := nil;
   FOldFocused := nil;
+  FOldTreeProc := nil;
   FFilled := False;
   FFilter := '';
   FExpanded.Clear;
@@ -686,12 +700,14 @@ begin
   begin
     FDesktop.RemoveLayoutListener(DesktopChanged);
     FDesktop.RemoveFreeNotification(Self);
+    FDesktop.OnNavigate := nil;
   end;
   FDesktop := AValue;
   if Assigned(FDesktop) then
   begin
     FDesktop.FreeNotification(Self);
     FDesktop.AddLayoutListener(DesktopChanged);
+    FDesktop.OnNavigate := ViewNavigate;
   end;
   if not FFilled or (csDestroying in ComponentState) then
     Exit;
@@ -709,6 +725,7 @@ begin
   if Assigned(FPage) then
   begin
     FPage.OnOpenPage := nil;
+    FPage.OnNavigate := nil;
     FPage.RemoveFreeNotification(Self);
   end;
   FPage := AValue;
@@ -716,6 +733,7 @@ begin
   begin
     FPage.FreeNotification(Self);
     FPage.OnOpenPage := PageOpen;
+    FPage.OnNavigate := ViewNavigate;
   end;
   if FFilled and not (csDestroying in ComponentState) then
     SyncPage(True);
@@ -800,13 +818,23 @@ begin
 end;
 
 procedure TRadDeskMenuTree.ShowDesk(ADesk: Boolean);
+var
+  LHadFocus: Boolean;
+  LShown: TRADDesktopView;
 begin
   // Parent'a bakılmaz: ayrı panele konan sayfa masaüstünü sessizce örtüyordu (ERPPlus, 2026-12-06).
-  if Assigned(FDesktop) then
-  begin
-    FDesktop.Visible := ADesk;
-    FPage.Visible := not ADesk;
-  end;
+  if not Assigned(FDesktop) then
+    Exit;
+  LHadFocus := FDesktop.Focused or FPage.Focused;
+  FDesktop.Visible := ADesk;
+  FPage.Visible := not ADesk;
+  // Görünümden Backspace ile gidilince odak gizlenen görünümde kalmasın: ikinci basış da çalışsın.
+  if ADesk then
+    LShown := FDesktop
+  else
+    LShown := FPage;
+  if LHadFocus and LShown.CanFocus then
+    LShown.SetFocus;
 end;
 
 procedure TRadDeskMenuTree.PageOpen(Sender: TObject; AItem: TRadDeskItem);
@@ -946,6 +974,57 @@ end;
 function TRadDeskMenuTree.Ileri: Boolean;
 begin
   Result := Go(1);
+end;
+
+function TRadDeskMenuTree.Yukari: Boolean;
+var
+  LNode: TcxTreeListNode;
+  LKey: string;
+begin
+  if not Assigned(FTree) or not TryLocation(FTree.FocusedNode, LKey) or (LKey = '') then
+    Exit(False);
+  LNode := FTree.FocusedNode;
+  if not LNode.HasChildren then
+    LNode := LNode.Parent; // yaprak: yeri kendi grubu
+  repeat
+    LNode := LNode.Parent;
+  until (LNode = nil) or (LNode = FTree.Root) or (Assigned(ItemOf(LNode)) and (ItemOf(LNode).Name <> ''));
+  if (LNode = nil) or (LNode = FTree.Root) then
+    Result := FocusLocation('')
+  else
+    Result := FocusLocation(ItemOf(LNode).Name);
+end;
+
+procedure TRadDeskMenuTree.ViewNavigate(Sender: TObject; ADirection: TRadDeskNavigation);
+begin
+  case ADirection of
+    dnBack: Geri;
+    dnForward: Ileri;
+    dnUp: Yukari;
+  end;
+end;
+
+procedure TRadDeskMenuTree.TreeWndProc(var Message: TMessage);
+const
+  CBrowserBackward = 1;
+  CBrowserForward = 2;
+var
+  LCommand: Word;
+begin
+  if Message.Msg = WM_APPCOMMAND then
+  begin
+    LCommand := HiWord(Message.LParam) and not $F000;
+    if (LCommand = CBrowserBackward) or (LCommand = CBrowserForward) then
+    begin
+      if LCommand = CBrowserBackward then
+        Geri
+      else
+        Ileri;
+      Message.Result := 1;
+      Exit;
+    end;
+  end;
+  FOldTreeProc(Message);
 end;
 
 function TRadDeskMenuTree.GeriVar: Boolean;
@@ -1224,12 +1303,15 @@ begin
     Activate(FTree.FocusedNode);
     Key := 0;
   end
-  else if (Shift = [ssAlt]) and ((Key = VK_LEFT) or (Key = VK_RIGHT)) then
+  else if ((Shift = [ssAlt]) and ((Key = VK_LEFT) or (Key = VK_RIGHT) or (Key = VK_UP)))
+    or ((Shift = []) and (Key = VK_BACK)) then
   begin
-    if Key = VK_LEFT then
-      Geri
+    if Key = VK_RIGHT then
+      Ileri
+    else if Key = VK_UP then
+      Yukari
     else
-      Ileri;
+      Geri;
     Key := 0;
   end;
 end;

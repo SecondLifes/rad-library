@@ -147,11 +147,16 @@ Desktop1.RegisterWidget(TRadDeskFuncWidget.Create('ciro', 'Günlük ciro', dsWid
   - **Tuzaklar:** `Sayfa`'yı `TRadPropertiesStore.Items`'a eklemeyin (durumunu ağaç yükler; store yoksa
     `TRadAppStorage.Default` kullanılır, `Loaded`'daki "store yok" uyarısı bu görünüm için beklenir). Adı olmayan
     grup ve komut sayfada yer almaz. Sayfanın görünüm ayarı masaüstününkidir; sayfada "Görünüm" menüsü yoktur.
-    Kayıt `SaveDelayMs` gecikmesiyle yazılır: son düzenlemeden hemen sonra program kapanırsa o düzenleme kaybolur.
+    Kayıt `SaveDelayMs` gecikmesiyle yazılır; bekleyen kayıt görünüm yok edilirken (form kapanınca) yazılır.
   - **Geri/ileri:** ağaç gezinme geçmişi tutar (en çok 50). Kayıt gösterilen yer değişince yazılır: menü grubu
     (`Name`'i) ya da masaüstü. Yaprak seçmek kendi grubuyla aynı yerdir, yeni kayıt değildir. `Geri`/`Ileri`
-    (`Boolean`: gidebildi mi), `GeriVar`/`IleriVar`; ağaçta Alt+Sol/Alt+Sağ. Geriden yeni yere gitmek ileri dalını
-    keser. Silinmiş ya da süzmede gizli yer atlanır, silinmiş olan geçmişten düşer.
+    (`Boolean`: gidebildi mi), `GeriVar`/`IleriVar`. Geriden yeni yere gitmek ileri dalını keser. Silinmiş ya da
+    süzmede gizli yer atlanır, silinmiş olan geçmişten düşer. `Yukari` gösterilen yerin üst grubuna, en üstte
+    masaüstüne gider (masaüstündeyse `False`).
+  - **Tuşlar (Explorer gibi):** Alt+Sol ve Backspace geri, Alt+Sağ ileri, Alt+Yukarı üst grup; farenin geri/ileri
+    yan tuşları da geri/ileri. Ağaçta da, `Masaustu` ve `Sayfa` görünümlerinde de çalışır: ağaç görünümlerin
+    `OnNavigate`'ini kendine bağlar, ağacın `WindowProc`'una kanca takar (`Coz` geri verir). Görünümden gidilince
+    gizlenen görünümdeki odak gösterilene geçer.
   - **Düğmeler:** DFM'ye iki `TcxButton` koyun, `GeriDugmesi := btnGeri; IleriDugmesi := btnIleri;` yapın.
     `OnClick`'lerini ve `Enabled`'larını ağaç yönetir; düğmeye kendi `OnClick`'inizi yazmayın.
   - **Adres çubuğu:** DFM'ye bir `TdxBreadcrumbEdit` koyun (`Properties.Images` ağacınkiyle aynı liste,
@@ -182,6 +187,7 @@ Desktop1.RegisterWidget(TRadDeskFuncWidget.Create('ciro', 'Günlük ciro', dsWid
 | `OnExecute(Sender, Item, var Handled)` | | Kısayolu (dosya kısayolu dahil) kendiniz çalıştırmak için. |
 | `OnOpenDashboard(Sender, Item)` | | Dashboard kutucuğu açılınca. |
 | `OnChange`, `OnConfirm`, `OnContextMenu` | | Düzen değişince, onay sorulacakken, sağ tıkta. |
+| `OnNavigate(Sender, Direction)` | | Alt+Sol/Sağ/Yukarı, Backspace ya da fare yan tuşu (`dnBack`/`dnForward`/`dnUp`). Atanmamışsa tuş görünümde kalır. Menü ağacı kendisi atar. |
 
 Koddan kullanılan metotlar:
 - Grup ve kutucuk ekleme: `NewGroup`, `AddShortcuts(Grup, Kimlikler)`, `AddLooseShortcuts`, `AddFiles(Grup, Yollar)`, `AddLooseFiles(Yollar, Hücre)`, `AddWidget`, `AddDashboard`.
@@ -196,7 +202,8 @@ Koddan kullanılan metotlar:
 **Dikkat:**
 - Görünüm store'un `Items`'ında listelenmezse düzen saklanmaz. Uyarı olarak `Loaded` sırasında TSynLog'a `rad.desktop <Ad>: no TRadPropertiesStore lists it in Items` yazılır, kullanıcıya bir şey gösterilmez. ERPPlus'ta form store'suz yeniden yazılınca bu yüzden hiçbir değişiklik kaydedilmedi.
 - Konumlar piksel değil, ızgara hücresidir; çözünürlük ya da DPI değişince düzen bozulmaz.
-- Kayıt değişiklikten `SaveDelayMs` (1,5 sn) sonra yapılır; form kapanınca da store kaydeder.
+- Kayıt değişiklikten `SaveDelayMs` (1,5 sn) sonra yapılır; form kapanınca da store kaydeder. Store'suz menü sayfası
+  bekleyen kaydını yok edilirken kendisi yazar.
 - Eski sürümün `desktop\user.<kullanıcı>` kaydı bir kez okunur, ilk kayıtta forma taşınır ve silinir.
 - Widget'ların `Fetch`'i ana iş parçacığında çalışır. Hata veren widget yalnız kendi kutucuğunda hata gösterir.
 - Kütüphane `{$Q+}` ve `{$R+}` açık hostlarda test edilir; ERPPlus da böyle derlenir.

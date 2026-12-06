@@ -84,6 +84,7 @@ type
     chkBold: TcxCheckBox;
     chkPlate: TcxCheckBox;
     chkSingleClick: TcxCheckBox;
+    chkMenuPages: TcxCheckBox;
     pnlColorTools: TPanel;
     lblPreset: TcxLabel;
     cbPreset: TcxComboBox;
@@ -244,6 +245,7 @@ begin
     chkBold.Checked := ASettings.CaptionBold;
     chkPlate.Checked := ASettings.CaptionPlate;
     chkSingleClick.Checked := ASettings.SingleClick;
+    chkMenuPages.Checked := ASettings.MenuPages;
     FPalette.FromJson(ASettings.Palette);
     LoadTemplates(ASettings.Templates);
     FillPresets('');
@@ -279,6 +281,7 @@ begin
   Result.CaptionBold := chkBold.Checked;
   Result.CaptionPlate := chkPlate.Checked;
   Result.SingleClick := chkSingleClick.Checked;
+  Result.MenuPages := chkMenuPages.Checked;
   // The palette is kept even when another theme is chosen: switching back to "Özel" finds it again.
   if not FPalette.IsEmpty then
     Result.Palette := FPalette.ToJson;

@@ -133,6 +133,20 @@ Desktop1.RegisterWidget(TRadDeskFuncWidget.Create('ciro', 'Günlük ciro', dsWid
   - Masaüstü değişince ve `LoadState`'te ağaç kendini yeniden kurar (`AddLayoutListener`, sıraya alınarak).
     Başlığı değiştirdikten sonra `Doldur` çağırın.
   - **Tuzak:** aynı adlı iki klasörün açık/kapalı durumu birlikte hatırlanır (anahtar başlık yoludur).
+  - **Menü sayfaları:** forma masaüstünün yanına (aynı `Parent`) ikinci bir `TRADDesktopView` koyun, `Commands`'ını
+    verin ve `MenuAgaci(...).Sayfa := DesktopView2;` yapın. Ağaçta grup seçilince çocukları bu görünümde döşeme olur:
+    alt menü klasör (`dkPage`), komut kısayol. Klasör döşemesi açılınca ağaçta o menü seçilir. Yaprak seçilince üst
+    grubunun sayfası açılır ve yaprağın döşemesi seçili gelir. Masaüstü düğümü masaüstünü geri getirir; ağaç iki
+    görünümün `Visible`'ını kendisi değiştirir (farklı `Parent`'ta dokunmaz).
+  - Ayar `Layout.Settings.MenuPages` (varsayılan açık): masaüstünün görünüm diyaloğunda "Menü sayfaları". Kapalıysa
+    ağaç sayfasız eski davranıştadır.
+  - Sayfanın düzeni kullanıcıya özeldir ve masaüstününkiyle aynı çalışır (ekle, taşı, sil, "Düzeni sıfırla",
+    "Şirket düzeni olarak kaydet"); anahtar `desktop\pages\<grubun Name'i>`. Menüye sonradan eklenen öğe sayfaya
+    gelir, kullanıcının sildiği gelmez.
+  - **Tuzaklar:** `Sayfa`'yı `TRadPropertiesStore.Items`'a eklemeyin (durumunu ağaç yükler; store yoksa
+    `TRadAppStorage.Default` kullanılır, `Loaded`'daki "store yok" uyarısı bu görünüm için beklenir). Adı olmayan
+    grup ve komut sayfada yer almaz. Sayfanın görünüm ayarı masaüstününkidir; sayfada "Görünüm" menüsü yoktur.
+    Kayıt `SaveDelayMs` gecikmesiyle yazılır: son düzenlemeden hemen sonra program kapanırsa o düzenleme kaybolur.
 - **Script widget'ları:** `TRadDeskScriptWidgets` (`rad.desktop.script`, RadScriptTms) kütüphane scriptlerini widget olarak yükler.
   - `Create`, ardından `Load(ScriptStore, Desktop1.Widgets)`.
   - Her `<Kod>_Yenile(W)` rutini `script:<Kod>` widget'ı olur.

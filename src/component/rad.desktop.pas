@@ -32,6 +32,7 @@ type
   TRadDeskGroupView = rad.desktop.view.TRadDeskGroupView;
   TRadDeskEffects = rad.desktop.view.TRadDeskEffects;
   TRadDeskLayout = rad.desktop.core.TRadDeskLayout;
+  TRadDeskSettings = rad.desktop.core.TRadDeskSettings;
   TRadDeskGroup = rad.desktop.core.TRadDeskGroup;
   TRadDeskItem = rad.desktop.core.TRadDeskItem;
   TRadDeskItemKind = rad.desktop.core.TRadDeskItemKind;
@@ -68,6 +69,7 @@ const
   dkWidget = rad.desktop.core.dkWidget;
   dkDashboard = rad.desktop.core.dkDashboard;
   dkFile = rad.desktop.core.dkFile;
+  dkPage = rad.desktop.core.dkPage;
   ioTopDown = rad.desktop.core.ioTopDown;
   ioLeftRight = rad.desktop.core.ioLeftRight;
   gsBox = rad.desktop.core.gsBox;

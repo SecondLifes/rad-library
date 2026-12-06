@@ -283,6 +283,17 @@ object RadDeskAppearanceForm: TRadDeskAppearanceForm
         TabOrder = 14
         Transparent = True
       end
+      object chkMenuPages: TcxCheckBox
+        Left = 300
+        Top = 474
+        Hint = 'A'#287'a'#231'ta men'#252' grubu se'#231'ilince alt'#305'ndakiler d'#246#351'eme olarak g'#246'r'#252'n'#252'r'
+        Caption = 'Men'#252' sayfalar'#305
+        ParentShowHint = False
+        Properties.OnChange = SettingChanged
+        ShowHint = True
+        TabOrder = 15
+        Transparent = True
+      end
     end
     object tsColors: TcxTabSheet
       Caption = 'Renkler'

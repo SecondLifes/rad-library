@@ -12,7 +12,9 @@
    silinir, MDI birleştirmesi gibi menü değişikliklerinden sonra Doldur yeniden çağrılır.
    Komut düğümü sürüklenebilir: TRADCommandDragObject taşır, TRADDesktopView bırakılınca kısayol yapar.
    Masaustu verilirse kullanıcının masaüstü ilk kök düğüm olur (MasaustuBasligi): kutular ve klasörler
-   alt düğüm, kısayol, dosya ve panolar yaprak; masaüstü değişince ağaç kendini yeniden kurar. *)
+   alt düğüm, kısayol, dosya ve panolar yaprak; masaüstü değişince ağaç kendini yeniden kurar.
+   Sayfa verilirse seçilen menü grubunun çocukları o görünümde döşeme olur (alt menü klasör, komut kısayol);
+   klasör döşemesi açılınca ağaçta o menü seçilir. Masaustu.Layout.Settings.MenuPages kapalıysa sayfa yok. *)
 
 interface
 
@@ -47,6 +49,18 @@ type
     FDesktopCaption: string;
     FDeskNodes: TDictionary<TcxTreeListNode, string>;
     FPendingDesk: string;
+    FPage: TRADDesktopView;
+    FPendingPage: string;
+    FOldFocused: TcxTreeListFocusedNodeChangedEvent;
+    FFilling: Boolean;
+    procedure SetPage(AValue: TRADDesktopView);
+    function PagesOn: Boolean;
+    procedure SyncPage(AForce: Boolean);
+    procedure ShowMenuPage(ANode: TcxTreeListNode; const AKey: string);
+    procedure ShowDesk(ADesk: Boolean);
+    procedure PageOpen(Sender: TObject; AItem: TRadDeskItem);
+    procedure FocusPending;
+    procedure TreeFocusedChanged(Sender: TcxCustomTreeList; APrevFocusedNode, AFocusedNode: TcxTreeListNode);
     procedure SetDesktop(AValue: TRADDesktopView);
     procedure DesktopChanged(Sender: TObject);
     procedure QueueRefresh;
@@ -109,6 +123,9 @@ type
     property Masaustu: TRADDesktopView read FDesktop write SetDesktop;
     /// <summary>Masaüstü düğümünün başlığı; boşsa Application.Title. Değiştirdikten sonra Doldur çağırın.</summary>
     property MasaustuBasligi: string read FDesktopCaption write FDesktopCaption;
+    /// <summary>Menü sayfalarının görünümü (store'a eklenmez). Grup seçilince onun sayfası, masaüstü düğümü
+    /// seçilince masaüstü görünür; Masaustu ile aynı Parent'taysa ikisinin Visible'ı değişir.</summary>
+    property Sayfa: TRADDesktopView read FPage write SetPage;
   end;
 
 implementation
@@ -137,6 +154,8 @@ destructor TRadDeskMenuTree.Destroy;
 begin
   TThread.RemoveQueuedEvents(RunPending);
   TThread.RemoveQueuedEvents(RefreshDesktop);
+  TThread.RemoveQueuedEvents(FocusPending);
+  SetPage(nil);
   SetDesktop(nil);
   Coz;
   FreeAndNil(FDeskNodes);
@@ -182,6 +201,8 @@ begin
   FTree.DragMode := dmAutomatic;
   FTree.OnBeginDragNode := TreeBeginDrag;
   FTree.OnStartDrag := TreeStartDrag;
+  FOldFocused := FTree.OnFocusedNodeChanged;
+  FTree.OnFocusedNodeChanged := TreeFocusedChanged;
 end;
 
 procedure TRadDeskMenuTree.Coz;
@@ -200,6 +221,7 @@ begin
       FTree.DragMode := FOldDragMode;
       FTree.OnBeginDragNode := FOldBeginDrag;
       FTree.OnStartDrag := FOldStartDrag;
+      FTree.OnFocusedNodeChanged := FOldFocused;
       FTree.Clear;
     end;
   end;
@@ -211,6 +233,7 @@ begin
   FOldKeyDown := nil;
   FOldBeginDrag := nil;
   FOldStartDrag := nil;
+  FOldFocused := nil;
   FFilled := False;
   FFilter := '';
   FExpanded.Clear;
@@ -237,6 +260,8 @@ begin
     FDesktop := nil;
     QueueRefresh;
   end
+  else if AComponent = FPage then
+    FPage := nil
   else if (AComponent is TMenuItem) and Assigned(FItems) and (FItems.Remove(TMenuItem(AComponent)) >= 0) then
   begin
     if FPending = AComponent then
@@ -402,6 +427,7 @@ begin
   // Her komut çalışınca Sık Kullanılanlar değişir ve ağaç yeniden kurulur; seçili satır yerinde kalsın.
   LFocus := KeyOf(FTree.FocusedNode);
   FTree.BeginUpdate;
+  FFilling := True; // düğümler silinip eklenirken odak olayı sayfayı defalarca kurmasın
   try
     FPending := nil;
     FPendingDesk := '';
@@ -415,9 +441,11 @@ begin
     ApplyView;
     FocusKey(LFocus);
   finally
+    FFilling := False;
     FTree.EndUpdate;
   end;
   FFilled := True;
+  SyncPage(True);
 end;
 
 procedure TRadDeskMenuTree.ApplyView;
@@ -607,6 +635,148 @@ begin
   LRoot := FTree.Root.getFirstChild;
   if Assigned(LRoot) and FDeskNodes.ContainsKey(LRoot) then
     LRoot.Expanded := True;
+end;
+
+procedure TRadDeskMenuTree.SetPage(AValue: TRADDesktopView);
+begin
+  if AValue = FPage then
+    Exit;
+  if Assigned(FPage) then
+  begin
+    FPage.OnOpenPage := nil;
+    FPage.RemoveFreeNotification(Self);
+  end;
+  FPage := AValue;
+  if Assigned(FPage) then
+  begin
+    FPage.FreeNotification(Self);
+    FPage.OnOpenPage := PageOpen;
+  end;
+  if FFilled and not (csDestroying in ComponentState) then
+    SyncPage(True);
+end;
+
+function TRadDeskMenuTree.PagesOn: Boolean;
+begin
+  Result := Assigned(FPage) and (not Assigned(FDesktop) or FDesktop.Layout.Settings.MenuPages);
+end;
+
+procedure TRadDeskMenuTree.SyncPage(AForce: Boolean);
+var
+  LNode, LLeaf: TcxTreeListNode;
+  LKey: string;
+begin
+  if not Assigned(FPage) or not Assigned(FTree) or FFilling then
+    Exit;
+  LNode := FTree.FocusedNode;
+  LLeaf := nil;
+  // Yaprak kendi grubunun sayfasını açar; kökteki yaprağın grubu yok, masaüstü görünür.
+  if Assigned(ItemOf(LNode)) and not LNode.HasChildren then
+  begin
+    LLeaf := LNode;
+    LNode := LNode.Parent;
+  end;
+  LKey := '';
+  if PagesOn and Assigned(ItemOf(LNode)) then
+    LKey := ItemOf(LNode).Name; // kalıcı anahtar: adı olmayan grubun sayfası yok
+  if LKey = '' then
+  begin
+    ShowDesk(True);
+    Exit;
+  end;
+  if AForce or (FPage.PageKey <> LKey) then
+    ShowMenuPage(LNode, LKey);
+  if Assigned(LLeaf) and Assigned(FPage.Commands) then
+    FPage.SelectItems([FPage.Commands.IdOf(ItemOf(LLeaf))]);
+  ShowDesk(False);
+end;
+
+procedure TRadDeskMenuTree.ShowMenuPage(ANode: TcxTreeListNode; const AKey: string);
+var
+  LPage: TRadDeskLayout;
+  LChild: TcxTreeListNode;
+  LItem: TMenuItem;
+
+  procedure AddTile(AKind: TRadDeskItemKind; const ATarget, ACaption: string);
+  var
+    LGroup: TRadDeskGroup;
+    LTile: TRadDeskItem;
+  begin
+    if ATarget = '' then
+      Exit;
+    // Kimlikler hedeften: kullanıcının taşıdığı ya da sildiği döşeme bir dahaki sefere tanınır.
+    LGroup := TRadDeskGroup.Create('', 'page:' + ATarget);
+    LGroup.Style := gsIcon;
+    LTile := TRadDeskItem.Create(AKind, ATarget, ATarget);
+    LTile.Caption := ACaption;
+    LGroup.Items.Add(LTile);
+    LPage.Groups.Add(LGroup);
+  end;
+
+begin
+  LPage := TRadDeskLayout.Create;
+  try
+    if Assigned(FDesktop) then
+      LPage.Settings := FDesktop.Layout.Settings;
+    LChild := ANode.getFirstChild;
+    while Assigned(LChild) do
+    begin
+      LItem := ItemOf(LChild);
+      if Assigned(LItem) and LChild.HasChildren then
+        AddTile(dkPage, LItem.Name, LChild.Texts[0])
+      else if Assigned(LItem) and Assigned(FPage.Commands) then
+        AddTile(dkShortcut, FPage.Commands.IdOf(LItem), '');
+      LChild := LChild.getNextSibling;
+    end;
+    FPage.ShowPage(AKey, LPage);
+  finally
+    LPage.Free;
+  end;
+end;
+
+procedure TRadDeskMenuTree.ShowDesk(ADesk: Boolean);
+begin
+  if Assigned(FDesktop) and (FDesktop.Parent = FPage.Parent) then
+  begin
+    FDesktop.Visible := ADesk;
+    FPage.Visible := not ADesk;
+  end;
+end;
+
+procedure TRadDeskMenuTree.PageOpen(Sender: TObject; AItem: TRadDeskItem);
+var
+  LRun: TThreadMethod;
+begin
+  // Sıraya alınır: sayfa yeniden kurulunca döşeme serbest kalır, görünümün fare işleyişi henüz bitmedi.
+  FPendingPage := AItem.Target;
+  TThread.RemoveQueuedEvents(FocusPending);
+  LRun := FocusPending;
+  TThread.ForceQueue(nil, LRun);
+end;
+
+procedure TRadDeskMenuTree.FocusPending;
+var
+  LNode: TcxTreeListNode;
+  LKey: string;
+begin
+  LKey := FPendingPage;
+  FPendingPage := '';
+  if LKey = '' then
+    Exit;
+  for LNode in Nodes do
+    if Assigned(ItemOf(LNode)) and (ItemOf(LNode).Name = LKey) then
+    begin
+      LNode.Focused := True;
+      Exit;
+    end;
+end;
+
+procedure TRadDeskMenuTree.TreeFocusedChanged(Sender: TcxCustomTreeList; APrevFocusedNode,
+  AFocusedNode: TcxTreeListNode);
+begin
+  if Assigned(FOldFocused) then
+    FOldFocused(Sender, APrevFocusedNode, AFocusedNode);
+  SyncPage(False);
 end;
 
 procedure TRadDeskMenuTree.DesktopChanged(Sender: TObject);

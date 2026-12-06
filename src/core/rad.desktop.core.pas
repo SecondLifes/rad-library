@@ -44,8 +44,9 @@ const
 type
   ERadDesktop = class(Exception);
 
-  /// <summary>dkFile: a file, folder or program on disk, opened by the shell (Target is its path).</summary>
-  TRadDeskItemKind = (dkShortcut, dkWidget, dkDashboard, dkFile);
+  /// <summary>dkFile: a file, folder or program on disk, opened by the shell (Target is its path).
+  /// dkPage: a menu page (Target is its key), opened through the view's OnOpenPage.</summary>
+  TRadDeskItemKind = (dkShortcut, dkWidget, dkDashboard, dkFile, dkPage);
   /// <summary>gsIcon: one shortcut lying on the desktop itself, no frame (2x2 cells).</summary>
   TRadDeskGroupStyle = (gsBox, gsFolder, gsIcon);
   /// <summary>Widget size in tiles: 1x1, 2x1, 2x2.</summary>
@@ -167,6 +168,8 @@ type
     SingleClick: Boolean;
     /// <summary>Icon size in 96-DPI pixels, one of RAD_DESK_ICON_SIZES; 0 = the view's IconSize.</summary>
     IconSize: Integer;
+    /// <summary>Selecting a menu group in the menu tree shows its page (default True).</summary>
+    MenuPages: Boolean;
     class function Default: TRadDeskSettings; static;
   end;
 
@@ -381,22 +384,29 @@ type
 // ===== rad.desktop.store =====
 (* The company layer of the ERP desktop, 'desktop\base' in a TRadAppStorage, shared by every user.
    The user's own layout is not here: it is the view's section of its form's record (the view is an
-   IRadStateful listed by a TRadPropertiesStore). Loading merges new company groups and items into it. *)
+   IRadStateful listed by a TRadPropertiesStore). Loading merges new company groups and items into it.
+   A menu page keeps both layers itself, under 'desktop\pages\<key>\base' and '...\user.<name>'. *)
 
 const
   RAD_DESK_STATE_SCOPE = 'desktop';
   RAD_DESK_STATE_BASE = 'base';
   /// <summary>Records written before the user layout moved into the form record: 'desktop\user.<name>'.</summary>
   RAD_DESK_STATE_USER_PREFIX = 'user.';
+  RAD_DESK_STATE_PAGES = 'pages';
 
 type
   TRadDeskStore = class
   private
     FStorage: TRadAppStorage;
+    FScope: string;
     function Read(const AKey: string; ALayout: TRadDeskLayout): Boolean;
+    function BaseKey: string;
+    function UserKey(const AUser: string): string;
   public
-    /// <summary>The storage is not owned and must outlive the store.</summary>
-    constructor Create(AStorage: TRadAppStorage);
+    /// <summary>The storage is not owned and must outlive the store. AScope: the desktop, or PageScope.</summary>
+    constructor Create(AStorage: TRadAppStorage; const AScope: string = RAD_DESK_STATE_SCOPE);
+    /// <summary>Scope of a menu page: 'desktop\pages\<AKey>'.</summary>
+    class function PageScope(const AKey: string): string; static;
     /// <summary>The company layer alone; False (layout cleared) when there is none.</summary>
     function LoadBase(ALayout: TRadDeskLayout): Boolean;
     /// <summary>AUser (nil: the user never saved) with new company content merged in into ALayout, or the
@@ -406,7 +416,12 @@ type
     procedure SaveBase(ALayout: TRadDeskLayout);
     /// <summary>A user layout saved by an older version under 'desktop\user.<name>'.</summary>
     function LoadOldUser(const AUser: string; ALayout: TRadDeskLayout): Boolean;
+    /// <summary>The user's own layer under the scope ('<scope>\user.<name>'); False when there is none.</summary>
+    function LoadUser(const AUser: string; ALayout: TRadDeskLayout): Boolean;
+    procedure SaveUser(const AUser: string; ALayout: TRadDeskLayout);
+    procedure DeleteUser(const AUser: string);
     property Storage: TRadAppStorage read FStorage;
+    property Scope: string read FScope;
   end;
 
 implementation
@@ -421,7 +436,7 @@ uses
 // ===== rad.desktop.core =====
 
 const
-  CKindCodes: array[TRadDeskItemKind] of RawUtf8 = ('shortcut', 'widget', 'dashboard', 'file');
+  CKindCodes: array[TRadDeskItemKind] of RawUtf8 = ('shortcut', 'widget', 'dashboard', 'file', 'page');
   CStyleCodes: array[TRadDeskGroupStyle] of RawUtf8 = ('box', 'folder', 'icon');
   CSizeCodes: array[TRadDeskSize] of RawUtf8 = ('small', 'wide', 'large');
   CMaxResolvePasses = 1000;
@@ -492,6 +507,7 @@ begin
   Result.BackColor1 := $FF0B1E33;
   Result.BackColor2 := $FF123A4E;
   Result.Dim := 20;
+  Result.MenuPages := True;
 end;
 
 { TRadDeskItem }
@@ -637,7 +653,7 @@ begin
     'backColor2', Int64(FSettings.BackColor2), 'backPicture', FSettings.BackPicture,
     'pictureMode', Ord(FSettings.PictureMode), 'dim', FSettings.Dim, 'fontName', FSettings.FontName,
     'fontSize', FSettings.FontSize, 'captionBold', FSettings.CaptionBold, 'captionPlate', FSettings.CaptionPlate,
-    'singleClick', FSettings.SingleClick, 'iconSize', FSettings.IconSize]);
+    'singleClick', FSettings.SingleClick, 'iconSize', FSettings.IconSize, 'menuPages', FSettings.MenuPages]);
   // Nested JSON, not escaped strings: the saved layout stays readable.
   if FSettings.Palette <> '' then
   begin
@@ -710,6 +726,8 @@ begin
     FSettings.CaptionPlate := LBool;
   if AObj^.GetAsBoolean('singleClick', LBool) then
     FSettings.SingleClick := LBool;
+  if AObj^.GetAsBoolean('menuPages', LBool) then
+    FSettings.MenuPages := LBool;
   // Anything but a listed size (an edited or future value) falls back to the view's default.
   if AObj^.GetAsInteger('iconSize', LInt) then
     FSettings.IconSize := IfThen(IsIconSize(LInt), LInt, 0);
@@ -1535,17 +1553,46 @@ end;
 
 // ===== rad.desktop.store =====
 
-constructor TRadDeskStore.Create(AStorage: TRadAppStorage);
+constructor TRadDeskStore.Create(AStorage: TRadAppStorage; const AScope: string);
 begin
   inherited Create;
   if not Assigned(AStorage) then
     raise EArgumentNilException.Create('AStorage');
   FStorage := AStorage;
+  FScope := AScope;
 end;
 
-function BaseKey: string;
+class function TRadDeskStore.PageScope(const AKey: string): string;
 begin
-  Result := RAD_DESK_STATE_SCOPE + RAD_APP_STORAGE_SEPARATOR + RAD_DESK_STATE_BASE;
+  Result := RAD_DESK_STATE_SCOPE + RAD_APP_STORAGE_SEPARATOR + RAD_DESK_STATE_PAGES + RAD_APP_STORAGE_SEPARATOR + AKey;
+end;
+
+function TRadDeskStore.BaseKey: string;
+begin
+  Result := FScope + RAD_APP_STORAGE_SEPARATOR + RAD_DESK_STATE_BASE;
+end;
+
+function TRadDeskStore.UserKey(const AUser: string): string;
+begin
+  Result := FScope + RAD_APP_STORAGE_SEPARATOR + RAD_DESK_STATE_USER_PREFIX + System.SysUtils.LowerCase(AUser.Trim);
+end;
+
+function TRadDeskStore.LoadUser(const AUser: string; ALayout: TRadDeskLayout): Boolean;
+begin
+  Result := Read(UserKey(AUser), ALayout);
+end;
+
+procedure TRadDeskStore.SaveUser(const AUser: string; ALayout: TRadDeskLayout);
+var
+  LData: RawByteString;
+begin
+  LData := ALayout.ToJson;
+  FStorage.Save(UserKey(AUser), @LData);
+end;
+
+procedure TRadDeskStore.DeleteUser(const AUser: string);
+begin
+  FStorage.Delete(UserKey(AUser));
 end;
 
 function TRadDeskStore.Read(const AKey: string; ALayout: TRadDeskLayout): Boolean;

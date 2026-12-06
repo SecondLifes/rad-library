@@ -24,6 +24,19 @@ that break something else in the kit.
 
 ## [Unreleased]
 
+### Added — ayara bağlı menü sayfaları
+
+- `TRadDeskMenuTree.Sayfa` (ikinci bir `TRADDesktopView`): ağaçta seçilen menü grubunun çocukları döşeme olarak
+  görünür, alt menü klasör (`dkPage`), komut kısayol; klasör döşemesi ağaçta o menüyü seçer (Windows Gezgini gibi).
+  Yaprak seçilince üst grubun sayfası açılır, döşemesi seçili gelir. Masaüstü düğümü masaüstünü geri getirir.
+- `TRADDesktopView.ShowPage/PageKey/OnOpenPage`: sayfanın şirket ve kullanıcı katmanı
+  `desktop\pages\<Name>` altında; menüden üretilen döşemeler en alttaki katman. Sayfada "Görünüm" menüsü yok.
+- `TRadDeskStore`: kapsam parametresi, `PageScope`, `LoadUser/SaveUser/DeleteUser`. `TRadDeskItemKind`'a `dkPage`
+  (JSON `page`), `TRadDeskSettings.MenuPages` (varsayılan açık, JSON `menuPages`) ve görünüm diyaloğunda "Menü
+  sayfaları". `rad.desktop` `dkPage` ve `TRadDeskSettings`'i dışa verir.
+- Test: `rad.desktop.menutree.Tests` 7 yeni (24/24), `TDesktopStoreTests.PageScope_LayersApartFromTheDesktop`
+  (görünüm 89/89), core 44/44; Win32 ve Win64. RadKon Win32/Win64 derlendi.
+
 ### Added — menü ağacında kullanıcının masaüstü
 
 - `TRadDeskMenuTree.Masaustu` (`TRADDesktopView`) verilince masaüstü ağacın ilk kök düğümü olur; başlığı

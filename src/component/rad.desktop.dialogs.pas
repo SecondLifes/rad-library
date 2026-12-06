@@ -199,6 +199,8 @@ begin
   miAlignSelRight.Visible := miAlignSep.Visible;
   miReset.Visible := not LLocked;
   miSaveBase.Visible := View(Self).CanEditBase;
+  // A menu page takes the desktop's look; changing it here would be lost on the next page.
+  miTheme.Visible := View(Self).PageKey = '';
 end;
 
 procedure TRadDeskMenus.PrepareGroup;

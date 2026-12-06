@@ -172,6 +172,7 @@ type
     [Test] procedure View_OldUserRecord_MovesIntoTheFormRecord;
     [Test] procedure View_NotListed_SavesNothing;
     [Test] procedure View_OwnWidgets_HaveTheClock;
+    [Test] procedure PageScope_LayersApartFromTheDesktop;
   end;
 
 implementation
@@ -2256,6 +2257,30 @@ begin
     Assert.IsFalse(FStorage.Load('desktop\user.ali', @LData), 'and the old record is gone');
   finally
     LForm.Free;
+  end;
+end;
+
+procedure TDesktopStoreTests.PageScope_LayersApartFromTheDesktop;
+var
+  LPage: TRadDeskStore;
+  LLayout: TRadDeskLayout;
+begin
+  LPage := TRadDeskStore.Create(FStorage, TRadDeskStore.PageScope('miFinans'));
+  LLayout := TRadDeskLayout.Create;
+  try
+    LLayout.AddGroup('Page');
+    LPage.SaveUser(' Ali ', LLayout);
+    LPage.SaveBase(LLayout);
+    Assert.IsTrue(TFile.Exists(TPath.Combine(FRoot, 'desktop\pages\miFinans\user.ali.state')));
+    Assert.IsTrue(TFile.Exists(TPath.Combine(FRoot, 'desktop\pages\miFinans\base.state')));
+    Assert.IsFalse(FDesk.LoadBase(LLayout), 'the desktop company layer is a different key');
+    Assert.IsTrue(LPage.LoadUser('ali', LLayout));
+    Assert.AreEqual('Page', LLayout.Groups[0].Title);
+    LPage.DeleteUser('ali');
+    Assert.IsFalse(LPage.LoadUser('ali', LLayout));
+  finally
+    LLayout.Free;
+    LPage.Free;
   end;
 end;
 

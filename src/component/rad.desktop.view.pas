@@ -175,9 +175,16 @@ type
     FOnChange: TNotifyEvent;
     FLayoutListeners: TList<TNotifyEvent>;
     FOnOpenDashboard: TRadDeskItemEvent;
+    FOnOpenPage: TRadDeskItemEvent;
+    FPageKey: string;
+    FPageBase: TRadDeskLayout;
     FOnConfirm: TRadDeskConfirmEvent;
     FOnContextMenu: TRadDeskMenuEvent;
     procedure SaveTimerTick(Sender: TObject);
+    function NewStore(AStorage: TRadAppStorage): TRadDeskStore;
+    procedure MergePage;
+    procedure SavePage;
+    procedure Reloaded;
     function DeskStorage: TRadAppStorage;
     procedure SkipOldProperty(AReader: TReader);
     procedure SetImages(AValue: TCustomImageList);
@@ -420,6 +427,12 @@ type
     procedure SaveNow;
     function FocusedItem: TRadDeskItem;
     procedure FocusItem(const AItemId: string);
+    /// <summary>Shows a menu page instead of the desktop: APage's groups (copied, laid out row by row) are
+    /// the bottom layer under the page's company and user layers ('desktop\pages\<AKey>'); APage.Settings
+    /// is the look. Saves the previous page's pending change first. The view must not be in a store.</summary>
+    procedure ShowPage(const AKey: string; APage: TRadDeskLayout);
+    /// <summary>The menu page shown; '' while the view is the desktop.</summary>
+    property PageKey: string read FPageKey;
     property Layout: TRadDeskLayout read FLayout;
     /// <summary>The view's own list (with the clock) unless another one is assigned; nil goes back to it.</summary>
     property Widgets: TRadDeskWidgets read FWidgets write SetWidgets;
@@ -471,6 +484,8 @@ type
     property OnExecute: TRadDeskExecuteEvent read FOnExecute write FOnExecute;
     property OnChange: TNotifyEvent read FOnChange write FOnChange;
     property OnOpenDashboard: TRadDeskItemEvent read FOnOpenDashboard write FOnOpenDashboard;
+    /// <summary>A menu page tile (dkPage) was opened; TRadDeskMenuTree sets it on its Sayfa.</summary>
+    property OnOpenPage: TRadDeskItemEvent read FOnOpenPage write FOnOpenPage;
     property OnConfirm: TRadDeskConfirmEvent read FOnConfirm write FOnConfirm;
     /// <summary>Set AHandled to replace the built-in menus.</summary>
     property OnContextMenu: TRadDeskMenuEvent read FOnContextMenu write FOnContextMenu;
@@ -766,6 +781,7 @@ begin
   Width := 640;
   Height := 400;
   FLayout := TRadDeskLayout.Create;
+  FPageBase := TRadDeskLayout.Create;
   FTiles := TList<TRadDeskTileView>.Create;
   FScene := TBitmap.Create;
   FScene.PixelFormat := pf32bit;
@@ -828,6 +844,7 @@ begin
   FScene.Free;
   FTiles.Free;
   FLayout.Free;
+  FPageBase.Free;
   FOwnWidgets.Free;
   FFiles.Free;
   FSelection.Free;
@@ -1315,6 +1332,8 @@ begin
       end;
     dkFile:
       Result := ResolveFile(AItem.Target, AInfo);
+    dkPage:
+      Result := crOk;
   else
     if FAllowDashboards then
       Result := crOk
@@ -1977,7 +1996,10 @@ begin
     LColor := AAccent;
     if ATile.State <> crOk then
       LColor := $FF6B7280;
-    TRadDeskDraw.Monogram(G, TRadDeskDraw.RectF(LIcon), ATile.Caption, LColor, TextFont);
+    if ATile.Item.Kind = dkPage then
+      TRadDeskDraw.Folder(G, TRadDeskDraw.RectF(LIcon), LColor)
+    else
+      TRadDeskDraw.Monogram(G, TRadDeskDraw.RectF(LIcon), ATile.Caption, LColor, TextFont);
   end;
   if ATile.State = crMissing then
   begin
@@ -3042,6 +3064,12 @@ begin
         RefreshWidgets(False);
         Result := True;
       end;
+    dkPage:
+      if Assigned(FOnOpenPage) then
+      begin
+        FOnOpenPage(Self, AItem);
+        Result := True;
+      end;
   end;
 end;
 
@@ -3387,7 +3415,7 @@ end;
 
 procedure TRADDesktopView.SaveState(const ADoc: IDocDict);
 begin
-  if FHasUserLayout then
+  if FHasUserLayout and (FPageKey = '') then
     ADoc.Update(DocDict(FLayout.ToJson, mFastFloat)); // empty after a reset: the section goes away
 end;
 
@@ -3434,14 +3462,107 @@ begin
   finally
     LUser.Free;
   end;
+  if FOldUser <> '' then
+    FSaveTimer.Enabled := True;
+  Reloaded;
+end;
+
+procedure TRADDesktopView.Reloaded;
+begin
   CloseFolder;
   FSelection.Clear;
   ClearUndo;
   Rebuild;
   RefreshAllWidgets;
-  if FOldUser <> '' then
-    FSaveTimer.Enabled := True;
   NotifyLayoutListeners;
+end;
+
+function TRADDesktopView.NewStore(AStorage: TRadAppStorage): TRadDeskStore;
+begin
+  if FPageKey = '' then
+    Result := TRadDeskStore.Create(AStorage)
+  else
+    Result := TRadDeskStore.Create(AStorage, TRadDeskStore.PageScope(FPageKey));
+end;
+
+procedure TRADDesktopView.MergePage;
+var
+  LVersion, LCols, I: Integer;
+  LSize: TPoint;
+begin
+  if FPageKey = '' then
+    Exit;
+  FLayout.Settings := FPageBase.Settings;
+  // Placed for the current width each time: a user who never moved a tile sees it fit the window.
+  if FPageBase.Groups.Count > 0 then
+  begin
+    LSize := TRadDeskGrid.IconCells(FPageBase.Groups[0]);
+    LCols := Max(1, GridColumns div LSize.X);
+    for I := 0 to FPageBase.Groups.Count - 1 do
+    begin
+      FPageBase.Groups[I].Col := (I mod LCols) * LSize.X;
+      FPageBase.Groups[I].Row := (I div LCols) * LSize.Y;
+    end;
+  end;
+  LVersion := FLayout.BaseVersion; // the company layer's, not the menu's
+  FLayout.MergeBase(FPageBase);
+  FLayout.BaseVersion := LVersion;
+end;
+
+procedure TRADDesktopView.SavePage;
+var
+  LStorage: TRadAppStorage;
+  LStore: TRadDeskStore;
+begin
+  LStorage := DeskStorage;
+  if LStorage = nil then
+    Exit;
+  LStore := NewStore(LStorage);
+  try
+    if FHasUserLayout then
+      LStore.SaveUser(LStorage.User, FLayout)
+    else
+      LStore.DeleteUser(LStorage.User); // after a reset: the company and menu layers show again
+  finally
+    LStore.Free;
+  end;
+end;
+
+procedure TRADDesktopView.ShowPage(const AKey: string; APage: TRadDeskLayout);
+var
+  LStorage: TRadAppStorage;
+  LUser: TRadDeskLayout;
+  LStore: TRadDeskStore;
+begin
+  if AKey = '' then
+    raise EArgumentException.Create('AKey');
+  if not Assigned(APage) then
+    raise EArgumentNilException.Create('APage');
+  if (FPageKey <> '') and FSaveTimer.Enabled then
+    SaveNow;
+  FPageKey := AKey;
+  FPageBase.Assign(APage);
+  FHasUserLayout := False;
+  FLayout.Clear;
+  LStorage := DeskStorage;
+  if LStorage <> nil then
+  begin
+    LUser := TRadDeskLayout.Create;
+    LStore := NewStore(LStorage);
+    try
+      FHasUserLayout := LStore.LoadUser(LStorage.User, LUser);
+      if FHasUserLayout then
+        LStore.Combine(LUser, FLayout)
+      else
+        LStore.Combine(nil, FLayout);
+    finally
+      LStore.Free;
+      LUser.Free;
+    end;
+  end;
+  MergePage;
+  FScrollY := 0;
+  Reloaded;
 end;
 
 procedure TRADDesktopView.SaveNow;
@@ -3449,6 +3570,11 @@ var
   LStorage: TRadAppStorage;
 begin
   FSaveTimer.Enabled := False;
+  if FPageKey <> '' then
+  begin
+    SavePage;
+    Exit;
+  end;
   if not TRadPropertiesStore.SaveFor(Self) or (FOldUser = '') then
     Exit;
   LStorage := DeskStorage;
@@ -3475,13 +3601,14 @@ begin
     FLayout.Clear
   else
   begin
-    LStore := TRadDeskStore.Create(LStorage);
+    LStore := NewStore(LStorage);
     try
       LStore.Combine(nil, FLayout);
     finally
       LStore.Free;
     end;
   end;
+  MergePage;
   FHasUserLayout := False;
   FSelection.Clear;
   // Undoable: Undo brings the user's own layout back (and saves it again).
@@ -3499,7 +3626,7 @@ begin
   LStorage := DeskStorage;
   if LStorage = nil then
     raise ERadDesktop.Create('No TRadAppStorage: the company layout cannot be saved');
-  LStore := TRadDeskStore.Create(LStorage);
+  LStore := NewStore(LStorage);
   try
     LStore.SaveBase(FLayout);
   finally

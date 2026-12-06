@@ -212,9 +212,25 @@ bileşeni ve `TRadCommandSource`. Masaüstü komutlarını `TRADDesktopView.Comm
     kaynağıdır ve düğümleri o an silinmemeli. `LoadState` de dinleyicileri çağırır (`OnChange` çağırmaz).
   - Ağaca bırakma yok: `OnDragOver` atanınca DevExpress düğüm taşımayı açıyor ve `TcxTreeListController.DragDrop`
     `TBaseDragControlObject.Control = TreeList` olan nesnede düğümü taşıyor (cxTL.pas).
-  - Sonraki aşama (yapılmadı): ayara bağlı menü sayfaları; her menünün kendi düzeni şirket ve kullanıcı
-    katmanında.
-- **Testler:** `test/unit/rad.desktop.menutree.Tests.pas` (17), runner `RunMenuTreeTests`; yalnız
+- **Menü sayfaları (2026-12-06):** `Sayfa` ikinci bir `TRADDesktopView`'dur. Ağaçta menü grubu seçilince grubun
+  çocukları onda döşeme olarak görünür (Windows Gezgini gibi): alt menü `dkPage` (klasör glifi), komut
+  `dkShortcut`. Klasör döşemesi açılınca (`OnOpenPage`) ağaçta o menü seçilir, sayfa da onunkine geçer.
+  - Yaprak seçilince üst grubunun sayfası açılır, yaprağın döşemesi seçili gelir. Masaüstü düğümü ya da boş
+    seçim masaüstünü gösterir.
+  - Ayar: `TRadDeskSettings.MenuPages` (varsayılan açık, JSON `menuPages`), masaüstünün görünüm
+    diyaloğunda. Kapalıysa ya da `Sayfa` yoksa ağaç bugünkü gibi davranır. Ayar masaüstünde durur, sayfalar
+    onun görünüm ayarlarını kullanır; sayfadaki sağ tık menüsünde "Görünüm" yoktur.
+  - `Masaustu` ile `Sayfa` aynı `Parent`'taysa ağaç ikisinin `Visible`'ını değiştirir; değilse dokunmaz.
+  - Katmanlar masaüstününkiyle aynıdır, anahtar `desktop\pages\<menü öğesinin Name'i>` altında:
+    `base` şirket, `user.<kullanıcı>` kullanıcı. Kullanıcının eklediği, taşıdığı, sildiği döşeme kalır.
+    Menüden üretilen döşemeler en alttaki katmandır (`MergeBase`, kimlik `page:<hedef>`): menüye yeni öğe
+    eklenince sayfada görünür, kullanıcının sildiği gelmez. "Düzeni sıfırla" üretileni geri getirir.
+  - Adı olmayan menü grubu ve komutu sayfada yer almaz (kalıcı kimlik `Name`'dir).
+  - Sınır: şirket katmanı üretilmiş döşemeyi gizleyemez (`SaveBase` silinenler listesini atar); gizleme
+    yetkiyle yapılır.
+  - `Sayfa`'yı `TRadPropertiesStore.Items`'a eklemeyin: durumu `ShowPage` yükler, kaydı `SaveNow` yazar.
+    Depo store'dan bulunamazsa `TRadAppStorage.Default`'tur.
+- **Testler:** `test/unit/rad.desktop.menutree.Tests.pas` (24), runner `RunMenuTreeTests`; yalnız
   `rad.desktop` kullanır.
 
 ## Görünüm

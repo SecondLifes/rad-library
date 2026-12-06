@@ -8,12 +8,15 @@ interface
 uses
   System.Classes,
   System.Types,
+  System.Generics.Collections,
+  System.Generics.Defaults,
   Vcl.Controls,
   Vcl.Forms,
   Vcl.Menus,
   cxTL,
   DUnitX.TestFramework,
-  rad.desktop;
+  rad.desktop,
+  rad.formstate;
 
 type
   [TestFixture]
@@ -27,9 +30,17 @@ type
     FView: TRADDesktopView;
     FCmds: TRADCommands;
     FYasak: string;
+    FSayfa: TRADDesktopView;
+    FStorage: TRadAppStorage;
+    FRoot: string;
     procedure Tikla(Sender: TObject);
     procedure Izin(Sender: TObject; const AId: string; var AAllowed: Boolean);
     procedure MasaustuKur;
+    procedure SayfaKur;
+    procedure Evet(Sender: TObject; const AMessage: string; var AConfirmed: Boolean);
+    procedure SayfalarAcik(AAcik: Boolean);
+    function Dosemeler: string;
+    function Doseme(const ATarget: string): TRadDeskItem;
     function Cocuklar(AParent: TcxTreeListNode): string;
     function Ekle(AParent: TMenuItem; const ACaption: string; ATiklanir: Boolean = True): TMenuItem;
     function Bul(const ACaption: string): TcxTreeListNode;
@@ -73,12 +84,27 @@ type
     procedure Masaustu_DuzenDegisinceAgacYenilenir;
     [Test]
     procedure Masaustu_GorunumSilininceKokKalkar;
+    [Test]
+    procedure Sayfa_GrupSecilinceCocuklariGosterir;
+    [Test]
+    procedure Sayfa_KlasorDosemesiAgactaSecer;
+    [Test]
+    procedure Sayfa_YaprakUstSayfayiAcarVeSecer;
+    [Test]
+    procedure Sayfa_MasaustuDugumuMasaustunuGosterir;
+    [Test]
+    procedure Sayfa_AyarKapaliysaMasaustuKalir;
+    [Test]
+    procedure Sayfa_KullaniciDegisikligiKalir;
+    [Test]
+    procedure Sayfa_SifirlaUreteniGeriGetirir;
   end;
 
 implementation
 
 uses
   System.SysUtils,
+  System.IOUtils,
   dxCore;
 
 { TMenuTreeTests }
@@ -137,6 +163,9 @@ begin
   FYasak := '';
   FView := nil;
   FCmds := nil;
+  FSayfa := nil;
+  FStorage := nil;
+  FRoot := '';
   FForm := TForm.CreateNew(nil);
   FTree := TcxTreeList.Create(FForm);
   FTree.Parent := FForm;
@@ -190,6 +219,8 @@ end;
 procedure TMenuTreeTests.TearDown;
 begin
   FreeAndNil(FForm);
+  if (FRoot <> '') and TDirectory.Exists(FRoot) then
+    TDirectory.Delete(FRoot, True);
 end;
 
 procedure TMenuTreeTests.Doldur_GizliAyiracVeBosGrupAtlanir;
@@ -365,6 +396,161 @@ begin
   Assert.IsNull(FAgac.Masaustu);
   CheckSynchronize;
   Assert.AreEqual('Finans,Genel', Kokler);
+end;
+
+procedure TMenuTreeTests.Evet(Sender: TObject; const AMessage: string; var AConfirmed: Boolean);
+begin
+  AConfirmed := True;
+end;
+
+procedure TMenuTreeTests.SayfaKur;
+begin
+  MasaustuKur;
+  FAgac.ItemOf(Bul('Finans')).Name := 'miFinans';
+  FAgac.ItemOf(Bul('Tanımlar')).Name := 'miTanim';
+  FAgac.ItemOf(Bul('Cari Kartı')).Name := 'miCari';
+  FRoot := TPath.Combine(TPath.GetTempPath, 'radmenu_' + TGUID.NewGuid.ToString);
+  FStorage := TRadAppStorage.Create(FForm);
+  FStorage.Folder := FRoot;
+  FStorage.User := 'ali';
+  FSayfa := TRADDesktopView.Create(FForm);
+  FSayfa.Parent := FForm;
+  FSayfa.SetBounds(0, 0, 800, 600);
+  FSayfa.Commands := FCmds;
+  FSayfa.OnConfirm := Evet;
+  FAgac.Sayfa := FSayfa;
+end;
+
+procedure TMenuTreeTests.SayfalarAcik(AAcik: Boolean);
+var
+  LAyar: TRadDeskSettings;
+begin
+  LAyar := FView.Layout.Settings;
+  LAyar.MenuPages := AAcik;
+  FView.ApplySettings(LAyar);
+  CheckSynchronize;
+end;
+
+function TMenuTreeTests.Dosemeler: string;
+var
+  LGroups: TArray<TRadDeskGroup>;
+  LGroup: TRadDeskGroup;
+  LItem: TRadDeskItem;
+  LInfo: TRadDeskCommandInfo;
+begin
+  Result := '';
+  LGroups := FSayfa.Layout.Groups.ToArray;
+  TArray.Sort<TRadDeskGroup>(LGroups, TComparer<TRadDeskGroup>.Construct(
+    function(const A, B: TRadDeskGroup): Integer
+    begin
+      Result := A.Row - B.Row;
+      if Result = 0 then
+        Result := A.Col - B.Col;
+    end));
+  for LGroup in LGroups do
+    for LItem in LGroup.Items do
+    begin
+      FSayfa.ResolveItem(LItem, LInfo);
+      if Result <> '' then
+        Result := Result + ',';
+      Result := Result + LInfo.Caption;
+    end;
+end;
+
+function TMenuTreeTests.Doseme(const ATarget: string): TRadDeskItem;
+var
+  LGroup: TRadDeskGroup;
+  LItem: TRadDeskItem;
+begin
+  for LGroup in FSayfa.Layout.Groups do
+    for LItem in LGroup.Items do
+      if LItem.Target = ATarget then
+        Exit(LItem);
+  Result := nil;
+end;
+
+procedure TMenuTreeTests.Sayfa_GrupSecilinceCocuklariGosterir;
+begin
+  SayfaKur;
+  Bul('Finans').Focused := True;
+  Assert.AreEqual('miFinans', FSayfa.PageKey);
+  // Ayraç ve gizli öğe ağaçta olmadığı gibi sayfada da yok; alt menü klasör döşemesidir.
+  Assert.AreEqual('Tanımlar,Yurt İçi Satış Faturası', Dosemeler);
+  Assert.IsTrue(Doseme('miTanim').Kind = dkPage);
+  Assert.IsTrue(Doseme('menu:miFatura').Kind = dkShortcut);
+  Assert.IsTrue(FSayfa.Visible, 'sayfa görünür');
+  Assert.IsFalse(FView.Visible, 'aynı yerdeki masaüstü gizlenir');
+end;
+
+procedure TMenuTreeTests.Sayfa_KlasorDosemesiAgactaSecer;
+begin
+  SayfaKur;
+  Bul('Finans').Focused := True;
+  Assert.IsTrue(FSayfa.ExecuteItem(Doseme('miTanim')));
+  // Sıraya alınır: döşeme, görünümün fare işleyişi bitmeden serbest kalmamalı.
+  Assert.AreEqual('miFinans', FSayfa.PageKey);
+  CheckSynchronize;
+  Assert.IsTrue(Bul('Tanımlar').Focused, 'ağaçta o menü seçilir');
+  Assert.AreEqual('miTanim', FSayfa.PageKey);
+  Assert.AreEqual('Kasa Kartı,Cari Kartı', Dosemeler);
+end;
+
+procedure TMenuTreeTests.Sayfa_YaprakUstSayfayiAcarVeSecer;
+var
+  LSecili: TArray<TRadDeskItem>;
+begin
+  SayfaKur;
+  Bul('Cari Kartı').Focused := True;
+  Assert.AreEqual('miTanim', FSayfa.PageKey);
+  LSecili := FSayfa.SelectedItems;
+  Assert.AreEqual(1, Integer(Length(LSecili)));
+  Assert.AreEqual('menu:miCari', LSecili[0].Target);
+end;
+
+procedure TMenuTreeTests.Sayfa_MasaustuDugumuMasaustunuGosterir;
+begin
+  SayfaKur;
+  Bul('Finans').Focused := True;
+  Bul('ERP Plus').Focused := True;
+  Assert.IsTrue(FView.Visible);
+  Assert.IsFalse(FSayfa.Visible);
+end;
+
+procedure TMenuTreeTests.Sayfa_AyarKapaliysaMasaustuKalir;
+begin
+  SayfaKur;
+  Bul('Finans').Focused := True;
+  SayfalarAcik(False);
+  Assert.IsTrue(FView.Visible, 'ayar kapanınca açık sayfa kapanır');
+  Assert.IsFalse(FSayfa.Visible);
+  Bul('Tanımlar').Focused := True;
+  Assert.IsTrue(FView.Visible, 'kapalıyken grup seçmek sayfa açmaz');
+  Assert.IsFalse(FSayfa.Visible);
+  SayfalarAcik(True);
+  Assert.IsTrue(FSayfa.Visible, 'açılınca seçili grubun sayfası gelir');
+  Assert.AreEqual('miTanim', FSayfa.PageKey);
+end;
+
+procedure TMenuTreeTests.Sayfa_KullaniciDegisikligiKalir;
+begin
+  SayfaKur;
+  Bul('Finans').Focused := True;
+  FSayfa.AddLooseShortcuts(['menu:miKasa'], Point(0, 20));
+  Assert.IsTrue(FSayfa.RemoveItem(Doseme('menu:miFatura')));
+  Bul('Tanımlar').Focused := True;
+  Bul('Finans').Focused := True;
+  Assert.AreEqual('Tanımlar,Kasa Kartı', Dosemeler, 'eklenen kalır, silinen menüden geri gelmez');
+  Assert.IsTrue(TFile.Exists(TPath.Combine(FRoot, 'desktop\pages\miFinans\user.ali.state')),
+    'kullanıcı katmanı sayfanın anahtarında');
+end;
+
+procedure TMenuTreeTests.Sayfa_SifirlaUreteniGeriGetirir;
+begin
+  SayfaKur;
+  Bul('Finans').Focused := True;
+  Assert.IsTrue(FSayfa.RemoveItem(Doseme('menu:miFatura')));
+  FSayfa.DoResetLayout;
+  Assert.AreEqual('Tanımlar,Yurt İçi Satış Faturası', Dosemeler);
 end;
 
 initialization

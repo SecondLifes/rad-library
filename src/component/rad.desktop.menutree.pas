@@ -14,7 +14,10 @@
    Masaustu verilirse kullanıcının masaüstü ilk kök düğüm olur (MasaustuBasligi): kutular ve klasörler
    alt düğüm, kısayol, dosya ve panolar yaprak; masaüstü değişince ağaç kendini yeniden kurar.
    Sayfa verilirse seçilen menü grubunun çocukları o görünümde döşeme olur (alt menü klasör, komut kısayol);
-   klasör döşemesi açılınca ağaçta o menü seçilir. Masaustu.Layout.Settings.MenuPages kapalıysa sayfa yok. *)
+   klasör döşemesi açılınca ağaçta o menü seçilir. Masaustu.Layout.Settings.MenuPages kapalıysa sayfa yok.
+   Gezinme geçmişi Explorer'daki gibidir: kayıt gösterilen yer (menü grubu ya da masaüstü) değişince yazılır,
+   yaprak seçmek yeni kayıt değildir. Geri/Ileri, Alt+Sol/Sağ ve GeriDugmesi/IleriDugmesi onu gezer.
+   Adres verilirse breadcrumb adı olan menü gruplarından kurulur (kök masaüstü) ve ağaçla iki yönlü eşlenir. *)
 
 interface
 
@@ -26,6 +29,8 @@ uses
   Vcl.Menus,
   Vcl.ImgList,
   cxTL,
+  cxButtons,
+  dxBreadcrumbEdit,
   rad.commands,
   rad.desktop.core,
   rad.desktop.view;
@@ -53,6 +58,30 @@ type
     FPendingPage: string;
     FOldFocused: TcxTreeListFocusedNodeChangedEvent;
     FFilling: Boolean;
+    FHistory: TList<string>;
+    FHistoryIndex: Integer;
+    FNavigating: Boolean;
+    FAddress: TdxBreadcrumbEdit;
+    FOldPathSelected: TNotifyEvent;
+    FCrumbs: TDictionary<string, TdxBreadcrumbEditNode>;
+    FSyncingAddress: Boolean;
+    FBack: TcxButton;
+    FForward: TcxButton;
+    function DeskCaption: string;
+    function TryLocation(ANode: TcxTreeListNode; out AKey: string): Boolean;
+    function FocusLocation(const AKey: string): Boolean;
+    procedure RememberFocused;
+    function Go(AStep: Integer): Boolean;
+    procedure UpdateButtons;
+    procedure BindButton(var AField: TcxButton; AValue: TcxButton);
+    procedure SetBack(AValue: TcxButton);
+    procedure SetForward(AValue: TcxButton);
+    procedure ButtonClick(Sender: TObject);
+    procedure SetAddress(AValue: TdxBreadcrumbEdit);
+    procedure FillAddress;
+    procedure AddCrumbs(ACrumb: TdxBreadcrumbEditNode; ANode: TcxTreeListNode);
+    procedure SyncAddress;
+    procedure AddressSelected(Sender: TObject);
     procedure SetPage(AValue: TRADDesktopView);
     function PagesOn: Boolean;
     procedure SyncPage(AForce: Boolean);
@@ -126,6 +155,17 @@ type
     /// <summary>Menü sayfalarının görünümü (store'a eklenmez). Grup seçilince onun sayfası, masaüstü düğümü
     /// seçilince masaüstü görünür; Masaustu ile aynı Parent'taysa ikisinin Visible'ı değişir.</summary>
     property Sayfa: TRADDesktopView read FPage write SetPage;
+    /// <summary>Geçmişte bir önceki yere gider; silinmiş ya da süzmede gizli yer atlanır. Gidemezse False.</summary>
+    function Geri: Boolean;
+    /// <summary>Geri'nin tersi.</summary>
+    function Ileri: Boolean;
+    function GeriVar: Boolean;
+    function IleriVar: Boolean;
+    /// <summary>Adres çubuğu: ağaç onun düğümlerini Doldur'da kurar ve OnPathSelected'ı zincirler.</summary>
+    property Adres: TdxBreadcrumbEdit read FAddress write SetAddress;
+    /// <summary>Geri düğmesi: OnClick'ini ve Enabled'ını ağaç yönetir.</summary>
+    property GeriDugmesi: TcxButton read FBack write SetBack;
+    property IleriDugmesi: TcxButton read FForward write SetForward;
   end;
 
 implementation
@@ -139,6 +179,7 @@ uses
 
 const
   CKeySeparator = #31;
+  CHistoryMax = 50;
 
 { TRadDeskMenuTree }
 
@@ -148,6 +189,9 @@ begin
   FItems := TList<TMenuItem>.Create;
   FExpanded := TList<string>.Create;
   FDeskNodes := TDictionary<TcxTreeListNode, string>.Create;
+  FHistory := TList<string>.Create;
+  FHistoryIndex := -1;
+  FCrumbs := TDictionary<string, TdxBreadcrumbEditNode>.Create;
 end;
 
 destructor TRadDeskMenuTree.Destroy;
@@ -155,9 +199,14 @@ begin
   TThread.RemoveQueuedEvents(RunPending);
   TThread.RemoveQueuedEvents(RefreshDesktop);
   TThread.RemoveQueuedEvents(FocusPending);
+  SetBack(nil);
+  SetForward(nil);
+  SetAddress(nil);
   SetPage(nil);
   SetDesktop(nil);
   Coz;
+  FreeAndNil(FCrumbs);
+  FreeAndNil(FHistory);
   FreeAndNil(FDeskNodes);
   FreeAndNil(FExpanded);
   FreeAndNil(FItems);
@@ -237,6 +286,10 @@ begin
   FFilled := False;
   FFilter := '';
   FExpanded.Clear;
+  FCrumbs.Clear;
+  FHistory.Clear;
+  FHistoryIndex := -1;
+  UpdateButtons;
 end;
 
 procedure TRadDeskMenuTree.Notification(AComponent: TComponent; Operation: TOperation);
@@ -262,6 +315,15 @@ begin
   end
   else if AComponent = FPage then
     FPage := nil
+  else if AComponent = FAddress then
+  begin
+    FAddress := nil;
+    FCrumbs.Clear;
+  end
+  else if AComponent = FBack then
+    FBack := nil
+  else if AComponent = FForward then
+    FForward := nil
   else if (AComponent is TMenuItem) and Assigned(FItems) and (FItems.Remove(TMenuItem(AComponent)) >= 0) then
   begin
     if FPending = AComponent then
@@ -446,6 +508,9 @@ begin
   end;
   FFilled := True;
   SyncPage(True);
+  FillAddress;
+  if FHistory.Count = 0 then
+    RememberFocused;
 end;
 
 procedure TRadDeskMenuTree.ApplyView;
@@ -756,19 +821,12 @@ end;
 
 procedure TRadDeskMenuTree.FocusPending;
 var
-  LNode: TcxTreeListNode;
   LKey: string;
 begin
   LKey := FPendingPage;
   FPendingPage := '';
-  if LKey = '' then
-    Exit;
-  for LNode in Nodes do
-    if Assigned(ItemOf(LNode)) and (ItemOf(LNode).Name = LKey) then
-    begin
-      LNode.Focused := True;
-      Exit;
-    end;
+  if LKey <> '' then
+    FocusLocation(LKey);
 end;
 
 procedure TRadDeskMenuTree.TreeFocusedChanged(Sender: TcxCustomTreeList; APrevFocusedNode,
@@ -777,6 +835,268 @@ begin
   if Assigned(FOldFocused) then
     FOldFocused(Sender, APrevFocusedNode, AFocusedNode);
   SyncPage(False);
+  if FFilling then
+    Exit;
+  SyncAddress;
+  if not FNavigating then
+    RememberFocused;
+end;
+
+function TRadDeskMenuTree.DeskCaption: string;
+begin
+  Result := FDesktopCaption;
+  if Result = '' then
+    Result := Application.Title;
+end;
+
+function TRadDeskMenuTree.TryLocation(ANode: TcxTreeListNode; out AKey: string): Boolean;
+var
+  LItem: TMenuItem;
+begin
+  AKey := '';
+  // Yaprak kendi grubunun yeridir; masaüstü düğümleri ve kökteki yaprak masaüstüdür ('').
+  if Assigned(ItemOf(ANode)) and not ANode.HasChildren then
+    ANode := ANode.Parent;
+  LItem := ItemOf(ANode);
+  if Assigned(LItem) then
+    AKey := LItem.Name; // adı olmayan grup geri dönülecek bir yer değildir
+  Result := (AKey <> '') or (not Assigned(LItem) and Assigned(FTree) and
+    FDeskNodes.ContainsKey(FTree.Root.getFirstChild));
+end;
+
+function TRadDeskMenuTree.FocusLocation(const AKey: string): Boolean;
+var
+  LNode, LFound: TcxTreeListNode;
+begin
+  LFound := nil;
+  if not Assigned(FTree) then
+    Exit(False);
+  if AKey = '' then
+  begin
+    LNode := FTree.Root.getFirstChild;
+    if FDeskNodes.ContainsKey(LNode) then
+      LFound := LNode;
+  end
+  else
+    for LNode in Nodes do
+      if Assigned(ItemOf(LNode)) and (ItemOf(LNode).Name = AKey) then
+      begin
+        LFound := LNode;
+        Break;
+      end;
+  Result := Assigned(LFound) and LFound.Visible;
+  if Result then
+  begin
+    LFound.MakeVisible;
+    LFound.Focused := True;
+  end;
+end;
+
+procedure TRadDeskMenuTree.RememberFocused;
+var
+  LKey: string;
+begin
+  if not Assigned(FTree) or not TryLocation(FTree.FocusedNode, LKey) then
+    Exit;
+  if (FHistoryIndex >= 0) and (FHistory[FHistoryIndex] = LKey) then
+    Exit;
+  // Geride bir yerden yeni yere gitmek ileri dalını keser (Explorer gibi).
+  FHistory.Count := FHistoryIndex + 1;
+  FHistory.Add(LKey);
+  if FHistory.Count > CHistoryMax then
+    FHistory.Delete(0);
+  FHistoryIndex := FHistory.Count - 1;
+  UpdateButtons;
+end;
+
+function TRadDeskMenuTree.Go(AStep: Integer): Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  FNavigating := True;
+  try
+    I := FHistoryIndex + AStep;
+    while not Result and (I >= 0) and (I < FHistory.Count) do
+      if FocusLocation(FHistory[I]) then
+      begin
+        FHistoryIndex := I;
+        Result := True;
+      end
+      else
+      begin
+        // Yetkisi kalkmış ya da adı değişmiş yer geçmişten düşer.
+        FHistory.Delete(I);
+        if I < FHistoryIndex then
+          Dec(FHistoryIndex);
+        I := FHistoryIndex + AStep;
+      end;
+  finally
+    FNavigating := False;
+  end;
+  UpdateButtons;
+end;
+
+function TRadDeskMenuTree.Geri: Boolean;
+begin
+  Result := Go(-1);
+end;
+
+function TRadDeskMenuTree.Ileri: Boolean;
+begin
+  Result := Go(1);
+end;
+
+function TRadDeskMenuTree.GeriVar: Boolean;
+begin
+  Result := FHistoryIndex > 0;
+end;
+
+function TRadDeskMenuTree.IleriVar: Boolean;
+begin
+  Result := FHistoryIndex < FHistory.Count - 1;
+end;
+
+procedure TRadDeskMenuTree.UpdateButtons;
+begin
+  if Assigned(FBack) then
+    FBack.Enabled := GeriVar;
+  if Assigned(FForward) then
+    FForward.Enabled := IleriVar;
+end;
+
+procedure TRadDeskMenuTree.BindButton(var AField: TcxButton; AValue: TcxButton);
+begin
+  if AValue = AField then
+    Exit;
+  if Assigned(AField) then
+  begin
+    AField.OnClick := nil;
+    AField.RemoveFreeNotification(Self);
+  end;
+  AField := AValue;
+  if Assigned(AField) then
+  begin
+    AField.FreeNotification(Self);
+    AField.OnClick := ButtonClick;
+  end;
+  UpdateButtons;
+end;
+
+procedure TRadDeskMenuTree.SetBack(AValue: TcxButton);
+begin
+  BindButton(FBack, AValue);
+end;
+
+procedure TRadDeskMenuTree.SetForward(AValue: TcxButton);
+begin
+  BindButton(FForward, AValue);
+end;
+
+procedure TRadDeskMenuTree.ButtonClick(Sender: TObject);
+begin
+  if Sender = FBack then
+    Geri
+  else
+    Ileri;
+end;
+
+procedure TRadDeskMenuTree.SetAddress(AValue: TdxBreadcrumbEdit);
+begin
+  if AValue = FAddress then
+    Exit;
+  if Assigned(FAddress) then
+  begin
+    FAddress.OnPathSelected := FOldPathSelected;
+    FAddress.RemoveFreeNotification(Self);
+  end;
+  FCrumbs.Clear;
+  FAddress := AValue;
+  FOldPathSelected := nil;
+  if Assigned(FAddress) then
+  begin
+    FAddress.FreeNotification(Self);
+    FOldPathSelected := FAddress.OnPathSelected;
+    FAddress.OnPathSelected := AddressSelected;
+  end;
+  if FFilled and not (csDestroying in ComponentState) then
+    FillAddress;
+end;
+
+procedure TRadDeskMenuTree.FillAddress;
+begin
+  if not Assigned(FAddress) or not Assigned(FTree) then
+    Exit;
+  FCrumbs.Clear;
+  FSyncingAddress := True;
+  FAddress.BeginUpdate;
+  try
+    // Seçili düğüm silinmeden önce köke alınır: silinmiş düğüm seçili kalmasın.
+    FAddress.Selected := FAddress.Root;
+    FAddress.Root.DeleteChildren;
+    FAddress.Root.Name := DeskCaption;
+    AddCrumbs(FAddress.Root, FTree.Root);
+  finally
+    FAddress.EndUpdate;
+    FSyncingAddress := False;
+  end;
+  SyncAddress;
+end;
+
+procedure TRadDeskMenuTree.AddCrumbs(ACrumb: TdxBreadcrumbEditNode; ANode: TcxTreeListNode);
+var
+  LNode: TcxTreeListNode;
+  LItem: TMenuItem;
+  LChild: TdxBreadcrumbEditNode;
+begin
+  // Yalnız adı olan gruplar: ad yolun parçasıdır (ters bölü içermez), başlık görünen addır.
+  LNode := ANode.getFirstChild;
+  while Assigned(LNode) do
+  begin
+    LItem := ItemOf(LNode);
+    if Assigned(LItem) and LNode.HasChildren and (LItem.Name <> '') then
+    begin
+      LChild := ACrumb.AddChild(LItem.Name, LNode.Texts[0], LItem.ImageIndex);
+      FCrumbs.AddOrSetValue(LItem.Name, LChild);
+      AddCrumbs(LChild, LNode);
+    end;
+    LNode := LNode.getNextSibling;
+  end;
+end;
+
+procedure TRadDeskMenuTree.SyncAddress;
+var
+  LKey: string;
+  LCrumb: TdxBreadcrumbEditNode;
+begin
+  if not Assigned(FAddress) or not Assigned(FTree) or not TryLocation(FTree.FocusedNode, LKey) then
+    Exit;
+  if LKey = '' then
+    LCrumb := FAddress.Root
+  else if not FCrumbs.TryGetValue(LKey, LCrumb) then
+    Exit;
+  // Kodla seçmek de OnPathSelected'ı tetikler; ağaca geri dönmesin.
+  FSyncingAddress := True;
+  try
+    FAddress.Selected := LCrumb;
+  finally
+    FSyncingAddress := False;
+  end;
+end;
+
+procedure TRadDeskMenuTree.AddressSelected(Sender: TObject);
+var
+  LCrumb: TdxBreadcrumbEditNode;
+begin
+  if Assigned(FOldPathSelected) then
+    FOldPathSelected(Sender);
+  if FSyncingAddress or not Assigned(FAddress) then
+    Exit;
+  LCrumb := FAddress.Selected;
+  if LCrumb = FAddress.Root then
+    FocusLocation('')
+  else if Assigned(LCrumb) then
+    FocusLocation(LCrumb.Name);
 end;
 
 procedure TRadDeskMenuTree.DesktopChanged(Sender: TObject);
@@ -834,10 +1154,7 @@ var
 begin
   if not Assigned(FDesktop) then
     Exit;
-  if FDesktopCaption <> '' then
-    LRoot := AddDeskNode(FTree.Root, FDesktopCaption, '')
-  else
-    LRoot := AddDeskNode(FTree.Root, Application.Title, '');
+  LRoot := AddDeskNode(FTree.Root, DeskCaption, '');
   for LGroup in ScreenOrder(FDesktop.Layout) do
     if LGroup.Style = gsIcon then
       AddDeskItems(LRoot, LGroup)
@@ -904,6 +1221,14 @@ begin
   if (Key = VK_RETURN) and (Shift = []) and Assigned(FTree) and Assigned(FTree.FocusedNode) then
   begin
     Activate(FTree.FocusedNode);
+    Key := 0;
+  end
+  else if (Shift = [ssAlt]) and ((Key = VK_LEFT) or (Key = VK_RIGHT)) then
+  begin
+    if Key = VK_LEFT then
+      Geri
+    else
+      Ileri;
     Key := 0;
   end;
 end;

@@ -230,7 +230,16 @@ bileşeni ve `TRadCommandSource`. Masaüstü komutlarını `TRADDesktopView.Comm
     yetkiyle yapılır.
   - `Sayfa`'yı `TRadPropertiesStore.Items`'a eklemeyin: durumu `ShowPage` yükler, kaydı `SaveNow` yazar.
     Depo store'dan bulunamazsa `TRadAppStorage.Default`'tur.
-- **Testler:** `test/unit/rad.desktop.menutree.Tests.pas` (24), runner `RunMenuTreeTests`; yalnız
+- **Geri/ileri ve adres çubuğu (2026-12-06):** "yer" menü grubunun `Name`'i ya da masaüstüdür (`''`); yaprak kendi
+  grubudur, adsız grup yer değildir. Geçmiş odak değişiminde yazılır (en çok 50); `Geri`/`Ileri` sırasında yazılmaz,
+  geriden yeni yere gitmek ileri dalını keser, bulunamayan yer geçmişten düşer. `GeriDugmesi`/`IleriDugmesi`
+  (`TcxButton`) ve Alt+Sol/Sağ.
+  - `Adres` (`TdxBreadcrumbEdit`): kök masaüstü, altında adı olan gruplar (`AddChild(Name, Başlık, ImageIndex)`).
+    `Doldur` sonunda yeniden kurulur; silmeden önce seçim köke alınır.
+  - Doğrulandı (`dxBreadcrumbEdit.pas`): `Selected := X` `OnPathSelected`'ı tetikler (`SetSelected` →
+    `Changed([bcecSelection])` → `SelectionChanged`). Ağaçtan adrese eşleme `FSyncingAddress` ile korunur, yoksa
+    ağaç ve adres birbirini çağırır.
+- **Testler:** `test/unit/rad.desktop.menutree.Tests.pas` (30), runner `RunMenuTreeTests`; yalnız
   `rad.desktop` kullanır.
 
 ## Görünüm

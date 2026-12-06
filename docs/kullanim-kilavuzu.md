@@ -147,6 +147,19 @@ Desktop1.RegisterWidget(TRadDeskFuncWidget.Create('ciro', 'Günlük ciro', dsWid
     `TRadAppStorage.Default` kullanılır, `Loaded`'daki "store yok" uyarısı bu görünüm için beklenir). Adı olmayan
     grup ve komut sayfada yer almaz. Sayfanın görünüm ayarı masaüstününkidir; sayfada "Görünüm" menüsü yoktur.
     Kayıt `SaveDelayMs` gecikmesiyle yazılır: son düzenlemeden hemen sonra program kapanırsa o düzenleme kaybolur.
+  - **Geri/ileri:** ağaç gezinme geçmişi tutar (en çok 50). Kayıt gösterilen yer değişince yazılır: menü grubu
+    (`Name`'i) ya da masaüstü. Yaprak seçmek kendi grubuyla aynı yerdir, yeni kayıt değildir. `Geri`/`Ileri`
+    (`Boolean`: gidebildi mi), `GeriVar`/`IleriVar`; ağaçta Alt+Sol/Alt+Sağ. Geriden yeni yere gitmek ileri dalını
+    keser. Silinmiş ya da süzmede gizli yer atlanır, silinmiş olan geçmişten düşer.
+  - **Düğmeler:** DFM'ye iki `TcxButton` koyun, `GeriDugmesi := btnGeri; IleriDugmesi := btnIleri;` yapın.
+    `OnClick`'lerini ve `Enabled`'larını ağaç yönetir; düğmeye kendi `OnClick`'inizi yazmayın.
+  - **Adres çubuğu:** DFM'ye bir `TdxBreadcrumbEdit` koyun (`Properties.Images` ağacınkiyle aynı liste,
+    `Properties.PathEditor.Enabled = False` önerilir: yol düğüm adlarıyla yazılır, kullanıcı için anlamsız) ve
+    `Adres := dxBreadcrumbEdit1;` yapın. Kök masaüstüdür (`MasaustuBasligi`), altında adı olan menü grupları
+    (görünen ad başlık). Ağaçta seçilen yer adreste, adreste seçilen yer ağaçta seçilir ve geçmişe yazılır.
+    Adres her `Doldur`'da yeniden kurulur; `OnPathSelected` zincirlenir, `Adres := nil` geri verir.
+  - **Tuzaklar:** adı olmayan grup adreste ve geçmişte yoktur (alt grupları da). Adres yetkili tam menüyü gösterir;
+    süzme sırasında gizli bir yer seçilirse ağaç yerinde kalır.
 - **Script widget'ları:** `TRadDeskScriptWidgets` (`rad.desktop.script`, RadScriptTms) kütüphane scriptlerini widget olarak yükler.
   - `Create`, ardından `Load(ScriptStore, Desktop1.Widgets)`.
   - Her `<Kod>_Yenile(W)` rutini `script:<Kod>` widget'ı olur.

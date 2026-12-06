@@ -14,6 +14,8 @@ uses
   Vcl.Forms,
   Vcl.Menus,
   cxTL,
+  cxButtons,
+  dxBreadcrumbEdit,
   DUnitX.TestFramework,
   rad.desktop,
   rad.formstate;
@@ -98,11 +100,24 @@ type
     procedure Sayfa_KullaniciDegisikligiKalir;
     [Test]
     procedure Sayfa_SifirlaUreteniGeriGetirir;
+    [Test]
+    procedure Gecmis_GeriIleriVeYeniDal;
+    [Test]
+    procedure Gecmis_YaprakYeniKayitDegil;
+    [Test]
+    procedure Gecmis_SilinenYerAtlanir;
+    [Test]
+    procedure Gecmis_DugmelerVeAltOk;
+    [Test]
+    procedure Adres_AgacIleIkiYonluEslenir;
+    [Test]
+    procedure Adres_DoldurYenidenKurar;
   end;
 
 implementation
 
 uses
+  Winapi.Windows,
   System.SysUtils,
   System.IOUtils,
   dxCore;
@@ -551,6 +566,117 @@ begin
   Assert.IsTrue(FSayfa.RemoveItem(Doseme('menu:miFatura')));
   FSayfa.DoResetLayout;
   Assert.AreEqual('Tanımlar,Yurt İçi Satış Faturası', Dosemeler);
+end;
+
+procedure TMenuTreeTests.Gecmis_GeriIleriVeYeniDal;
+begin
+  SayfaKur;
+  Bul('Finans').Focused := True;
+  Bul('Tanımlar').Focused := True;
+  Assert.IsTrue(FAgac.Geri);
+  Assert.IsTrue(Bul('Finans').Focused);
+  Assert.AreEqual('miFinans', FSayfa.PageKey, 'geri gitmek sayfayı da geri getirir');
+  Assert.IsTrue(FAgac.IleriVar);
+  Assert.IsTrue(FAgac.Ileri);
+  Assert.IsTrue(Bul('Tanımlar').Focused);
+  Assert.IsFalse(FAgac.IleriVar);
+  FAgac.Geri;
+  Bul('ERP Plus').Focused := True;
+  Assert.IsFalse(FAgac.IleriVar, 'geriden yeni yere gitmek ileri dalını keser');
+  Assert.IsTrue(FAgac.Geri);
+  Assert.IsTrue(Bul('Finans').Focused);
+end;
+
+procedure TMenuTreeTests.Gecmis_YaprakYeniKayitDegil;
+begin
+  SayfaKur;
+  // Cari Kartı masaüstünde yok: Bul ilk eşleşeni, yani masaüstündeki kısayolu bulmaz.
+  Bul('Finans').Focused := True;
+  Bul('Tanımlar').Focused := True;
+  Bul('Cari Kartı').Focused := True;
+  Assert.IsTrue(FAgac.Geri);
+  Assert.IsTrue(Bul('Finans').Focused, 'Tanımlar içindeki yaprak Tanımlar''la aynı yer');
+end;
+
+procedure TMenuTreeTests.Gecmis_SilinenYerAtlanir;
+begin
+  SayfaKur;
+  FAgac.ItemOf(Bul('Genel')).Name := 'miGenel';
+  Bul('Finans').Focused := True;
+  Bul('Tanımlar').Focused := True;
+  Bul('Genel').Focused := True;
+  FAgac.ItemOf(Bul('Tanımlar')).Free;
+  Assert.IsTrue(FAgac.Geri);
+  Assert.IsTrue(Bul('Finans').Focused, 'silinen Tanımlar atlanır');
+  Assert.IsTrue(FAgac.Ileri);
+  Assert.IsTrue(Bul('Genel').Focused);
+end;
+
+procedure TMenuTreeTests.Gecmis_DugmelerVeAltOk;
+var
+  LGeri, LIleri: TcxButton;
+  LKey: Word;
+begin
+  SayfaKur;
+  LGeri := TcxButton.Create(FForm);
+  LGeri.Parent := FForm;
+  LIleri := TcxButton.Create(FForm);
+  LIleri.Parent := FForm;
+  FAgac.GeriDugmesi := LGeri;
+  FAgac.IleriDugmesi := LIleri;
+  Bul('Finans').Focused := True;
+  Bul('Tanımlar').Focused := True;
+  Assert.IsTrue(LGeri.Enabled);
+  Assert.IsFalse(LIleri.Enabled);
+  LGeri.Click;
+  Assert.IsTrue(Bul('Finans').Focused);
+  Assert.IsTrue(LIleri.Enabled);
+  LKey := VK_RIGHT;
+  FTree.OnKeyDown(FTree, LKey, [ssAlt]);
+  Assert.AreEqual(0, Integer(LKey), 'Alt+Sağ işlendi');
+  Assert.IsTrue(Bul('Tanımlar').Focused);
+  Assert.IsFalse(LIleri.Enabled);
+end;
+
+procedure TMenuTreeTests.Adres_AgacIleIkiYonluEslenir;
+var
+  LAdres: TdxBreadcrumbEdit;
+begin
+  SayfaKur;
+  LAdres := TdxBreadcrumbEdit.Create(FForm);
+  LAdres.Parent := FForm;
+  FAgac.Adres := LAdres;
+  Assert.AreEqual('ERP Plus', LAdres.Root.Name);
+  Assert.AreEqual(1, LAdres.Root.Count, 'yalnız adı olan grup: Genel adsız');
+  Bul('Cari Kartı').Focused := True;
+  Assert.AreEqual('miTanim', LAdres.Selected.Name, 'yaprak kendi grubunu gösterir');
+  Assert.AreEqual('Tanımlar', LAdres.Selected.DisplayName);
+  Assert.AreEqual('miFinans', LAdres.Selected.Parent.Name);
+  LAdres.Selected := LAdres.Selected.Parent;
+  Assert.IsTrue(Bul('Finans').Focused, 'adresten seçmek ağaçta seçer');
+  Assert.AreEqual('miFinans', FSayfa.PageKey);
+  LAdres.Selected := LAdres.Root;
+  Assert.IsTrue(Bul('ERP Plus').Focused);
+  Assert.IsTrue(FView.Visible);
+  Assert.IsTrue(FAgac.Geri, 'adresten gezinme de geçmişe yazılır');
+  Assert.IsTrue(Bul('Finans').Focused);
+end;
+
+procedure TMenuTreeTests.Adres_DoldurYenidenKurar;
+var
+  LAdres: TdxBreadcrumbEdit;
+begin
+  SayfaKur;
+  LAdres := TdxBreadcrumbEdit.Create(FForm);
+  LAdres.Parent := FForm;
+  FAgac.Adres := LAdres;
+  Bul('Tanımlar').Focused := True;
+  FAgac.ItemOf(Bul('Genel')).Name := 'miGenel';
+  FAgac.Doldur;
+  Assert.AreEqual(2, LAdres.Root.Count);
+  Assert.AreEqual('miTanim', LAdres.Selected.Name, 'seçim yeniden kurulan düğüme geçer');
+  FAgac.Adres := nil;
+  Assert.IsFalse(Assigned(LAdres.OnPathSelected), 'bırakınca olay geri verilir');
 end;
 
 initialization

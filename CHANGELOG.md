@@ -24,6 +24,15 @@ that break something else in the kit.
 
 ## [Unreleased]
 
+### Added — menü ağacında geri/ileri ve adres çubuğu
+
+- `TRadDeskMenuTree.Geri/Ileri/GeriVar/IleriVar`: Explorer gibi gezinme geçmişi (en çok 50). Kayıt gösterilen yer
+  (menü grubu ya da masaüstü) değişince yazılır; yaprak yeni kayıt değildir. Ağaçta Alt+Sol/Alt+Sağ.
+- `GeriDugmesi`/`IleriDugmesi` (`TcxButton`): tıklamayı ve `Enabled`'ı ağaç yönetir.
+- `Adres` (`TdxBreadcrumbEdit`): kök masaüstü, altında adı olan menü grupları; ağaçla iki yönlü eşlenir, adresten
+  gezinme de geçmişe yazılır, her `Doldur`'da yeniden kurulur.
+- Test: `rad.desktop.menutree.Tests` 6 yeni (30/30), Win32 ve Win64. RadKon Win32/Win64 derlendi.
+
 ### Added — ayara bağlı menü sayfaları
 
 - `TRadDeskMenuTree.Sayfa` (ikinci bir `TRADDesktopView`): ağaçta seçilen menü grubunun çocukları döşeme olarak

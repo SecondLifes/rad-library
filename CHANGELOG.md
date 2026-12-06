@@ -24,6 +24,12 @@ that break something else in the kit.
 
 ## [Unreleased]
 
+### Changed — menü sayfası masaüstünü her yerleşimde gizler
+
+- `TRadDeskMenuTree`, `Masaustu` ile `Sayfa`'nın `Visible`'ını artık `Parent`'larına bakmadan değiştirir. Eskiden
+  yalnız aynı `Parent`'ta değiştiriyordu: ERPPlus'ta sayfa `alClient` bir panele taşınınca panel masaüstünü örttü
+  ve masaüstü boş göründü. Test `Sayfa_AyriPaneldeDeMasaustuGizlenir` (31/31, Win32 ve Win64).
+
 ### Added — menü ağacında geri/ileri ve adres çubuğu
 
 - `TRadDeskMenuTree.Geri/Ileri/GeriVar/IleriVar`: Explorer gibi gezinme geçmişi (en çok 50). Kayıt gösterilen yer

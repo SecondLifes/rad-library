@@ -220,7 +220,8 @@ bileşeni ve `TRadCommandSource`. Masaüstü komutlarını `TRADDesktopView.Comm
   - Ayar: `TRadDeskSettings.MenuPages` (varsayılan açık, JSON `menuPages`), masaüstünün görünüm
     diyaloğunda. Kapalıysa ya da `Sayfa` yoksa ağaç bugünkü gibi davranır. Ayar masaüstünde durur, sayfalar
     onun görünüm ayarlarını kullanır; sayfadaki sağ tık menüsünde "Görünüm" yoktur.
-  - `Masaustu` ile `Sayfa` aynı `Parent`'taysa ağaç ikisinin `Visible`'ını değiştirir; değilse dokunmaz.
+  - Ağaç `Masaustu` ile `Sayfa`'nın `Visible`'ını her zaman değiştirir. Eskiden yalnız aynı `Parent`'ta
+    değiştiriyordu; ERPPlus'ta sayfa `alClient` bir panele taşınınca panel masaüstünü sessizce örttü (2026-12-06).
   - Katmanlar masaüstününkiyle aynıdır, anahtar `desktop\pages\<menü öğesinin Name'i>` altında:
     `base` şirket, `user.<kullanıcı>` kullanıcı. Kullanıcının eklediği, taşıdığı, sildiği döşeme kalır.
     Menüden üretilen döşemeler en alttaki katmandır (`MergeBase`, kimlik `page:<hedef>`): menüye yeni öğe
@@ -239,7 +240,7 @@ bileşeni ve `TRadCommandSource`. Masaüstü komutlarını `TRADDesktopView.Comm
   - Doğrulandı (`dxBreadcrumbEdit.pas`): `Selected := X` `OnPathSelected`'ı tetikler (`SetSelected` →
     `Changed([bcecSelection])` → `SelectionChanged`). Ağaçtan adrese eşleme `FSyncingAddress` ile korunur, yoksa
     ağaç ve adres birbirini çağırır.
-- **Testler:** `test/unit/rad.desktop.menutree.Tests.pas` (30), runner `RunMenuTreeTests`; yalnız
+- **Testler:** `test/unit/rad.desktop.menutree.Tests.pas` (31), runner `RunMenuTreeTests`; yalnız
   `rad.desktop` kullanır.
 
 ## Görünüm

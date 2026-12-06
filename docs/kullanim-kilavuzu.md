@@ -137,7 +137,8 @@ Desktop1.RegisterWidget(TRadDeskFuncWidget.Create('ciro', 'Günlük ciro', dsWid
     verin ve `MenuAgaci(...).Sayfa := DesktopView2;` yapın. Ağaçta grup seçilince çocukları bu görünümde döşeme olur:
     alt menü klasör (`dkPage`), komut kısayol. Klasör döşemesi açılınca ağaçta o menü seçilir. Yaprak seçilince üst
     grubunun sayfası açılır ve yaprağın döşemesi seçili gelir. Masaüstü düğümü masaüstünü geri getirir; ağaç iki
-    görünümün `Visible`'ını kendisi değiştirir (farklı `Parent`'ta dokunmaz).
+    görünümün `Visible`'ını kendisi değiştirir. İkisini aynı yere koyun (aynı panelde, ikisi de `alClient`);
+    `Parent`'ları farklı olsa da ağaç biri görünürken ötekini gizler.
   - Ayar `Layout.Settings.MenuPages` (varsayılan açık): masaüstünün görünüm diyaloğunda "Menü sayfaları". Kapalıysa
     ağaç sayfasız eski davranıştadır.
   - Sayfanın düzeni kullanıcıya özeldir ve masaüstününkiyle aynı çalışır (ekle, taşı, sil, "Düzeni sıfırla",

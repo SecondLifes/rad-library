@@ -101,6 +101,8 @@ type
     [Test]
     procedure Sayfa_SifirlaUreteniGeriGetirir;
     [Test]
+    procedure Sayfa_AyriPaneldeDeMasaustuGizlenir;
+    [Test]
     procedure Gecmis_GeriIleriVeYeniDal;
     [Test]
     procedure Gecmis_YaprakYeniKayitDegil;
@@ -118,6 +120,7 @@ implementation
 
 uses
   Winapi.Windows,
+  Vcl.ExtCtrls,
   System.SysUtils,
   System.IOUtils,
   dxCore;
@@ -566,6 +569,23 @@ begin
   Assert.IsTrue(FSayfa.RemoveItem(Doseme('menu:miFatura')));
   FSayfa.DoResetLayout;
   Assert.AreEqual('Tanımlar,Yurt İçi Satış Faturası', Dosemeler);
+end;
+
+procedure TMenuTreeTests.Sayfa_AyriPaneldeDeMasaustuGizlenir;
+var
+  LPanel: TWinControl;
+begin
+  SayfaKur;
+  // ERPPlus'taki hata: sayfa alClient bir panele taşınmış, masaüstü formda kalmıştı; panel masaüstünü örtüyordu.
+  LPanel := TPanel.Create(FForm);
+  LPanel.Parent := FForm;
+  FSayfa.Parent := LPanel;
+  Bul('Finans').Focused := True;
+  Assert.IsFalse(FView.Visible, 'farklı Parent''taki masaüstü de gizlenir');
+  Assert.IsTrue(FSayfa.Visible);
+  Bul('ERP Plus').Focused := True;
+  Assert.IsTrue(FView.Visible);
+  Assert.IsFalse(FSayfa.Visible);
 end;
 
 procedure TMenuTreeTests.Gecmis_GeriIleriVeYeniDal;

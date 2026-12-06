@@ -153,7 +153,7 @@ type
     /// <summary>Masaüstü düğümünün başlığı; boşsa Application.Title. Değiştirdikten sonra Doldur çağırın.</summary>
     property MasaustuBasligi: string read FDesktopCaption write FDesktopCaption;
     /// <summary>Menü sayfalarının görünümü (store'a eklenmez). Grup seçilince onun sayfası, masaüstü düğümü
-    /// seçilince masaüstü görünür; Masaustu ile aynı Parent'taysa ikisinin Visible'ı değişir.</summary>
+    /// seçilince masaüstü görünür; ağaç Masaustu ile Sayfa'nın Visible'ını değiştirir (Parent'ları ne olursa olsun).</summary>
     property Sayfa: TRADDesktopView read FPage write SetPage;
     /// <summary>Geçmişte bir önceki yere gider; silinmiş ya da süzmede gizli yer atlanır. Gidemezse False.</summary>
     function Geri: Boolean;
@@ -801,7 +801,8 @@ end;
 
 procedure TRadDeskMenuTree.ShowDesk(ADesk: Boolean);
 begin
-  if Assigned(FDesktop) and (FDesktop.Parent = FPage.Parent) then
+  // Parent'a bakılmaz: ayrı panele konan sayfa masaüstünü sessizce örtüyordu (ERPPlus, 2026-12-06).
+  if Assigned(FDesktop) then
   begin
     FDesktop.Visible := ADesk;
     FPage.Visible := not ADesk;

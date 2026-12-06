@@ -173,6 +173,7 @@ type
     FMenus: TObject;
     FOnExecute: TRadDeskExecuteEvent;
     FOnChange: TNotifyEvent;
+    FLayoutListeners: TList<TNotifyEvent>;
     FOnOpenDashboard: TRadDeskItemEvent;
     FOnConfirm: TRadDeskConfirmEvent;
     FOnContextMenu: TRadDeskMenuEvent;
@@ -244,7 +245,7 @@ type
     function AccentOf(AGroup: TRadDeskGroup): Cardinal;
     function GroupViewOf(AGroup: TRadDeskGroup; out AView: TRadDeskGroupView): Boolean;
     function TileIndexOf(const AItemId: string): Integer;
-    function ResolveItem(AItem: TRadDeskItem; out AInfo: TRadDeskCommandInfo): TRadDeskResolve;
+    procedure NotifyLayoutListeners;
     function ResolveFile(const APath: string; var AInfo: TRadDeskCommandInfo): TRadDeskResolve;
     function FileIcon(const ATile: TRadDeskTileView; out ASize: Integer): HICON;
     procedure SetAllowFiles(AValue: Boolean);
@@ -336,6 +337,11 @@ type
     procedure LoadState(const ADoc: IDocDict);
     /// <summary>Adds a widget kind that tiles can show; the clock is there from the start.</summary>
     procedure RegisterWidget(const AProvider: IRadDeskWidgetProvider);
+    /// <summary>AEvent runs after every layout change, including LoadState; OnChange stays the host's.</summary>
+    procedure AddLayoutListener(const AEvent: TNotifyEvent);
+    procedure RemoveLayoutListener(const AEvent: TNotifyEvent);
+    /// <summary>Caption, image and state of an item as its tile shows them (permission included).</summary>
+    function ResolveItem(AItem: TRadDeskItem; out AInfo: TRadDeskCommandInfo): TRadDeskResolve;
     /// <summary>Re-arranges and repaints after the layout was changed in code; raises OnChange.</summary>
     procedure Changed;
     /// <summary>Re-arranges and repaints without raising OnChange (data or permission changed).</summary>
@@ -781,6 +787,7 @@ begin
   FAllowFiles := True;
   FFiles := TRadDeskFiles.Create;
   FSelection := TList<string>.Create;
+  FLayoutListeners := TList<TNotifyEvent>.Create;
   FUndo := TList<RawUtf8>.Create;
   FRedo := TList<RawUtf8>.Create;
   FThemeKind := tkSkin;
@@ -826,6 +833,7 @@ begin
   FSelection.Free;
   FUndo.Free;
   FRedo.Free;
+  FreeAndNil(FLayoutListeners);
   inherited Destroy;
 end;
 
@@ -1183,6 +1191,28 @@ begin
   end;
   if Assigned(FOnChange) then
     FOnChange(Self);
+  NotifyLayoutListeners;
+end;
+
+procedure TRADDesktopView.AddLayoutListener(const AEvent: TNotifyEvent);
+begin
+  if Assigned(AEvent) and not FLayoutListeners.Contains(AEvent) then
+    FLayoutListeners.Add(AEvent);
+end;
+
+procedure TRADDesktopView.RemoveLayoutListener(const AEvent: TNotifyEvent);
+begin
+  if Assigned(FLayoutListeners) then
+    FLayoutListeners.Remove(AEvent);
+end;
+
+procedure TRADDesktopView.NotifyLayoutListeners;
+var
+  LEvent: TNotifyEvent;
+begin
+  // A copy: a listener may remove itself while being notified.
+  for LEvent in FLayoutListeners.ToArray do
+    LEvent(Self);
 end;
 
 procedure TRADDesktopView.BuildTheme;
@@ -3411,6 +3441,7 @@ begin
   RefreshAllWidgets;
   if FOldUser <> '' then
     FSaveTimer.Enabled := True;
+  NotifyLayoutListeners;
 end;
 
 procedure TRADDesktopView.SaveNow;

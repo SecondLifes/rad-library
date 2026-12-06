@@ -124,6 +124,15 @@ Desktop1.RegisterWidget(TRadDeskFuncWidget.Create('ciro', 'Günlük ciro', dsWid
   - Adı olan, etkin bir komut düğümü masaüstüne sürüklenebilir. Bırakılan yer bir kutu ya da klasörse kısayol oraya eklenir, boş yerse tek başına bir kısayol olur. Grup düğümü sürüklenmez; düğümler ağaç içinde yer değiştirmez.
   - `Bagla` ağacın `DragMode`'unu `dmAutomatic` yapar ve `OnBeginDragNode`/`OnStartDrag`'ı zincirler; `Coz` hepsini geri verir.
   - Kısayolun kimliği, görünümün `Commands`'ı üzerinden alınır. Ağacın menüsü `Commands.Sources`'ta değilse bırakma kabul edilmez.
+  - **Masaüstü ağaçta:** `MenuAgaci(...).Masaustu := DesktopView1;` ve `MasaustuBasligi := 'ERP Plus';` (boşsa
+    `Application.Title`). Masaüstü ilk kök düğüm olur. Kutular ve klasörler alt düğüm; kısayol, dosya ve pano
+    yaprak. Sıra ekrandaki yerdir: satır, sonra sütun. Widget, eksik ya da yetkisiz kısayol ve içi boş kalan grup
+    görünmez; hiçbir şey kalmazsa kök de görünmez.
+  - Masaüstü düğümü çift tıklama/Enter ile görünümün `ExecuteItem`'ı üzerinden çalışır (yetki ve `OnExecute`
+    dahil). Sürüklenmez; ağaca bırakma da yoktur, kısayol masaüstüne bırakılarak eklenir.
+  - Masaüstü değişince ve `LoadState`'te ağaç kendini yeniden kurar (`AddLayoutListener`, sıraya alınarak).
+    Başlığı değiştirdikten sonra `Doldur` çağırın.
+  - **Tuzak:** aynı adlı iki klasörün açık/kapalı durumu birlikte hatırlanır (anahtar başlık yoludur).
 - **Script widget'ları:** `TRadDeskScriptWidgets` (`rad.desktop.script`, RadScriptTms) kütüphane scriptlerini widget olarak yükler.
   - `Create`, ardından `Load(ScriptStore, Desktop1.Widgets)`.
   - Her `<Kod>_Yenile(W)` rutini `script:<Kod>` widget'ı olur.

@@ -10,7 +10,9 @@
    Enter öğenin Click'ini çağırır, eylemi varsa eylem çalışır; uygulamanın OnActionExecute sayacı
    bunu da sayar. Ağaç menü öğelerine işaret eder ama sahiplenmez: serbest kalan öğenin düğümü
    silinir, MDI birleştirmesi gibi menü değişikliklerinden sonra Doldur yeniden çağrılır.
-   Komut düğümü sürüklenebilir: TRADCommandDragObject taşır, TRADDesktopView bırakılınca kısayol yapar. *)
+   Komut düğümü sürüklenebilir: TRADCommandDragObject taşır, TRADDesktopView bırakılınca kısayol yapar.
+   Masaustu verilirse kullanıcının masaüstü ilk kök düğüm olur (MasaustuBasligi): kutular ve klasörler
+   alt düğüm, kısayol, dosya ve panolar yaprak; masaüstü değişince ağaç kendini yeniden kurar. *)
 
 interface
 
@@ -22,7 +24,9 @@ uses
   Vcl.Menus,
   Vcl.ImgList,
   cxTL,
-  rad.commands;
+  rad.commands,
+  rad.desktop.core,
+  rad.desktop.view;
 
 type
   TRadDeskMenuTree = class(TComponent)
@@ -39,6 +43,21 @@ type
     FOldDragMode: TDragMode;
     FOldBeginDrag: TcxTreeListNodeChangingEvent;
     FOldStartDrag: TStartDragEvent;
+    FDesktop: TRADDesktopView;
+    FDesktopCaption: string;
+    FDeskNodes: TDictionary<TcxTreeListNode, string>;
+    FPendingDesk: string;
+    procedure SetDesktop(AValue: TRADDesktopView);
+    procedure DesktopChanged(Sender: TObject);
+    procedure QueueRefresh;
+    procedure RefreshDesktop;
+    procedure AddDesktop;
+    procedure AddDeskItems(AParent: TcxTreeListNode; AGroup: TRadDeskGroup);
+    function AddDeskNode(AParent: TcxTreeListNode; const ACaption, AItemId: string): TcxTreeListNode;
+    procedure DropDeskNode(ANode: TcxTreeListNode);
+    function DeskItemOf(ANode: TcxTreeListNode): TRadDeskItem;
+    procedure RunDesk(const AItemId: string);
+    class function ScreenOrder(ALayout: TRadDeskLayout): TArray<TRadDeskGroup>; static;
     procedure Track(AItem: TMenuItem);
     procedure UntrackAll;
     procedure AddItems(AParent: TcxTreeListNode; AMenuItem: TMenuItem);
@@ -85,12 +104,20 @@ type
     property Menu: TMenu read FMenu;
     /// <summary>Etkin süzme, katlanmış haliyle; süzme yoksa boş.</summary>
     property Filter: string read FFilter;
+    /// <summary>Kullanıcının masaüstü: verilince ilk kök düğüm olarak ağaçta görünür ve değiştikçe ağaç
+    /// yeniden kurulur. Ağaçtan çalıştırma görünümün ExecuteItem'ıdır (yetki ve OnExecute dahil).</summary>
+    property Masaustu: TRADDesktopView read FDesktop write SetDesktop;
+    /// <summary>Masaüstü düğümünün başlığı; boşsa Application.Title. Değiştirdikten sonra Doldur çağırın.</summary>
+    property MasaustuBasligi: string read FDesktopCaption write FDesktopCaption;
   end;
 
 implementation
 
 uses
   Winapi.Windows,
+  System.Generics.Defaults,
+  Vcl.Forms,
+  rad.desktop.commands,
   rad.search.match;
 
 const
@@ -103,12 +130,16 @@ begin
   inherited Create(AOwner);
   FItems := TList<TMenuItem>.Create;
   FExpanded := TList<string>.Create;
+  FDeskNodes := TDictionary<TcxTreeListNode, string>.Create;
 end;
 
 destructor TRadDeskMenuTree.Destroy;
 begin
   TThread.RemoveQueuedEvents(RunPending);
+  TThread.RemoveQueuedEvents(RefreshDesktop);
+  SetDesktop(nil);
   Coz;
+  FreeAndNil(FDeskNodes);
   FreeAndNil(FExpanded);
   FreeAndNil(FItems);
   inherited Destroy;
@@ -156,6 +187,8 @@ end;
 procedure TRadDeskMenuTree.Coz;
 begin
   FPending := nil;
+  FPendingDesk := '';
+  FDeskNodes.Clear;
   UntrackAll;
   if Assigned(FTree) then
   begin
@@ -198,6 +231,12 @@ begin
   end
   else if AComponent = FMenu then
     Coz
+  else if AComponent = FDesktop then
+  begin
+    // Görünüm yok ediliyor: alanları serbest, dinleyicisinden çıkmaya çalışılmaz.
+    FDesktop := nil;
+    QueueRefresh;
+  end
   else if (AComponent is TMenuItem) and Assigned(FItems) and (FItems.Remove(TMenuItem(AComponent)) >= 0) then
   begin
     if FPending = AComponent then
@@ -365,10 +404,13 @@ begin
   FTree.BeginUpdate;
   try
     FPending := nil;
+    FPendingDesk := '';
+    FDeskNodes.Clear;
     // DFM'deki sütun SortOrder'ı (ERPPlus'ta soAscending'di) düğümleri alfabetik dizip menü sırasını bozuyordu.
     FTree.ClearSorting;
     FTree.Clear;
     UntrackAll;
+    AddDesktop;
     AddItems(FTree.Root, FMenu.Items);
     ApplyView;
     FocusKey(LFocus);
@@ -473,7 +515,11 @@ end;
 function TRadDeskMenuTree.Calistir(ANode: TcxTreeListNode): Boolean;
 var
   LItem: TMenuItem;
+  LDesk: TRadDeskItem;
 begin
+  LDesk := DeskItemOf(ANode);
+  if Assigned(LDesk) then
+    Exit(ANode.Enabled and FDesktop.ExecuteItem(LDesk));
   LItem := ItemOf(ANode);
   Result := Assigned(LItem) and LItem.Enabled and TRadCommandSource.IsCommand(LItem);
   if Result then
@@ -492,8 +538,13 @@ begin
     Exit;
   end;
   FPending := ItemOf(ANode);
+  FPendingDesk := '';
   if not Assigned(FPending) then
-    Exit;
+  begin
+    if not Assigned(DeskItemOf(ANode)) then
+      Exit;
+    FPendingDesk := FDeskNodes[ANode];
+  end;
   // Fare/klavye işlenişi bittikten sonra çalışır; açılan form odağı ağaca geri kaptırmaz.
   LRun := RunPending;
   TThread.ForceQueue(nil, LRun);
@@ -506,6 +557,8 @@ var
 begin
   LItem := FPending;
   FPending := nil;
+  if FPendingDesk <> '' then
+    RunDesk(FPendingDesk);
   if not Assigned(LItem) then
     Exit;
   for LNode in Nodes do
@@ -514,6 +567,155 @@ begin
       Calistir(LNode);
       Exit;
     end;
+end;
+
+procedure TRadDeskMenuTree.RunDesk(const AItemId: string);
+var
+  LNode: TcxTreeListNode;
+  LId: string;
+begin
+  FPendingDesk := '';
+  for LNode in Nodes do
+    if FDeskNodes.TryGetValue(LNode, LId) and (LId = AItemId) then
+    begin
+      Calistir(LNode);
+      Exit;
+    end;
+end;
+
+procedure TRadDeskMenuTree.SetDesktop(AValue: TRADDesktopView);
+var
+  LRoot: TcxTreeListNode;
+begin
+  if AValue = FDesktop then
+    Exit;
+  if Assigned(FDesktop) then
+  begin
+    FDesktop.RemoveLayoutListener(DesktopChanged);
+    FDesktop.RemoveFreeNotification(Self);
+  end;
+  FDesktop := AValue;
+  if Assigned(FDesktop) then
+  begin
+    FDesktop.FreeNotification(Self);
+    FDesktop.AddLayoutListener(DesktopChanged);
+  end;
+  if not FFilled or (csDestroying in ComponentState) then
+    Exit;
+  Doldur;
+  // Doldur açık düğümleri önceki ağaçtan geri getirir; yeni bağlanan masaüstü orada yoktu, açık başlasın.
+  LRoot := FTree.Root.getFirstChild;
+  if Assigned(LRoot) and FDeskNodes.ContainsKey(LRoot) then
+    LRoot.Expanded := True;
+end;
+
+procedure TRadDeskMenuTree.DesktopChanged(Sender: TObject);
+begin
+  QueueRefresh;
+end;
+
+procedure TRadDeskMenuTree.QueueRefresh;
+var
+  LRun: TThreadMethod;
+begin
+  if not FFilled or (csDestroying in ComponentState) then
+    Exit;
+  // Sıraya alınır: masaüstüne bırakma anında ağaç sürüklemenin kaynağıdır, düğümleri silinmemeli.
+  TThread.RemoveQueuedEvents(RefreshDesktop);
+  LRun := RefreshDesktop;
+  TThread.ForceQueue(nil, LRun);
+end;
+
+procedure TRadDeskMenuTree.RefreshDesktop;
+begin
+  if FFilled then
+    Doldur;
+end;
+
+class function TRadDeskMenuTree.ScreenOrder(ALayout: TRadDeskLayout): TArray<TRadDeskGroup>;
+begin
+  Result := ALayout.Groups.ToArray;
+  TArray.Sort<TRadDeskGroup>(Result, TComparer<TRadDeskGroup>.Construct(
+    function(const A, B: TRadDeskGroup): Integer
+    begin
+      Result := A.Row - B.Row;
+      if Result = 0 then
+        Result := A.Col - B.Col;
+    end));
+end;
+
+function TRadDeskMenuTree.AddDeskNode(AParent: TcxTreeListNode; const ACaption, AItemId: string): TcxTreeListNode;
+begin
+  Result := AParent.AddChild;
+  Result.Texts[0] := ACaption;
+  FDeskNodes.Add(Result, AItemId);
+end;
+
+procedure TRadDeskMenuTree.DropDeskNode(ANode: TcxTreeListNode);
+begin
+  FDeskNodes.Remove(ANode);
+  ANode.Delete;
+end;
+
+procedure TRadDeskMenuTree.AddDesktop;
+var
+  LRoot, LNode: TcxTreeListNode;
+  LGroup: TRadDeskGroup;
+begin
+  if not Assigned(FDesktop) then
+    Exit;
+  if FDesktopCaption <> '' then
+    LRoot := AddDeskNode(FTree.Root, FDesktopCaption, '')
+  else
+    LRoot := AddDeskNode(FTree.Root, Application.Title, '');
+  for LGroup in ScreenOrder(FDesktop.Layout) do
+    if LGroup.Style = gsIcon then
+      AddDeskItems(LRoot, LGroup)
+    else
+    begin
+      LNode := AddDeskNode(LRoot, LGroup.Title, '');
+      AddDeskItems(LNode, LGroup);
+      if LNode.Count = 0 then
+        DropDeskNode(LNode);
+    end;
+  if LRoot.Count = 0 then
+    DropDeskNode(LRoot);
+end;
+
+procedure TRadDeskMenuTree.AddDeskItems(AParent: TcxTreeListNode; AGroup: TRadDeskGroup);
+var
+  LItem: TRadDeskItem;
+  LInfo: TRadDeskCommandInfo;
+  LNode: TcxTreeListNode;
+begin
+  for LItem in AGroup.Items do
+  begin
+    // Widget ağaçta anlamsız; eksik ya da yetkisiz kısayol çalıştırılamaz.
+    if (LItem.Kind = dkWidget) or (FDesktop.ResolveItem(LItem, LInfo) <> crOk) then
+      Continue;
+    LNode := AddDeskNode(AParent, LInfo.Caption, LItem.Id);
+    LNode.Enabled := LInfo.Enabled;
+    // Dosya ve pano simgesi ağacın listesinde yok; kısayolun simgesi menününkiyle aynı sıradadır.
+    if LItem.Kind = dkShortcut then
+    begin
+      LNode.ImageIndex := LInfo.ImageIndex;
+      LNode.SelectedIndex := LInfo.ImageIndex;
+    end;
+  end;
+end;
+
+function TRadDeskMenuTree.DeskItemOf(ANode: TcxTreeListNode): TRadDeskItem;
+var
+  LId: string;
+  LGroup: TRadDeskGroup;
+  LIndex: Integer;
+begin
+  Result := nil;
+  if not Assigned(FDesktop) or not Assigned(ANode) or not FDeskNodes.TryGetValue(ANode, LId) or (LId = '') then
+    Exit;
+  LGroup := FDesktop.Layout.GroupOfItem(LId, LIndex);
+  if Assigned(LGroup) then
+    Result := LGroup.Items[LIndex];
 end;
 
 procedure TRadDeskMenuTree.TreeDblClick(Sender: TObject);

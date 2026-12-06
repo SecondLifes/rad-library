@@ -24,6 +24,19 @@ that break something else in the kit.
 
 ## [Unreleased]
 
+### Added — menü ağacında kullanıcının masaüstü
+
+- `TRadDeskMenuTree.Masaustu` (`TRADDesktopView`) verilince masaüstü ağacın ilk kök düğümü olur; başlığı
+  `MasaustuBasligi` (boşsa `Application.Title`). Kutu ve klasörler alt düğüm, kısayol, dosya ve panolar yaprak;
+  sıra ekrandaki yerdir (satır, sonra sütun). Widget, eksik ve yetkisiz kısayol, boş grup gösterilmez.
+  Çift tıklama ya da Enter `ExecuteItem` ile çalıştırır.
+- `TRADDesktopView.AddLayoutListener/RemoveLayoutListener`: her düzen değişikliğinde ve `LoadState`'te haber
+  verir; ağaç bununla kendini yeniden kurar (sıraya alınarak: bırakma anında ağaç sürüklemenin kaynağıdır).
+  `ResolveItem` artık public.
+- Ağaca bırakma yok: `OnDragOver` atanınca `TcxTreeListController.DragDrop`, kaynağı ağacın kendisi olan
+  sürükleme nesnesinde düğümü ağaç içinde taşıyor (cxTL.pas kaynağından). Masaüstüne bırakma aynen sürüyor.
+- Test: `rad.desktop.menutree.Tests` 5 yeni (17/17 Win32 ve Win64).
+
 ### Added — grid satırlarını koşula göre seçme
 
 - `help.Dev`: `TcxCustomGridTableViewhelper._Sec(AKosul: TFunc<TcxCustomGridRecord, Boolean>)` koşulu tutan veri

@@ -7,6 +7,7 @@ interface
 
 uses
   System.Classes,
+  System.Types,
   Vcl.Controls,
   Vcl.Forms,
   Vcl.Menus,
@@ -23,7 +24,13 @@ type
     FMenu: TMainMenu;
     FAgac: TRadDeskMenuTree;
     FTik: Integer;
+    FView: TRADDesktopView;
+    FCmds: TRADCommands;
+    FYasak: string;
     procedure Tikla(Sender: TObject);
+    procedure Izin(Sender: TObject; const AId: string; var AAllowed: Boolean);
+    procedure MasaustuKur;
+    function Cocuklar(AParent: TcxTreeListNode): string;
     function Ekle(AParent: TMenuItem; const ACaption: string; ATiklanir: Boolean = True): TMenuItem;
     function Bul(const ACaption: string): TcxTreeListNode;
     function Kokler: string;
@@ -56,6 +63,16 @@ type
     procedure Coz_SuruklemeAyariniGeriVerir;
     [Test]
     procedure Doldur_SiraliSutundaBileMenuSirasi;
+    [Test]
+    procedure Masaustu_IlkKokDugumKonumSirasiyla;
+    [Test]
+    procedure Masaustu_YetkisizKisayolVeBosGrupGorunmez;
+    [Test]
+    procedure Masaustu_CalistirKisayoluCalistirir;
+    [Test]
+    procedure Masaustu_DuzenDegisinceAgacYenilenir;
+    [Test]
+    procedure Masaustu_GorunumSilininceKokKalkar;
   end;
 
 implementation
@@ -87,12 +104,22 @@ begin
     Result := Result.GetNext;
 end;
 
+procedure TMenuTreeTests.Izin(Sender: TObject; const AId: string; var AAllowed: Boolean);
+begin
+  AAllowed := AId <> FYasak;
+end;
+
 function TMenuTreeTests.Kokler: string;
+begin
+  Result := Cocuklar(FTree.Root);
+end;
+
+function TMenuTreeTests.Cocuklar(AParent: TcxTreeListNode): string;
 var
   LNode: TcxTreeListNode;
 begin
   Result := '';
-  LNode := FTree.Root.getFirstChild;
+  LNode := AParent.getFirstChild;
   while Assigned(LNode) do
   begin
     if Result <> '' then
@@ -107,6 +134,9 @@ var
   LFinans, LTanim, LBos, LGenel: TMenuItem;
 begin
   FTik := 0;
+  FYasak := '';
+  FView := nil;
+  FCmds := nil;
   FForm := TForm.CreateNew(nil);
   FTree := TcxTreeList.Create(FForm);
   FTree.Parent := FForm;
@@ -261,6 +291,80 @@ begin
   Assert.AreEqual('Kasa Kartı', LTanim.getFirstChild.Texts[0], 'menüdeki ilk öğe ilk sırada');
   Assert.AreEqual('Cari Kartı', LTanim.getFirstChild.getNextSibling.Texts[0]);
   Assert.IsFalse(FTree.OptionsBehavior.Sorting, 'kullanıcı başlıktan sıralayamaz');
+end;
+
+procedure TMenuTreeTests.MasaustuKur;
+var
+  G: TRadDeskGroup;
+begin
+  FAgac.ItemOf(Bul('Kasa Kartı')).Name := 'miKasa';
+  FAgac.ItemOf(Bul('Yurt İçi Satış Faturası')).Name := 'miFatura';
+  FCmds := TRADCommands.Create(FForm);
+  FCmds.Sources.Add.Menu := FMenu;
+  FCmds.OnAllow := Izin;
+  FView := TRADDesktopView.Create(FForm);
+  FView.Parent := FForm;
+  FView.Commands := FCmds;
+  // Ağaçta sıra ekrandaki yerdir (satır, sonra sütun), düzendeki sıra değil.
+  G := FView.Layout.AddGroup('Araçlar', gsFolder);
+  G.Row := 3;
+  G.Items.Add(TRadDeskItem.Create(dkWidget, 'clock'));
+  G := FView.Layout.AddGroup('Hızlı', gsBox);
+  G.Col := 8;
+  G.Items.Add(TRadDeskItem.Create(dkShortcut, 'menu:miKasa'));
+  FView.AddLooseShortcuts(['menu:miFatura'], Point(0, 0));
+  FAgac.MasaustuBasligi := 'ERP Plus';
+  FAgac.Masaustu := FView;
+end;
+
+procedure TMenuTreeTests.Masaustu_IlkKokDugumKonumSirasiyla;
+begin
+  MasaustuKur;
+  Assert.AreEqual('ERP Plus,Finans,Genel', Kokler);
+  // Tek başına kısayol doğrudan kökte, kutu klasör olur; yalnız widget'lı klasör görünmez.
+  Assert.AreEqual('Yurt İçi Satış Faturası,Hızlı', Cocuklar(Bul('ERP Plus')));
+  Assert.AreEqual('Kasa Kartı', Cocuklar(Bul('Hızlı')));
+  Assert.IsTrue(Bul('ERP Plus').Expanded, 'ilk kurulumda kök açık');
+end;
+
+procedure TMenuTreeTests.Masaustu_YetkisizKisayolVeBosGrupGorunmez;
+begin
+  MasaustuKur;
+  FYasak := 'menu:miKasa';
+  FAgac.Doldur;
+  Assert.AreEqual('Yurt İçi Satış Faturası', Cocuklar(Bul('ERP Plus')));
+end;
+
+procedure TMenuTreeTests.Masaustu_CalistirKisayoluCalistirir;
+var
+  LNode: TcxTreeListNode;
+begin
+  MasaustuKur;
+  LNode := Bul('ERP Plus').getFirstChild;
+  Assert.IsNull(FAgac.ItemOf(LNode), 'masaüstü düğümü menü öğesi değildir');
+  Assert.IsFalse(FAgac.CanDrag(LNode), 'masaüstü düğümü masaüstüne yeniden sürüklenmez');
+  Assert.IsTrue(FAgac.Calistir(LNode));
+  Assert.AreEqual(1, FTik);
+  Assert.IsFalse(FAgac.Calistir(Bul('ERP Plus')), 'kök çalışmaz');
+end;
+
+procedure TMenuTreeTests.Masaustu_DuzenDegisinceAgacYenilenir;
+begin
+  MasaustuKur;
+  FView.AddLooseShortcuts(['menu:miKasa'], Point(0, 10));
+  // Yenileme sıraya alınır: bırakma anında ağaç sürüklemenin kaynağı olabilir.
+  Assert.AreEqual('Yurt İçi Satış Faturası,Hızlı', Cocuklar(Bul('ERP Plus')));
+  CheckSynchronize;
+  Assert.AreEqual('Yurt İçi Satış Faturası,Hızlı,Kasa Kartı', Cocuklar(Bul('ERP Plus')));
+end;
+
+procedure TMenuTreeTests.Masaustu_GorunumSilininceKokKalkar;
+begin
+  MasaustuKur;
+  FreeAndNil(FView);
+  Assert.IsNull(FAgac.Masaustu);
+  CheckSynchronize;
+  Assert.AreEqual('Finans,Genel', Kokler);
 end;
 
 initialization

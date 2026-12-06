@@ -202,7 +202,19 @@ bileşeni ve `TRadCommandSource`. Masaüstü komutlarını `TRADDesktopView.Comm
 - **Neden form tabanında değil:** ağaç bir kez, ana (MDI üst) formda kurulur. Formların ortak
   tabanına (`TRadFormBase`, `base.form`) konsaydı her alt form kendi ağacını taşırdı; ERPPlus alt
   formlarının ana menüsü yok.
-- **Testler:** `test/unit/rad.desktop.menutree.Tests.pas` (9), runner `RunMenuTreeTests`; yalnız
+- **Masaüstü düğümü (2026-12-06):** `Masaustu` verilince kullanıcının masaüstü ilk kök düğümdür, başlığı
+  `MasaustuBasligi` (ERPPlus "ERP Plus" verir; boşsa `Application.Title`). Ağaç, masaüstünü tek favori yeri
+  yapar: ayrı bir Favoriler düğümü bu yüzden yok (kullanıcı kararı).
+  - Kutu/klasör alt düğüm, `gsIcon` grubunun öğesi doğrudan kökte yaprak. Sıra (satır, sütun).
+  - Öğe görünümün `ResolveItem`'ıyla çözülür; `crOk` olmayan ve widget atlanır. Çalıştırma `ExecuteItem`.
+  - Düğüm → öğe eşlemesi öğe kimliğiyle tutulur (`TRadDeskItem` düzen değişince serbest kalır).
+  - Yenileme `AddLayoutListener` ile, `ForceQueue`'ya alınarak: masaüstüne bırakma anında ağaç sürüklemenin
+    kaynağıdır ve düğümleri o an silinmemeli. `LoadState` de dinleyicileri çağırır (`OnChange` çağırmaz).
+  - Ağaca bırakma yok: `OnDragOver` atanınca DevExpress düğüm taşımayı açıyor ve `TcxTreeListController.DragDrop`
+    `TBaseDragControlObject.Control = TreeList` olan nesnede düğümü taşıyor (cxTL.pas).
+  - Sonraki aşama (yapılmadı): ayara bağlı menü sayfaları; her menünün kendi düzeni şirket ve kullanıcı
+    katmanında.
+- **Testler:** `test/unit/rad.desktop.menutree.Tests.pas` (17), runner `RunMenuTreeTests`; yalnız
   `rad.desktop` kullanır.
 
 ## Görünüm

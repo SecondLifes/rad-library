@@ -24,6 +24,13 @@ that break something else in the kit.
 
 ## [Unreleased]
 
+### Fixed — farenin geri tuşu "Range check error" veriyordu
+
+- `WM_APPCOMMAND`'ın komutu `HiWord(Message.LParam)` yerine `Message.LParamHi` ile okunur. Fareden gelen mesajda
+  üst sözcüğün 15. biti (FAPPCOMMAND_MOUSE) açık, `LParam` Win32'de negatif; `{$R+}` ile derlenen ERPPlus'ta
+  `HiWord`'ün `DWORD` parametresine geçerken `ERangeError` atıyordu. Testler artık gerçek fare değerini ($8001)
+  gönderir; önce kırmızıydı. Tuzak `.agents/rules/delphi-conventions.md`'ye eklendi.
+
 ### Fixed — menü sayfası değişince erişim ihlali
 
 - `TRADDesktopView.Reloaded` fare altındaki döşemeyi sıfırlar. Sayfa yeniden kurulunca (menü grubu değişince) eski

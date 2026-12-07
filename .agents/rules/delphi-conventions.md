@@ -364,6 +364,9 @@ failed on every paint, and a widget timer failed on every tick once the due time
 
 - Ticks: use `TThread.GetTickCount64` and compare (`LDue > LNow`); never subtract `GetTickCount` values.
 - Intended wraparound: compute in `UInt64` and mask (`Cardinal((UInt64(X) * K + C) and $FFFFFFFF)`).
+- Message words: read `Message.LParamHi`/`LParamLo` (and `WParam...`), never `HiWord(Message.LParam)`. A mouse
+  `WM_APPCOMMAND` sets bit 15 of the high word, `LParam` is negative on Win32 and passing it to `HiWord(DWORD)`
+  raised `ERangeError` in ERPPlus on every mouse back-button press (2026-12-07).
 - Tests build with `-$Q+ -$R+` (`src/test/scratch/rad_desktop/build_and_run.bat`), so a library
   test sees what the host sees.
 - A VCL test sets `Application.OnException` and asserts nothing was recorded. Otherwise an

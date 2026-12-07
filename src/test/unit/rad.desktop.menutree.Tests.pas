@@ -688,6 +688,9 @@ end;
 
 const
   CAltDown = $20000000; // WM_SYSKEYDOWN lParam: bit 29, Alt basılı
+  // Gerçek fare: HIWORD = FAPPCOMMAND_MOUSE ($8000) or komut; lParam Win32'de negatif olur.
+  CMouseBack = $8001;
+  CMouseForward = $8002;
 
 procedure TMenuTreeTests.Geri_GorunumTuslariVeFareTusu;
 begin
@@ -701,11 +704,11 @@ begin
   Bul('Tanımlar').Focused := True;
   FSayfa.Perform(WM_SYSKEYDOWN, VK_UP, CAltDown);
   Assert.IsTrue(Bul('Finans').Focused, 'sayfada Alt+Yukarı');
-  Assert.AreEqual(1, Integer(FSayfa.Perform(WM_APPCOMMAND, 0, MakeLParam(0, 1))), 'fare geri tuşu işlendi');
+  Assert.AreEqual(1, Integer(FSayfa.Perform(WM_APPCOMMAND, 0, MakeLParam(0, CMouseBack))), 'fare geri tuşu işlendi');
   Assert.IsTrue(Bul('ERP Plus').Focused, 'sayfada fare geri tuşu');
-  Assert.AreEqual(0, Integer(FView.Perform(WM_APPCOMMAND, 0, MakeLParam(0, 2))), 'ileri tuşu işlenmez');
+  Assert.AreEqual(0, Integer(FView.Perform(WM_APPCOMMAND, 0, MakeLParam(0, CMouseForward))), 'ileri tuşu işlenmez');
   Bul('Tanımlar').Focused := True;
-  Assert.AreEqual(1, Integer(FTree.Perform(WM_APPCOMMAND, 0, MakeLParam(0, 1))));
+  Assert.AreEqual(1, Integer(FTree.Perform(WM_APPCOMMAND, 0, MakeLParam(0, CMouseBack))));
   Assert.IsTrue(Bul('Finans').Focused, 'ağaçta fare geri tuşu');
   FAgac.Coz;
   Assert.AreNotEqual(Pointer(FAgac), TMethod(FTree.WindowProc).Data, 'Coz kancayı geri verir');

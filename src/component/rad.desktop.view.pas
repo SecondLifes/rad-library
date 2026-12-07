@@ -923,7 +923,8 @@ procedure TRADDesktopView.WMAppCommand(var Message: TMessage);
 const
   CBrowserBackward = 1;
 begin
-  if ((HiWord(Message.LParam) and not $F000) = CBrowserBackward) and Back then
+  // LParamHi, not HiWord(LParam): the mouse sets bit 15, LParam goes negative and HiWord's DWORD fails {$R+}.
+  if ((Message.LParamHi and not $F000) = CBrowserBackward) and Back then
     Message.Result := 1
   else
     inherited;

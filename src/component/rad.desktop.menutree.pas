@@ -919,7 +919,8 @@ procedure TRadDeskMenuTree.TreeWndProc(var Message: TMessage);
 const
   CBrowserBackward = 1;
 begin
-  if (Message.Msg = WM_APPCOMMAND) and ((HiWord(Message.LParam) and not $F000) = CBrowserBackward) then
+  // LParamHi, not HiWord(LParam): the mouse sets bit 15, LParam goes negative and HiWord's DWORD fails {$R+}.
+  if (Message.Msg = WM_APPCOMMAND) and ((Message.LParamHi and not $F000) = CBrowserBackward) then
   begin
     Geri;
     Message.Result := 1;

@@ -148,23 +148,19 @@ Desktop1.RegisterWidget(TRadDeskFuncWidget.Create('ciro', 'Günlük ciro', dsWid
     `TRadAppStorage.Default` kullanılır, `Loaded`'daki "store yok" uyarısı bu görünüm için beklenir). Adı olmayan
     grup ve komut sayfada yer almaz. Sayfanın görünüm ayarı masaüstününkidir; sayfada "Görünüm" menüsü yoktur.
     Kayıt `SaveDelayMs` gecikmesiyle yazılır; bekleyen kayıt görünüm yok edilirken (form kapanınca) yazılır.
-  - **Geri/ileri:** ağaç gezinme geçmişi tutar (en çok 50). Kayıt gösterilen yer değişince yazılır: menü grubu
-    (`Name`'i) ya da masaüstü. Yaprak seçmek kendi grubuyla aynı yerdir, yeni kayıt değildir. `Geri`/`Ileri`
-    (`Boolean`: gidebildi mi), `GeriVar`/`IleriVar`. Geriden yeni yere gitmek ileri dalını keser. Silinmiş ya da
-    süzmede gizli yer atlanır, silinmiş olan geçmişten düşer. `Yukari` gösterilen yerin üst grubuna, en üstte
-    masaüstüne gider (masaüstündeyse `False`).
-  - **Tuşlar (Explorer gibi):** Alt+Sol ve Backspace geri, Alt+Sağ ileri, Alt+Yukarı üst grup; farenin geri/ileri
-    yan tuşları da geri/ileri. Ağaçta da, `Masaustu` ve `Sayfa` görünümlerinde de çalışır: ağaç görünümlerin
-    `OnNavigate`'ini kendine bağlar, ağacın `WindowProc`'una kanca takar (`Coz` geri verir). Görünümden gidilince
-    gizlenen görünümdeki odak gösterilene geçer.
-  - **Düğmeler:** DFM'ye iki `TcxButton` koyun, `GeriDugmesi := btnGeri; IleriDugmesi := btnIleri;` yapın.
-    `OnClick`'lerini ve `Enabled`'larını ağaç yönetir; düğmeye kendi `OnClick`'inizi yazmayın.
+  - **Geri:** `Geri` gösterilen yerin (menü grubu; yaprakta kendi grubu) ağaçtaki üst menüsüne, en üstte masaüstüne
+    gider; masaüstündeyse ya da gidemezse `False`. `GeriVar`: üst yer var mı. Geçmiş tutulmaz, ileri yoktur.
+  - **Tuşlar:** Backspace, Alt+Sol, Alt+Yukarı ve farenin geri tuşu `Geri`'dir. Ağaçta da, `Masaustu` ve `Sayfa`
+    görünümlerinde de çalışır: ağaç görünümlerin `OnBack`'ini kendine bağlar, ağacın `WindowProc`'una kanca takar
+    (`Coz` geri verir). Görünümden gidilince gizlenen görünümdeki odak gösterilene geçer.
+  - **Düğme:** DFM'ye bir `TcxButton` koyun, `GeriDugmesi := btnGeri;` yapın. `OnClick`'ini ve `Enabled`'ını ağaç
+    yönetir; düğmeye kendi `OnClick`'inizi yazmayın.
   - **Adres çubuğu:** DFM'ye bir `TdxBreadcrumbEdit` koyun (`Properties.Images` ağacınkiyle aynı liste,
     `Properties.PathEditor.Enabled = False` önerilir: yol düğüm adlarıyla yazılır, kullanıcı için anlamsız) ve
     `Adres := dxBreadcrumbEdit1;` yapın. Kök masaüstüdür (`MasaustuBasligi`), altında adı olan menü grupları
-    (görünen ad başlık). Ağaçta seçilen yer adreste, adreste seçilen yer ağaçta seçilir ve geçmişe yazılır.
+    (görünen ad başlık). Ağaçta seçilen yer adreste, adreste seçilen yer ağaçta seçilir.
     Adres her `Doldur`'da yeniden kurulur; `OnPathSelected` zincirlenir, `Adres := nil` geri verir.
-  - **Tuzaklar:** adı olmayan grup adreste ve geçmişte yoktur (alt grupları da). Adres yetkili tam menüyü gösterir;
+  - **Tuzaklar:** adı olmayan grup adreste yoktur (alt grupları da), `Geri` onu atlar. Adres yetkili tam menüyü gösterir;
     süzme sırasında gizli bir yer seçilirse ağaç yerinde kalır.
 - **Script widget'ları:** `TRadDeskScriptWidgets` (`rad.desktop.script`, RadScriptTms) kütüphane scriptlerini widget olarak yükler.
   - `Create`, ardından `Load(ScriptStore, Desktop1.Widgets)`.
@@ -187,7 +183,7 @@ Desktop1.RegisterWidget(TRadDeskFuncWidget.Create('ciro', 'Günlük ciro', dsWid
 | `OnExecute(Sender, Item, var Handled)` | | Kısayolu (dosya kısayolu dahil) kendiniz çalıştırmak için. |
 | `OnOpenDashboard(Sender, Item)` | | Dashboard kutucuğu açılınca. |
 | `OnChange`, `OnConfirm`, `OnContextMenu` | | Düzen değişince, onay sorulacakken, sağ tıkta. |
-| `OnNavigate(Sender, Direction)` | | Alt+Sol/Sağ/Yukarı, Backspace ya da fare yan tuşu (`dnBack`/`dnForward`/`dnUp`). Atanmamışsa tuş görünümde kalır. Menü ağacı kendisi atar. |
+| `OnBack(Sender)` | | Backspace, Alt+Sol, Alt+Yukarı ya da farenin geri tuşu. Atanmamışsa tuş görünümde kalır. Menü ağacı kendisi atar. |
 
 Koddan kullanılan metotlar:
 - Grup ve kutucuk ekleme: `NewGroup`, `AddShortcuts(Grup, Kimlikler)`, `AddLooseShortcuts`, `AddFiles(Grup, Yollar)`, `AddLooseFiles(Yollar, Hücre)`, `AddWidget`, `AddDashboard`.

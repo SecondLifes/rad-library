@@ -24,6 +24,21 @@ that break something else in the kit.
 
 ## [Unreleased]
 
+### Fixed — menü sayfası değişince erişim ihlali
+
+- `TRADDesktopView.Reloaded` fare altındaki döşemeyi sıfırlar. Sayfa yeniden kurulunca (menü grubu değişince) eski
+  döşemeler serbest kalıyor, fare altı onlardan birini göstermeye devam ediyordu; sonraki boyama ERPPlus'ta
+  "Access violation ... Read of address FFFFFFFF" verdi (map: `System.@UStrEqual`). Test
+  `Sayfa_YenidenKurulunceFareAltiSifirlanir` önce kırmızı.
+
+### Changed — Geri artık üst menüye gider; gezinme geçmişi ve İleri kaldırıldı
+
+- Kullanıcı kararı: `TRadDeskMenuTree.Geri` gösterilen yerin ağaçtaki üst menüsüne, en üstte masaüstüne gider.
+  `Ileri`, `IleriVar`, `Yukari`, `IleriDugmesi` ve geçmiş kaldırıldı; `GeriVar` "üst yer var mı" demek.
+- `TRADDesktopView.OnNavigate`/`TRadDeskNavigation` yerine `OnBack: TNotifyEvent` (Backspace, Alt+Sol, Alt+Yukarı,
+  farenin geri tuşu). Hepsi yayımlanmamış sürümdeydi.
+- Test: `rad.desktop.menutree.Tests` 33/33, `RunDesktopTests` 44/44, `RunDesktopVclTests` 89/89; Win32 ve Win64.
+
 ### Fixed — menü sayfasının son düzenlemesi kapanışta kayboluyordu
 
 - `TRADDesktopView` yok edilirken bekleyen sayfa kaydını yazar. Sayfa görünümünün form store'u yok; `SaveDelayMs`

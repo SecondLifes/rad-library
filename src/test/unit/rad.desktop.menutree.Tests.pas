@@ -105,17 +105,15 @@ type
     [Test]
     procedure Sayfa_KapanistaBekleyenKayitYazilir;
     [Test]
-    procedure Gecmis_GeriIleriVeYeniDal;
+    procedure Sayfa_YenidenKurulunceFareAltiSifirlanir;
     [Test]
-    procedure Gecmis_YaprakYeniKayitDegil;
+    procedure Geri_UstMenuyeVeMasaustuneGider;
     [Test]
-    procedure Gecmis_SilinenYerAtlanir;
+    procedure Geri_YapraktaGrubununUstune;
     [Test]
-    procedure Gecmis_DugmelerVeAltOk;
+    procedure Geri_DugmeVeAgacTuslari;
     [Test]
-    procedure Gezinme_GorunumdenTuslarVeYanTuslar;
-    [Test]
-    procedure Gezinme_AgactaBackspaceYanTusVeYukari;
+    procedure Geri_GorunumTuslariVeFareTusu;
     [Test]
     procedure Adres_AgacIleIkiYonluEslenir;
     [Test]
@@ -609,119 +607,106 @@ begin
   Assert.IsTrue(TFile.Exists(LDosya), 'form kapanırken bekleyen sayfa kaydı yazılır');
 end;
 
-procedure TMenuTreeTests.Gecmis_GeriIleriVeYeniDal;
+procedure TMenuTreeTests.Sayfa_YenidenKurulunceFareAltiSifirlanir;
+var
+  X, Y: Integer;
 begin
   SayfaKur;
   Bul('Finans').Focused := True;
+  // Fareyi bir döşemenin üstüne getir: ipucu döşemenin başlığı olur.
+  Y := 0;
+  while (FSayfa.Hint = '') and (Y < 300) do
+  begin
+    X := 0;
+    while (FSayfa.Hint = '') and (X < 400) do
+    begin
+      FSayfa.Perform(WM_MOUSEMOVE, 0, MakeLParam(X, Y));
+      Inc(X, 8);
+    end;
+    Inc(Y, 8);
+  end;
+  Assert.AreNotEqual('', FSayfa.Hint, 'fare bir döşemenin üstünde');
+  // Sayfa yeniden kurulunca o döşeme serbest kalır; fare altı ona işaret ederse boyama erişim ihlali verir
+  // (ERPPlus, 2026-12-07: System.@UStrEqual, Read of address FFFFFFFF).
   Bul('Tanımlar').Focused := True;
-  Assert.IsTrue(FAgac.Geri);
-  Assert.IsTrue(Bul('Finans').Focused);
-  Assert.AreEqual('miFinans', FSayfa.PageKey, 'geri gitmek sayfayı da geri getirir');
-  Assert.IsTrue(FAgac.IleriVar);
-  Assert.IsTrue(FAgac.Ileri);
-  Assert.IsTrue(Bul('Tanımlar').Focused);
-  Assert.IsFalse(FAgac.IleriVar);
-  FAgac.Geri;
-  Bul('ERP Plus').Focused := True;
-  Assert.IsFalse(FAgac.IleriVar, 'geriden yeni yere gitmek ileri dalını keser');
-  Assert.IsTrue(FAgac.Geri);
-  Assert.IsTrue(Bul('Finans').Focused);
+  Assert.AreEqual('', FSayfa.Hint, 'yeniden kurulunca fare altı sıfırlanır');
 end;
 
-procedure TMenuTreeTests.Gecmis_YaprakYeniKayitDegil;
+procedure TMenuTreeTests.Geri_UstMenuyeVeMasaustuneGider;
+begin
+  SayfaKur;
+  Bul('Tanımlar').Focused := True;
+  Assert.IsTrue(FAgac.GeriVar);
+  Assert.IsTrue(FAgac.Geri);
+  Assert.IsTrue(Bul('Finans').Focused, 'Tanımlar''ın üstü Finans');
+  Assert.AreEqual('miFinans', FSayfa.PageKey, 'sayfa da üst menünün');
+  Assert.IsTrue(FAgac.Geri);
+  Assert.IsTrue(Bul('ERP Plus').Focused, 'en üstte masaüstü');
+  Assert.IsTrue(FView.Visible);
+  Assert.IsFalse(FAgac.GeriVar);
+  Assert.IsFalse(FAgac.Geri, 'masaüstünün üstü yok');
+end;
+
+procedure TMenuTreeTests.Geri_YapraktaGrubununUstune;
 begin
   SayfaKur;
   // Cari Kartı masaüstünde yok: Bul ilk eşleşeni, yani masaüstündeki kısayolu bulmaz.
-  Bul('Finans').Focused := True;
-  Bul('Tanımlar').Focused := True;
   Bul('Cari Kartı').Focused := True;
   Assert.IsTrue(FAgac.Geri);
-  Assert.IsTrue(Bul('Finans').Focused, 'Tanımlar içindeki yaprak Tanımlar''la aynı yer');
+  Assert.IsTrue(Bul('Finans').Focused, 'yaprağın yeri grubu: Tanımlar''ın üstü Finans');
 end;
 
-procedure TMenuTreeTests.Gecmis_SilinenYerAtlanir;
-begin
-  SayfaKur;
-  FAgac.ItemOf(Bul('Genel')).Name := 'miGenel';
-  Bul('Finans').Focused := True;
-  Bul('Tanımlar').Focused := True;
-  Bul('Genel').Focused := True;
-  FAgac.ItemOf(Bul('Tanımlar')).Free;
-  Assert.IsTrue(FAgac.Geri);
-  Assert.IsTrue(Bul('Finans').Focused, 'silinen Tanımlar atlanır');
-  Assert.IsTrue(FAgac.Ileri);
-  Assert.IsTrue(Bul('Genel').Focused);
-end;
-
-procedure TMenuTreeTests.Gecmis_DugmelerVeAltOk;
+procedure TMenuTreeTests.Geri_DugmeVeAgacTuslari;
 var
-  LGeri, LIleri: TcxButton;
+  LGeri: TcxButton;
   LKey: Word;
 begin
   SayfaKur;
   LGeri := TcxButton.Create(FForm);
   LGeri.Parent := FForm;
-  LIleri := TcxButton.Create(FForm);
-  LIleri.Parent := FForm;
   FAgac.GeriDugmesi := LGeri;
-  FAgac.IleriDugmesi := LIleri;
-  Bul('Finans').Focused := True;
   Bul('Tanımlar').Focused := True;
   Assert.IsTrue(LGeri.Enabled);
-  Assert.IsFalse(LIleri.Enabled);
   LGeri.Click;
   Assert.IsTrue(Bul('Finans').Focused);
-  Assert.IsTrue(LIleri.Enabled);
+  LKey := VK_LEFT;
+  FTree.OnKeyDown(FTree, LKey, [ssAlt]);
+  Assert.AreEqual(0, Integer(LKey), 'Alt+Sol işlendi');
+  Assert.IsTrue(Bul('ERP Plus').Focused);
+  Assert.IsFalse(LGeri.Enabled, 'masaüstünde geri yok');
+  Bul('Tanımlar').Focused := True;
+  LKey := VK_BACK;
+  FTree.OnKeyDown(FTree, LKey, []);
+  Assert.IsTrue(Bul('Finans').Focused, 'Backspace');
+  LKey := VK_UP;
+  FTree.OnKeyDown(FTree, LKey, [ssAlt]);
+  Assert.IsTrue(Bul('ERP Plus').Focused, 'Alt+Yukarı');
   LKey := VK_RIGHT;
   FTree.OnKeyDown(FTree, LKey, [ssAlt]);
-  Assert.AreEqual(0, Integer(LKey), 'Alt+Sağ işlendi');
-  Assert.IsTrue(Bul('Tanımlar').Focused);
-  Assert.IsFalse(LIleri.Enabled);
+  Assert.AreEqual(Integer(VK_RIGHT), Integer(LKey), 'ileri yok: Alt+Sağ ağaçta kalır');
 end;
 
 const
   CAltDown = $20000000; // WM_SYSKEYDOWN lParam: bit 29, Alt basılı
 
-procedure TMenuTreeTests.Gezinme_GorunumdenTuslarVeYanTuslar;
+procedure TMenuTreeTests.Geri_GorunumTuslariVeFareTusu;
 begin
   SayfaKur;
-  Bul('Finans').Focused := True;
-  Bul('Tanımlar').Focused := True;
+  Bul('Cari Kartı').Focused := True;
   FSayfa.Perform(WM_KEYDOWN, VK_BACK, 0);
-  Assert.IsTrue(Bul('Finans').Focused, 'Backspace geri gider');
-  FSayfa.Perform(WM_SYSKEYDOWN, VK_RIGHT, CAltDown);
-  Assert.IsTrue(Bul('Tanımlar').Focused, 'Alt+Sağ ileri gider');
-  Assert.AreEqual(1, Integer(FSayfa.Perform(WM_APPCOMMAND, 0, MakeLParam(0, 1))), 'yan tuş işlendi');
-  Assert.IsTrue(Bul('Finans').Focused, 'fare geri tuşu');
-  FSayfa.Perform(WM_APPCOMMAND, 0, MakeLParam(0, 2));
-  Assert.IsTrue(Bul('Tanımlar').Focused, 'fare ileri tuşu');
+  Assert.IsTrue(Bul('Finans').Focused, 'sayfada Backspace');
+  Bul('Tanımlar').Focused := True;
+  FSayfa.Perform(WM_SYSKEYDOWN, VK_LEFT, CAltDown);
+  Assert.IsTrue(Bul('Finans').Focused, 'sayfada Alt+Sol');
+  Bul('Tanımlar').Focused := True;
   FSayfa.Perform(WM_SYSKEYDOWN, VK_UP, CAltDown);
-  Assert.IsTrue(Bul('Finans').Focused, 'Alt+Yukarı üst grup');
-  FSayfa.Perform(WM_SYSKEYDOWN, VK_UP, CAltDown);
-  Assert.IsTrue(Bul('ERP Plus').Focused, 'en üstte masaüstü');
-  Assert.IsTrue(FView.Visible);
-  FView.Perform(WM_KEYDOWN, VK_BACK, 0);
-  Assert.IsTrue(Bul('Finans').Focused, 'masaüstü görünümünden de geri');
-end;
-
-procedure TMenuTreeTests.Gezinme_AgactaBackspaceYanTusVeYukari;
-var
-  LKey: Word;
-begin
-  SayfaKur;
-  Bul('Finans').Focused := True;
+  Assert.IsTrue(Bul('Finans').Focused, 'sayfada Alt+Yukarı');
+  Assert.AreEqual(1, Integer(FSayfa.Perform(WM_APPCOMMAND, 0, MakeLParam(0, 1))), 'fare geri tuşu işlendi');
+  Assert.IsTrue(Bul('ERP Plus').Focused, 'sayfada fare geri tuşu');
+  Assert.AreEqual(0, Integer(FView.Perform(WM_APPCOMMAND, 0, MakeLParam(0, 2))), 'ileri tuşu işlenmez');
   Bul('Tanımlar').Focused := True;
   Assert.AreEqual(1, Integer(FTree.Perform(WM_APPCOMMAND, 0, MakeLParam(0, 1))));
   Assert.IsTrue(Bul('Finans').Focused, 'ağaçta fare geri tuşu');
-  LKey := VK_BACK;
-  FTree.OnKeyDown(FTree, LKey, []);
-  Assert.AreEqual(0, Integer(LKey));
-  Assert.IsTrue(Bul('ERP Plus').Focused, 'ağaçta Backspace geri');
-  Bul('Cari Kartı').Focused := True;
-  Assert.IsTrue(FAgac.Yukari);
-  Assert.IsTrue(Bul('Finans').Focused, 'yaprağın yeri grubu: Tanımlar''ın üstü Finans');
-  Bul('ERP Plus').Focused := True;
-  Assert.IsFalse(FAgac.Yukari, 'masaüstünün üstü yok');
   FAgac.Coz;
   Assert.AreNotEqual(Pointer(FAgac), TMethod(FTree.WindowProc).Data, 'Coz kancayı geri verir');
 end;
@@ -746,8 +731,6 @@ begin
   LAdres.Selected := LAdres.Root;
   Assert.IsTrue(Bul('ERP Plus').Focused);
   Assert.IsTrue(FView.Visible);
-  Assert.IsTrue(FAgac.Geri, 'adresten gezinme de geçmişe yazılır');
-  Assert.IsTrue(Bul('Finans').Focused);
 end;
 
 procedure TMenuTreeTests.Adres_DoldurYenidenKurar;

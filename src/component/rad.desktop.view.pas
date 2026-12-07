@@ -64,8 +64,6 @@ type
   end;
 
   TRadDeskItemEvent = procedure(Sender: TObject; AItem: TRadDeskItem) of object;
-  TRadDeskNavigation = (dnBack, dnForward, dnUp);
-  TRadDeskNavigateEvent = procedure(Sender: TObject; ADirection: TRadDeskNavigation) of object;
   TRadDeskExecuteEvent = procedure(Sender: TObject; AItem: TRadDeskItem; var AHandled: Boolean) of object;
   TRadDeskConfirmEvent = procedure(Sender: TObject; const AMessage: string; var AConfirmed: Boolean) of object;
   TRadDeskMenuEvent = procedure(Sender: TObject; const AHit: TRadDeskHit; const AScreenPoint: TPoint;
@@ -178,7 +176,7 @@ type
     FLayoutListeners: TList<TNotifyEvent>;
     FOnOpenDashboard: TRadDeskItemEvent;
     FOnOpenPage: TRadDeskItemEvent;
-    FOnNavigate: TRadDeskNavigateEvent;
+    FOnBack: TNotifyEvent;
     FPageKey: string;
     FPageBase: TRadDeskLayout;
     FOnConfirm: TRadDeskConfirmEvent;
@@ -188,8 +186,8 @@ type
     procedure MergePage;
     procedure SavePage;
     procedure FreeViewObjects;
-    function Navigate(ADirection: TRadDeskNavigation): Boolean;
-    function NavigationKey(AKey: Word; AShift: TShiftState): Boolean;
+    function Back: Boolean;
+    function BackKey(AKey: Word; AShift: TShiftState): Boolean;
     procedure Reloaded;
     function DeskStorage: TRadAppStorage;
     procedure SkipOldProperty(AReader: TReader);
@@ -493,8 +491,8 @@ type
     property OnOpenDashboard: TRadDeskItemEvent read FOnOpenDashboard write FOnOpenDashboard;
     /// <summary>A menu page tile (dkPage) was opened; TRadDeskMenuTree sets it on its Sayfa.</summary>
     property OnOpenPage: TRadDeskItemEvent read FOnOpenPage write FOnOpenPage;
-    /// <summary>Back/forward/up asked by Alt+arrows, Backspace or the mouse side buttons; TRadDeskMenuTree sets it.</summary>
-    property OnNavigate: TRadDeskNavigateEvent read FOnNavigate write FOnNavigate;
+    /// <summary>Back asked by Backspace, Alt+Left, Alt+Up or the mouse back button; TRadDeskMenuTree sets it.</summary>
+    property OnBack: TNotifyEvent read FOnBack write FOnBack;
     property OnConfirm: TRadDeskConfirmEvent read FOnConfirm write FOnConfirm;
     /// <summary>Set AHandled to replace the built-in menus.</summary>
     property OnContextMenu: TRadDeskMenuEvent read FOnContextMenu write FOnContextMenu;
@@ -920,17 +918,12 @@ begin
   Rebuild;
 end;
 
-// Mouse side buttons arrive as APPCOMMAND_BROWSER_BACKWARD/FORWARD; the VCL handles neither.
+// The mouse back button arrives as APPCOMMAND_BROWSER_BACKWARD; the VCL does not handle it.
 procedure TRADDesktopView.WMAppCommand(var Message: TMessage);
 const
   CBrowserBackward = 1;
-  CBrowserForward = 2;
-var
-  LCommand: Word;
 begin
-  LCommand := HiWord(Message.LParam) and not $F000;
-  if ((LCommand = CBrowserBackward) and Navigate(dnBack))
-    or ((LCommand = CBrowserForward) and Navigate(dnForward)) then
+  if ((HiWord(Message.LParam) and not $F000) = CBrowserBackward) and Back then
     Message.Result := 1
   else
     inherited;
@@ -3505,6 +3498,9 @@ end;
 
 procedure TRADDesktopView.Reloaded;
 begin
+  // The old layout's items are freed: a hover still pointing at one fails on the next paint (ERPPlus AV).
+  FHot := TRadDeskHit.None;
+  UpdateHint;
   CloseFolder;
   FSelection.Clear;
   ClearUndo;
@@ -3830,7 +3826,7 @@ var
   LItem: TRadDeskItem;
 begin
   inherited KeyDown(Key, Shift);
-  if NavigationKey(Key, Shift) then
+  if BackKey(Key, Shift) then
   begin
     Key := 0;
     Exit;
@@ -3864,26 +3860,18 @@ begin
   Key := 0;
 end;
 
-// Explorer keys: Alt+Left/Right/Up and Backspace; True when OnNavigate took one.
-function TRADDesktopView.NavigationKey(AKey: Word; AShift: TShiftState): Boolean;
+// Backspace, Alt+Left, Alt+Up; True when OnBack took it.
+function TRADDesktopView.BackKey(AKey: Word; AShift: TShiftState): Boolean;
 begin
-  if (AShift = [ssAlt]) and (AKey = VK_LEFT) then
-    Result := Navigate(dnBack)
-  else if (AShift = [ssAlt]) and (AKey = VK_RIGHT) then
-    Result := Navigate(dnForward)
-  else if (AShift = [ssAlt]) and (AKey = VK_UP) then
-    Result := Navigate(dnUp)
-  else if (AShift = []) and (AKey = VK_BACK) then
-    Result := Navigate(dnBack)
-  else
-    Result := False;
+  Result := (((AShift = []) and (AKey = VK_BACK)) or
+    ((AShift = [ssAlt]) and ((AKey = VK_LEFT) or (AKey = VK_UP)))) and Back;
 end;
 
-function TRADDesktopView.Navigate(ADirection: TRadDeskNavigation): Boolean;
+function TRADDesktopView.Back: Boolean;
 begin
-  Result := Assigned(FOnNavigate);
+  Result := Assigned(FOnBack);
   if Result then
-    FOnNavigate(Self, ADirection);
+    FOnBack(Self);
 end;
 
 // Ctrl+Z, Ctrl+Y (also Ctrl+Shift+Z), Ctrl+A; True when the key was one of them.

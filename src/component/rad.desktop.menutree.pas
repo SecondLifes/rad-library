@@ -15,9 +15,8 @@
    alt düğüm, kısayol, dosya ve panolar yaprak; masaüstü değişince ağaç kendini yeniden kurar.
    Sayfa verilirse seçilen menü grubunun çocukları o görünümde döşeme olur (alt menü klasör, komut kısayol);
    klasör döşemesi açılınca ağaçta o menü seçilir. Masaustu.Layout.Settings.MenuPages kapalıysa sayfa yok.
-   Gezinme geçmişi Explorer'daki gibidir: kayıt gösterilen yer (menü grubu ya da masaüstü) değişince yazılır,
-   yaprak seçmek yeni kayıt değildir. Geri/Ileri, Alt+Sol/Sağ, Backspace, farenin yan tuşları ve
-   GeriDugmesi/IleriDugmesi onu gezer (ağaçta da, iki görünümde de); Yukari ve Alt+Yukarı üst gruba çıkar.
+   Geri gösterilen yerin (menü grubu; yaprakta kendi grubu) üst menüsüne, en üstte masaüstüne gider. GeriDugmesi,
+   Backspace, Alt+Sol, Alt+Yukarı ve farenin geri tuşu onu çağırır (ağaçta da, iki görünümde de). Geçmiş tutulmaz.
    Adres verilirse breadcrumb adı olan menü gruplarından kurulur (kök masaüstü) ve ağaçla iki yönlü eşlenir. *)
 
 interface
@@ -60,28 +59,20 @@ type
     FPendingPage: string;
     FOldFocused: TcxTreeListFocusedNodeChangedEvent;
     FFilling: Boolean;
-    FHistory: TList<string>;
-    FHistoryIndex: Integer;
-    FNavigating: Boolean;
     FAddress: TdxBreadcrumbEdit;
     FOldPathSelected: TNotifyEvent;
     FCrumbs: TDictionary<string, TdxBreadcrumbEditNode>;
     FSyncingAddress: Boolean;
     FBack: TcxButton;
-    FForward: TcxButton;
     FOldTreeProc: TWndMethod;
     function DeskCaption: string;
     procedure TreeWndProc(var Message: TMessage);
-    procedure ViewNavigate(Sender: TObject; ADirection: TRadDeskNavigation);
     function TryLocation(ANode: TcxTreeListNode; out AKey: string): Boolean;
     function FocusLocation(const AKey: string): Boolean;
-    procedure RememberFocused;
-    function Go(AStep: Integer): Boolean;
     procedure UpdateButtons;
     procedure BindButton(var AField: TcxButton; AValue: TcxButton);
     procedure SetBack(AValue: TcxButton);
-    procedure SetForward(AValue: TcxButton);
-    procedure ButtonClick(Sender: TObject);
+    procedure BackClick(Sender: TObject);
     procedure SetAddress(AValue: TdxBreadcrumbEdit);
     procedure FillAddress;
     procedure AddCrumbs(ACrumb: TdxBreadcrumbEditNode; ANode: TcxTreeListNode);
@@ -160,19 +151,14 @@ type
     /// <summary>Menü sayfalarının görünümü (store'a eklenmez). Grup seçilince onun sayfası, masaüstü düğümü
     /// seçilince masaüstü görünür; ağaç Masaustu ile Sayfa'nın Visible'ını değiştirir (Parent'ları ne olursa olsun).</summary>
     property Sayfa: TRADDesktopView read FPage write SetPage;
-    /// <summary>Geçmişte bir önceki yere gider; silinmiş ya da süzmede gizli yer atlanır. Gidemezse False.</summary>
+    /// <summary>Gösterilen yerin üst menüsüne, en üstte masaüstüne gider. Masaüstündeyse ya da gidemezse False.</summary>
     function Geri: Boolean;
-    /// <summary>Geri'nin tersi.</summary>
-    function Ileri: Boolean;
+    /// <summary>Geri gidilecek bir üst yer var mı (gösterilen yer masaüstü değil).</summary>
     function GeriVar: Boolean;
-    function IleriVar: Boolean;
-    /// <summary>Gösterilen yerin üst menü grubuna, en üstte masaüstüne gider. Masaüstündeyse False.</summary>
-    function Yukari: Boolean;
     /// <summary>Adres çubuğu: ağaç onun düğümlerini Doldur'da kurar ve OnPathSelected'ı zincirler.</summary>
     property Adres: TdxBreadcrumbEdit read FAddress write SetAddress;
     /// <summary>Geri düğmesi: OnClick'ini ve Enabled'ını ağaç yönetir.</summary>
     property GeriDugmesi: TcxButton read FBack write SetBack;
-    property IleriDugmesi: TcxButton read FForward write SetForward;
   end;
 
 implementation
@@ -186,7 +172,6 @@ uses
 
 const
   CKeySeparator = #31;
-  CHistoryMax = 50;
 
 { TRadDeskMenuTree }
 
@@ -196,8 +181,6 @@ begin
   FItems := TList<TMenuItem>.Create;
   FExpanded := TList<string>.Create;
   FDeskNodes := TDictionary<TcxTreeListNode, string>.Create;
-  FHistory := TList<string>.Create;
-  FHistoryIndex := -1;
   FCrumbs := TDictionary<string, TdxBreadcrumbEditNode>.Create;
 end;
 
@@ -207,13 +190,11 @@ begin
   TThread.RemoveQueuedEvents(RefreshDesktop);
   TThread.RemoveQueuedEvents(FocusPending);
   SetBack(nil);
-  SetForward(nil);
   SetAddress(nil);
   SetPage(nil);
   SetDesktop(nil);
   Coz;
   FreeAndNil(FCrumbs);
-  FreeAndNil(FHistory);
   FreeAndNil(FDeskNodes);
   FreeAndNil(FExpanded);
   FreeAndNil(FItems);
@@ -301,8 +282,6 @@ begin
   FFilter := '';
   FExpanded.Clear;
   FCrumbs.Clear;
-  FHistory.Clear;
-  FHistoryIndex := -1;
   UpdateButtons;
 end;
 
@@ -336,8 +315,6 @@ begin
   end
   else if AComponent = FBack then
     FBack := nil
-  else if AComponent = FForward then
-    FForward := nil
   else if (AComponent is TMenuItem) and Assigned(FItems) and (FItems.Remove(TMenuItem(AComponent)) >= 0) then
   begin
     if FPending = AComponent then
@@ -523,8 +500,7 @@ begin
   FFilled := True;
   SyncPage(True);
   FillAddress;
-  if FHistory.Count = 0 then
-    RememberFocused;
+  UpdateButtons;
 end;
 
 procedure TRadDeskMenuTree.ApplyView;
@@ -700,14 +676,14 @@ begin
   begin
     FDesktop.RemoveLayoutListener(DesktopChanged);
     FDesktop.RemoveFreeNotification(Self);
-    FDesktop.OnNavigate := nil;
+    FDesktop.OnBack := nil;
   end;
   FDesktop := AValue;
   if Assigned(FDesktop) then
   begin
     FDesktop.FreeNotification(Self);
     FDesktop.AddLayoutListener(DesktopChanged);
-    FDesktop.OnNavigate := ViewNavigate;
+    FDesktop.OnBack := BackClick;
   end;
   if not FFilled or (csDestroying in ComponentState) then
     Exit;
@@ -725,7 +701,7 @@ begin
   if Assigned(FPage) then
   begin
     FPage.OnOpenPage := nil;
-    FPage.OnNavigate := nil;
+    FPage.OnBack := nil;
     FPage.RemoveFreeNotification(Self);
   end;
   FPage := AValue;
@@ -733,7 +709,7 @@ begin
   begin
     FPage.FreeNotification(Self);
     FPage.OnOpenPage := PageOpen;
-    FPage.OnNavigate := ViewNavigate;
+    FPage.OnBack := BackClick;
   end;
   if FFilled and not (csDestroying in ComponentState) then
     SyncPage(True);
@@ -867,8 +843,7 @@ begin
   if FFilling then
     Exit;
   SyncAddress;
-  if not FNavigating then
-    RememberFocused;
+  UpdateButtons;
 end;
 
 function TRadDeskMenuTree.DeskCaption: string;
@@ -921,62 +896,7 @@ begin
   end;
 end;
 
-procedure TRadDeskMenuTree.RememberFocused;
-var
-  LKey: string;
-begin
-  if not Assigned(FTree) or not TryLocation(FTree.FocusedNode, LKey) then
-    Exit;
-  if (FHistoryIndex >= 0) and (FHistory[FHistoryIndex] = LKey) then
-    Exit;
-  // Geride bir yerden yeni yere gitmek ileri dalını keser (Explorer gibi).
-  FHistory.Count := FHistoryIndex + 1;
-  FHistory.Add(LKey);
-  if FHistory.Count > CHistoryMax then
-    FHistory.Delete(0);
-  FHistoryIndex := FHistory.Count - 1;
-  UpdateButtons;
-end;
-
-function TRadDeskMenuTree.Go(AStep: Integer): Boolean;
-var
-  I: Integer;
-begin
-  Result := False;
-  FNavigating := True;
-  try
-    I := FHistoryIndex + AStep;
-    while not Result and (I >= 0) and (I < FHistory.Count) do
-      if FocusLocation(FHistory[I]) then
-      begin
-        FHistoryIndex := I;
-        Result := True;
-      end
-      else
-      begin
-        // Yetkisi kalkmış ya da adı değişmiş yer geçmişten düşer.
-        FHistory.Delete(I);
-        if I < FHistoryIndex then
-          Dec(FHistoryIndex);
-        I := FHistoryIndex + AStep;
-      end;
-  finally
-    FNavigating := False;
-  end;
-  UpdateButtons;
-end;
-
 function TRadDeskMenuTree.Geri: Boolean;
-begin
-  Result := Go(-1);
-end;
-
-function TRadDeskMenuTree.Ileri: Boolean;
-begin
-  Result := Go(1);
-end;
-
-function TRadDeskMenuTree.Yukari: Boolean;
 var
   LNode: TcxTreeListNode;
   LKey: string;
@@ -995,54 +915,30 @@ begin
     Result := FocusLocation(ItemOf(LNode).Name);
 end;
 
-procedure TRadDeskMenuTree.ViewNavigate(Sender: TObject; ADirection: TRadDeskNavigation);
-begin
-  case ADirection of
-    dnBack: Geri;
-    dnForward: Ileri;
-    dnUp: Yukari;
-  end;
-end;
-
 procedure TRadDeskMenuTree.TreeWndProc(var Message: TMessage);
 const
   CBrowserBackward = 1;
-  CBrowserForward = 2;
-var
-  LCommand: Word;
 begin
-  if Message.Msg = WM_APPCOMMAND then
+  if (Message.Msg = WM_APPCOMMAND) and ((HiWord(Message.LParam) and not $F000) = CBrowserBackward) then
   begin
-    LCommand := HiWord(Message.LParam) and not $F000;
-    if (LCommand = CBrowserBackward) or (LCommand = CBrowserForward) then
-    begin
-      if LCommand = CBrowserBackward then
-        Geri
-      else
-        Ileri;
-      Message.Result := 1;
-      Exit;
-    end;
+    Geri;
+    Message.Result := 1;
+    Exit;
   end;
   FOldTreeProc(Message);
 end;
 
 function TRadDeskMenuTree.GeriVar: Boolean;
+var
+  LKey: string;
 begin
-  Result := FHistoryIndex > 0;
-end;
-
-function TRadDeskMenuTree.IleriVar: Boolean;
-begin
-  Result := FHistoryIndex < FHistory.Count - 1;
+  Result := Assigned(FTree) and TryLocation(FTree.FocusedNode, LKey) and (LKey <> '');
 end;
 
 procedure TRadDeskMenuTree.UpdateButtons;
 begin
   if Assigned(FBack) then
     FBack.Enabled := GeriVar;
-  if Assigned(FForward) then
-    FForward.Enabled := IleriVar;
 end;
 
 procedure TRadDeskMenuTree.BindButton(var AField: TcxButton; AValue: TcxButton);
@@ -1058,7 +954,7 @@ begin
   if Assigned(AField) then
   begin
     AField.FreeNotification(Self);
-    AField.OnClick := ButtonClick;
+    AField.OnClick := BackClick;
   end;
   UpdateButtons;
 end;
@@ -1068,17 +964,10 @@ begin
   BindButton(FBack, AValue);
 end;
 
-procedure TRadDeskMenuTree.SetForward(AValue: TcxButton);
+// Geri düğmesi ve görünümlerin OnBack'i.
+procedure TRadDeskMenuTree.BackClick(Sender: TObject);
 begin
-  BindButton(FForward, AValue);
-end;
-
-procedure TRadDeskMenuTree.ButtonClick(Sender: TObject);
-begin
-  if Sender = FBack then
-    Geri
-  else
-    Ileri;
+  Geri;
 end;
 
 procedure TRadDeskMenuTree.SetAddress(AValue: TdxBreadcrumbEdit);
@@ -1303,15 +1192,9 @@ begin
     Activate(FTree.FocusedNode);
     Key := 0;
   end
-  else if ((Shift = [ssAlt]) and ((Key = VK_LEFT) or (Key = VK_RIGHT) or (Key = VK_UP)))
-    or ((Shift = []) and (Key = VK_BACK)) then
+  else if ((Shift = [ssAlt]) and ((Key = VK_LEFT) or (Key = VK_UP))) or ((Shift = []) and (Key = VK_BACK)) then
   begin
-    if Key = VK_RIGHT then
-      Ileri
-    else if Key = VK_UP then
-      Yukari
-    else
-      Geri;
+    Geri;
     Key := 0;
   end;
 end;

@@ -231,15 +231,16 @@ bileşeni ve `TRadCommandSource`. Masaüstü komutlarını `TRADDesktopView.Comm
     yetkiyle yapılır.
   - `Sayfa`'yı `TRadPropertiesStore.Items`'a eklemeyin: durumu `ShowPage` yükler, kaydı `SaveNow` yazar.
     Depo store'dan bulunamazsa `TRadAppStorage.Default`'tur.
-- **Geri/ileri ve adres çubuğu (2026-12-06):** "yer" menü grubunun `Name`'i ya da masaüstüdür (`''`); yaprak kendi
-  grubudur, adsız grup yer değildir. Geçmiş odak değişiminde yazılır (en çok 50); `Geri`/`Ileri` sırasında yazılmaz,
-  geriden yeni yere gitmek ileri dalını keser, bulunamayan yer geçmişten düşer. `GeriDugmesi`/`IleriDugmesi`
-  (`TcxButton`) ve Alt+Sol/Sağ.
-  - Tuşlar ve fare (2026-12-06): Alt+Sol/Backspace geri, Alt+Sağ ileri, Alt+Yukarı `Yukari`. Görünüm bunları
-    `OnNavigate(Sender, TRadDeskNavigation)` ile bildirir; ağaç `Masaustu` ve `Sayfa`'ya bağlar. Fare yan tuşları
-    `WM_APPCOMMAND` (DefWindowProc, `WM_XBUTTONUP`'tan üretir; komut `HIWORD(lParam) and not $F000`, 1 geri, 2 ileri,
-    işlenince `Result := 1`; Microsoft belgesi). VCL'de karşılığı yok: görünümde mesaj işleyicisi, ağaçta
-    `WindowProc` kancası. Görünüm değişince odak gizlenen görünümdeyse gösterilene geçer.
+- **Geri ve adres çubuğu (2026-12-07):** "yer" menü grubunun `Name`'i ya da masaüstüdür (`''`); yaprak kendi
+  grubudur, adsız grup yer değildir. `Geri` yerin ağaçtaki ilk adlı üst grubuna, yoksa masaüstüne gider. Kullanıcı
+  kararı (2026-12-07): geri "üst menü" demektir; gezinme geçmişi ve ileri yok (önceki sürümdeki geçmiş kaldırıldı).
+  - Tuşlar ve fare: Backspace, Alt+Sol, Alt+Yukarı. Görünüm bunları `OnBack` ile bildirir; ağaç `Masaustu` ve
+    `Sayfa`'ya bağlar. Farenin geri tuşu `WM_APPCOMMAND` (DefWindowProc, `WM_XBUTTONUP`'tan üretir; komut
+    `HIWORD(lParam) and not $F000`, 1 = APPCOMMAND_BROWSER_BACKWARD, işlenince `Result := 1`; Microsoft belgesi).
+    VCL'de karşılığı yok: görünümde mesaj işleyicisi, ağaçta `WindowProc` kancası. Görünüm değişince odak gizlenen
+    görünümdeyse gösterilene geçer.
+  - `Reloaded` fare altını (`FHot`) sıfırlar: sayfa yeniden kurulunca eski döşemeler serbest kalır, sonraki boyama
+    serbest döşemenin `Id`'sini okuyordu (ERPPlus erişim ihlali, map: `System.@UStrEqual`, Read of FFFFFFFF).
   - Bekleyen sayfa kaydı: `TRADDesktopView.Destroy` `FSaveTimer` açık ve `PageKey <> ''` ise `SavePage` çağırır.
     Masaüstü kipine gerek yok, onu form store'u `OnDestroy`'da yazar.
   - `Adres` (`TdxBreadcrumbEdit`): kök masaüstü, altında adı olan gruplar (`AddChild(Name, Başlık, ImageIndex)`).
@@ -247,7 +248,7 @@ bileşeni ve `TRadCommandSource`. Masaüstü komutlarını `TRADDesktopView.Comm
   - Doğrulandı (`dxBreadcrumbEdit.pas`): `Selected := X` `OnPathSelected`'ı tetikler (`SetSelected` →
     `Changed([bcecSelection])` → `SelectionChanged`). Ağaçtan adrese eşleme `FSyncingAddress` ile korunur, yoksa
     ağaç ve adres birbirini çağırır.
-- **Testler:** `test/unit/rad.desktop.menutree.Tests.pas` (34), runner `RunMenuTreeTests`; yalnız
+- **Testler:** `test/unit/rad.desktop.menutree.Tests.pas` (33), runner `RunMenuTreeTests`; yalnız
   `rad.desktop` kullanır.
 
 ## Görünüm

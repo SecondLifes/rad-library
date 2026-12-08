@@ -557,11 +557,6 @@ end;
 
 procedure TCxNavigatorEditor.Edit;
 begin
-  { Editor TcxNavigatorButton turundeki property'ler icin kayitli; o
-    property'leri yayinlayan nesne TcxCustomNavigatorButtons'tir. Eskiden
-    burada bir hata ayiklama ShowMessage'i ve exit'ten sonra kalan, ilgisiz iki
-    sinifi (TcxControlNavigator -> TcxGridViewNavigator) birbirine cast eden
-    olu kod vardi. }
   if GetComponent(0) is TcxCustomNavigatorButtons then
   begin
     TcxCustomNavigatorButtons(GetComponent(0))._TR;

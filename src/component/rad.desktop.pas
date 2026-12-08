@@ -106,8 +106,7 @@ type
 
 implementation
 
-class function TRadDesktop.MenuAgaci(ATree: TcxTreeList; AMenu: TMenu; AImages: TCustomImageList;
-  AOwner: TComponent): TRadDeskMenuTree;
+class function TRadDesktop.MenuAgaci(ATree: TcxTreeList; AMenu: TMenu; AImages: TCustomImageList; AOwner: TComponent): TRadDeskMenuTree;
 begin
   Result := TRadDeskMenuTree.Create(AOwner);
   try

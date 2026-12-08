@@ -206,8 +206,7 @@ begin
   Result := -1;
 end;
 
-class function TBankaEntegrasyon.Getir(const ASaglayici, AAyarJson: string; ABas,
-  ABit: TDateTime): TResult<TArray<TBankTransaction>>;
+class function TBankaEntegrasyon.Getir(const ASaglayici, AAyarJson: string; ABas, ABit: TDateTime): TResult<TArray<TBankTransaction>>;
 var
   LSaglayici: IBankaProvider;
   LPencere: Integer;

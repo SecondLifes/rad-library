@@ -50,6 +50,7 @@ type
     pmItem: TPopupMenu;
     miItemOpen: TMenuItem;
     miItemLocation: TMenuItem;
+    miItemSendDesk: TMenuItem;
     miItemRename: TMenuItem;
     miItemSize: TMenuItem;
     miItemAlign: TMenuItem;
@@ -82,6 +83,7 @@ type
     procedure miGroupCollapseClick(Sender: TObject);
     procedure miGroupDeleteClick(Sender: TObject);
     procedure miItemOpenClick(Sender: TObject);
+    procedure miItemSendDeskClick(Sender: TObject);
     procedure miItemRenameClick(Sender: TObject);
     procedure miSizeClick(Sender: TObject);
     procedure miItemRemoveClick(Sender: TObject);
@@ -239,6 +241,7 @@ begin
   // Every tile has a size: a large shortcut shows a bigger icon, a wide one more of its caption.
   miItemSize.Visible := LEdit;
   miItemLocation.Visible := LItem.Kind = dkFile;
+  miItemSendDesk.Visible := View(Self).CanSendToDesktop(LItem);
   miItemAlign.Visible := LEdit and View(Self).IsSelected(LItem.Id) and (View(Self).SelectedIconCount > 1);
   if View(Self).IsSelected(LItem.Id) and (Length(View(Self).SelectedItems) > 1) then
     miItemRemove.Caption := Format('Se'#231'ilen %d '#246#287'eyi kald'#305'r', [Length(View(Self).SelectedItems)])
@@ -421,6 +424,11 @@ end;
 procedure TRadDeskMenus.miItemOpenClick(Sender: TObject);
 begin
   View(Self).ExecuteItem(CurrentItem(Self));
+end;
+
+procedure TRadDeskMenus.miItemSendDeskClick(Sender: TObject);
+begin
+  View(Self).SendToDesktop(CurrentItem(Self));
 end;
 
 procedure TRadDeskMenus.miItemRenameClick(Sender: TObject);

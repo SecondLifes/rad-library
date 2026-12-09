@@ -74,6 +74,7 @@ const
   ioLeftRight = rad.desktop.core.ioLeftRight;
   gsBox = rad.desktop.core.gsBox;
   gsFolder = rad.desktop.core.gsFolder;
+  gsIcon = rad.desktop.core.gsIcon;
   dsSmall = rad.desktop.core.dsSmall;
   dsWide = rad.desktop.core.dsWide;
   dsLarge = rad.desktop.core.dsLarge;

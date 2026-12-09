@@ -64,6 +64,7 @@ type
     FCrumbs: TDictionary<string, TdxBreadcrumbEditNode>;
     FSyncingAddress: Boolean;
     FBack: TcxButton;
+    FSend: TMenuItem;
     FOldTreeProc: TWndMethod;
     function DeskCaption: string;
     procedure TreeWndProc(var Message: TMessage);
@@ -73,6 +74,9 @@ type
     procedure BindButton(var AField: TcxButton; AValue: TcxButton);
     procedure SetBack(AValue: TcxButton);
     procedure BackClick(Sender: TObject);
+    procedure SetSend(AValue: TMenuItem);
+    procedure SendClick(Sender: TObject);
+    procedure PageSend(Sender: TObject; AItem: TRadDeskItem);
     procedure SetAddress(AValue: TdxBreadcrumbEdit);
     procedure FillAddress;
     procedure AddCrumbs(ACrumb: TdxBreadcrumbEditNode; ANode: TcxTreeListNode);
@@ -159,6 +163,13 @@ type
     property Adres: TdxBreadcrumbEdit read FAddress write SetAddress;
     /// <summary>Geri düğmesi: OnClick'ini ve Enabled'ını ağaç yönetir.</summary>
     property GeriDugmesi: TcxButton read FBack write SetBack;
+    /// <summary>Odaktaki komutu masaüstüne kısayol olarak koyar (ilk boş hücreye). Zaten oradaysa onu seçer
+    /// ve False döner; grup, kilitli ya da Commands'sız masaüstünde de False.</summary>
+    function MasaustuneGonder: Boolean;
+    function MasaustuneGonderVar: Boolean;
+    /// <summary>Ağacın sağ tık menüsündeki "Masaüstüne gönder" öğesi: OnClick'ini ve Enabled'ını ağaç yönetir.
+    /// Sayfa görünümünün kısayol menüsünde aynı seçenek kendiliğinden çıkar.</summary>
+    property GonderOgesi: TMenuItem read FSend write SetSend;
   end;
 
 implementation
@@ -190,6 +201,7 @@ begin
   TThread.RemoveQueuedEvents(RefreshDesktop);
   TThread.RemoveQueuedEvents(FocusPending);
   SetBack(nil);
+  SetSend(nil);
   SetAddress(nil);
   SetPage(nil);
   SetDesktop(nil);
@@ -315,6 +327,8 @@ begin
   end
   else if AComponent = FBack then
     FBack := nil
+  else if AComponent = FSend then
+    FSend := nil
   else if (AComponent is TMenuItem) and Assigned(FItems) and (FItems.Remove(TMenuItem(AComponent)) >= 0) then
   begin
     if FPending = AComponent then
@@ -702,6 +716,7 @@ begin
   begin
     FPage.OnOpenPage := nil;
     FPage.OnBack := nil;
+    FPage.OnSendToDesktop := nil;
     FPage.RemoveFreeNotification(Self);
   end;
   FPage := AValue;
@@ -710,6 +725,7 @@ begin
     FPage.FreeNotification(Self);
     FPage.OnOpenPage := PageOpen;
     FPage.OnBack := BackClick;
+    FPage.OnSendToDesktop := PageSend;
   end;
   if FFilled and not (csDestroying in ComponentState) then
     SyncPage(True);
@@ -940,6 +956,49 @@ procedure TRadDeskMenuTree.UpdateButtons;
 begin
   if Assigned(FBack) then
     FBack.Enabled := GeriVar;
+  if Assigned(FSend) then
+    FSend.Enabled := MasaustuneGonderVar;
+end;
+
+function TRadDeskMenuTree.MasaustuneGonderVar: Boolean;
+begin
+  Result := Assigned(FTree) and Assigned(FDesktop) and not FDesktop.Locked and Assigned(FDesktop.Commands) and
+    CanDrag(FTree.FocusedNode);
+end;
+
+function TRadDeskMenuTree.MasaustuneGonder: Boolean;
+begin
+  Result := MasaustuneGonderVar and FDesktop.PlaceShortcut(FDesktop.Commands.IdOf(ItemOf(FTree.FocusedNode)));
+end;
+
+procedure TRadDeskMenuTree.SetSend(AValue: TMenuItem);
+begin
+  if AValue = FSend then
+    Exit;
+  if Assigned(FSend) then
+  begin
+    FSend.OnClick := nil;
+    FSend.RemoveFreeNotification(Self);
+  end;
+  FSend := AValue;
+  if Assigned(FSend) then
+  begin
+    FSend.FreeNotification(Self);
+    FSend.OnClick := SendClick;
+  end;
+  UpdateButtons;
+end;
+
+procedure TRadDeskMenuTree.SendClick(Sender: TObject);
+begin
+  MasaustuneGonder;
+end;
+
+// Sayfadaki kısayolun "Masaüstüne gönder"i: hedefi zaten komut kimliği.
+procedure TRadDeskMenuTree.PageSend(Sender: TObject; AItem: TRadDeskItem);
+begin
+  if Assigned(FDesktop) then
+    FDesktop.PlaceShortcut(AItem.Target);
 end;
 
 procedure TRadDeskMenuTree.BindButton(var AField: TcxButton; AValue: TcxButton);

@@ -248,7 +248,12 @@ bileşeni ve `TRadCommandSource`. Masaüstü komutlarını `TRADDesktopView.Comm
   - Doğrulandı (`dxBreadcrumbEdit.pas`): `Selected := X` `OnPathSelected`'ı tetikler (`SetSelected` →
     `Changed([bcecSelection])` → `SelectionChanged`). Ağaçtan adrese eşleme `FSyncingAddress` ile korunur, yoksa
     ağaç ve adres birbirini çağırır.
-- **Testler:** `test/unit/rad.desktop.menutree.Tests.pas` (33), runner `RunMenuTreeTests`; yalnız
+- **Masaüstüne gönder (2026-12-09):** sayfa açıkken masaüstü gizli, ağaçtan sürükleyecek yer yok; kullanıcı ağacın ve
+  sayfa kısayolunun sağ tık menüsünden ekler. `TRADDesktopView.PlaceShortcut` komutu `TRadDeskGrid.FreeCell` ile
+  satır satır ilk boş hücreye koyar (sabit hücreye koyup `PlaceGroup` ile diğerlerini itmek yerine); aynı komut
+  ikinci kez eklenmez, var olan seçilir. Ağaç öğesi `GonderOgesi` (GeriDugmesi deseni); sayfada seçenek
+  `OnSendToDesktop` atanınca görünür, ağaç atar.
+- **Testler:** `test/unit/rad.desktop.menutree.Tests.pas` (35), runner `RunMenuTreeTests`; yalnız
   `rad.desktop` kullanır.
 
 ## Görünüm

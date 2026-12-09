@@ -54,6 +54,7 @@ type
     [Test] procedure Resolve_NoOverlap_Unchanged;
     [Test] procedure Resolve_FixedNeverMoves;
     [Test] procedure Clamp_KeepsInsideColumns;
+    [Test] procedure FreeCell_FirstGapRowByRow;
     [Test] procedure GroupRows_CollapsedAndFolder;
   end;
 
@@ -646,6 +647,15 @@ begin
   Assert.AreEqual<TRect>(Rect(6, 0, 10, 2), TRadDeskGrid.Clamp(Rect(8, 0, 12, 2), 10));
   Assert.AreEqual<TRect>(Rect(0, 0, 4, 2), TRadDeskGrid.Clamp(Rect(-3, -1, 1, 1), 10));
   Assert.AreEqual<TRect>(Rect(0, 3, 12, 5), TRadDeskGrid.Clamp(Rect(0, 3, 12, 5), 10), 'wider than grid: left wins');
+end;
+
+procedure TDesktopGridTests.FreeCell_FirstGapRowByRow;
+begin
+  Assert.AreEqual<TPoint>(Point(0, 0), TRadDeskGrid.FreeCell([], Point(2, 2), 10));
+  // Row 0 has a gap at 2..3 between two icons; the 4-wide block falls through to row 2.
+  Assert.AreEqual<TPoint>(Point(2, 0), TRadDeskGrid.FreeCell([Rect(0, 0, 2, 2), Rect(4, 0, 10, 2)], Point(2, 2), 10));
+  Assert.AreEqual<TPoint>(Point(0, 2), TRadDeskGrid.FreeCell([Rect(0, 0, 2, 2), Rect(4, 0, 10, 2)], Point(4, 2), 10));
+  Assert.AreEqual<TPoint>(Point(0, 0), TRadDeskGrid.FreeCell([], Point(12, 2), 10), 'wider than grid: column 0');
 end;
 
 procedure TDesktopGridTests.GroupRows_CollapsedAndFolder;

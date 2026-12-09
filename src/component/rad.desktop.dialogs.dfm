@@ -135,6 +135,10 @@ object RadDeskMenus: TRadDeskMenus
       Default = True
       OnClick = miItemOpenClick
     end
+    object miItemSendDesk: TMenuItem
+      Caption = 'Masa'#252'st'#252'ne g'#246'nder'
+      OnClick = miItemSendDeskClick
+    end
     object miItemLocation: TMenuItem
       Caption = 'Dosyan'#305'n konumunu a'#231
       OnClick = miItemLocationClick

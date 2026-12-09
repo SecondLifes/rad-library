@@ -177,6 +177,7 @@ type
     FOnOpenDashboard: TRadDeskItemEvent;
     FOnOpenPage: TRadDeskItemEvent;
     FOnBack: TNotifyEvent;
+    FOnSendToDesktop: TRadDeskItemEvent;
     FPageKey: string;
     FPageBase: TRadDeskLayout;
     FOnConfirm: TRadDeskConfirmEvent;
@@ -185,6 +186,7 @@ type
     function NewStore(AStorage: TRadAppStorage): TRadDeskStore;
     procedure MergePage;
     procedure SavePage;
+    function FreeCell(const ASize: TPoint): TPoint;
     procedure FreeViewObjects;
     function Back: Boolean;
     function BackKey(AKey: Word; AShift: TShiftState): Boolean;
@@ -375,6 +377,12 @@ type
     procedure AddShortcuts(AGroup: TRadDeskGroup; const AIds: TArray<string>);
     /// <summary>Puts each command on the desktop itself (no group), side by side from ACell.</summary>
     procedure AddLooseShortcuts(const AIds: TArray<string>; const ACell: TPoint);
+    /// <summary>Puts a command on the desktop in the first free cell. False when Locked or already there
+    /// (the existing tile gets selected).</summary>
+    function PlaceShortcut(const AId: string): Boolean;
+    /// <summary>A shortcut tile that OnSendToDesktop can take ("Masaüstüne gönder" in its menu).</summary>
+    function CanSendToDesktop(AItem: TRadDeskItem): Boolean;
+    function SendToDesktop(AItem: TRadDeskItem): Boolean;
     /// <summary>Adds files, folders or programs by path; a double click opens them through the shell.</summary>
     procedure AddFiles(AGroup: TRadDeskGroup; const APaths: TArray<string>);
     procedure AddLooseFiles(const APaths: TArray<string>; const ACell: TPoint);
@@ -493,6 +501,8 @@ type
     property OnOpenPage: TRadDeskItemEvent read FOnOpenPage write FOnOpenPage;
     /// <summary>Back asked by Backspace, Alt+Left, Alt+Up or the mouse back button; TRadDeskMenuTree sets it.</summary>
     property OnBack: TNotifyEvent read FOnBack write FOnBack;
+    /// <summary>"Masaüstüne gönder" on a shortcut tile; TRadDeskMenuTree sets it on its Sayfa.</summary>
+    property OnSendToDesktop: TRadDeskItemEvent read FOnSendToDesktop write FOnSendToDesktop;
     property OnConfirm: TRadDeskConfirmEvent read FOnConfirm write FOnConfirm;
     /// <summary>Set AHandled to replace the built-in menus.</summary>
     property OnContextMenu: TRadDeskMenuEvent read FOnContextMenu write FOnContextMenu;
@@ -3262,6 +3272,50 @@ end;
 procedure TRADDesktopView.AddLooseShortcuts(const AIds: TArray<string>; const ACell: TPoint);
 begin
   AddLooseItems(dkShortcut, AIds, ACell);
+end;
+
+function TRADDesktopView.PlaceShortcut(const AId: string): Boolean;
+var
+  LGroup: TRadDeskGroup;
+  LItem: TRadDeskItem;
+begin
+  Result := False;
+  if FLocked or (AId = '') then
+    Exit;
+  for LGroup in FLayout.Groups do
+    for LItem in LGroup.Items do
+      if (LItem.Kind = dkShortcut) and SameText(LItem.Target, AId) then
+      begin
+        SelectItems([LItem.Id]);
+        Exit;
+      end;
+  NewIcon(dkShortcut, AId, FreeCell(Point(RAD_DESK_TILE_CELLS, RAD_DESK_TILE_CELLS)));
+  Changed;
+  Result := True;
+end;
+
+function TRADDesktopView.FreeCell(const ASize: TPoint): TPoint;
+var
+  LUsed: TArray<TRect>;
+  I: Integer;
+begin
+  NeedArranged;
+  SetLength(LUsed, Length(FGroups));
+  for I := 0 to High(FGroups) do
+    LUsed[I] := FGroups[I].Cells;
+  Result := TRadDeskGrid.FreeCell(LUsed, ASize, GridColumns);
+end;
+
+function TRADDesktopView.CanSendToDesktop(AItem: TRadDeskItem): Boolean;
+begin
+  Result := Assigned(FOnSendToDesktop) and Assigned(AItem) and (AItem.Kind = dkShortcut);
+end;
+
+function TRADDesktopView.SendToDesktop(AItem: TRadDeskItem): Boolean;
+begin
+  Result := CanSendToDesktop(AItem);
+  if Result then
+    FOnSendToDesktop(Self, AItem);
 end;
 
 procedure TRADDesktopView.AddShortcuts(AGroup: TRadDeskGroup; const AIds: TArray<string>);

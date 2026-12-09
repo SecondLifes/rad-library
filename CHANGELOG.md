@@ -24,6 +24,15 @@ that break something else in the kit.
 
 ## [Unreleased]
 
+### Added — "Masaüstüne gönder"
+
+- `TRadDeskMenuTree.GonderOgesi` (ağacın sağ tık menüsündeki öğe), `MasaustuneGonder`, `MasaustuneGonderVar`: odaktaki
+  komutu masaüstüne kısayol olarak koyar. Sayfa açıkken masaüstü gizli olduğu için sürüklemek mümkün değildi.
+- `TRADDesktopView.PlaceShortcut`, `OnSendToDesktop`, `CanSendToDesktop`, `SendToDesktop`; kısayol menüsünde
+  "Masaüstüne gönder" (menü ağacı `Sayfa`'ya bağlar). `TRadDeskGrid.FreeCell`: ilk boş hücre, diğer simgeler itilmez.
+  Aynı komut ikinci kez eklenmez.
+- `rad.desktop` `gsIcon`'u da dışa verir.
+
 ### Fixed — farenin geri tuşu "Range check error" veriyordu
 
 - `WM_APPCOMMAND`'ın komutu `HiWord(Message.LParam)` yerine `Message.LParamHi` ile okunur. Fareden gelen mesajda

@@ -47,6 +47,7 @@ type
     function Ekle(AParent: TMenuItem; const ACaption: string; ATiklanir: Boolean = True): TMenuItem;
     function Bul(const ACaption: string): TcxTreeListNode;
     function Kokler: string;
+    function MasaustuGrubu(const ATarget: string): TRadDeskGroup;
   public
     [Setup]
     procedure Setup;
@@ -118,6 +119,10 @@ type
     procedure Adres_AgacIleIkiYonluEslenir;
     [Test]
     procedure Adres_DoldurYenidenKurar;
+    [Test]
+    procedure Gonder_AgactanBosHucreye;
+    [Test]
+    procedure Gonder_SayfaKisayolundan;
   end;
 
 implementation
@@ -751,6 +756,66 @@ begin
   Assert.AreEqual('miTanim', LAdres.Selected.Name, 'seçim yeniden kurulan düğüme geçer');
   FAgac.Adres := nil;
   Assert.IsFalse(Assigned(LAdres.OnPathSelected), 'bırakınca olay geri verilir');
+end;
+
+function TMenuTreeTests.MasaustuGrubu(const ATarget: string): TRadDeskGroup;
+var
+  LGroup: TRadDeskGroup;
+  LItem: TRadDeskItem;
+begin
+  for LGroup in FView.Layout.Groups do
+    for LItem in LGroup.Items do
+      if LItem.Target = ATarget then
+        Exit(LGroup);
+  Result := nil;
+end;
+
+procedure TMenuTreeTests.Gonder_AgactanBosHucreye;
+var
+  LOge: TMenuItem;
+  LYeni: TRadDeskGroup;
+  LFatura, LKasa: TPoint;
+begin
+  MasaustuKur;
+  FAgac.ItemOf(Bul('Cari Kartı')).Name := 'miCari';
+  LOge := TMenuItem.Create(FForm);
+  FAgac.GonderOgesi := LOge;
+  Bul('Tanımlar').Focused := True;
+  Assert.IsFalse(LOge.Enabled, 'grup gönderilmez');
+  Assert.IsFalse(FAgac.MasaustuneGonder);
+  Bul('Cari Kartı').Focused := True;
+  Assert.IsTrue(LOge.Enabled);
+  // Geniş: dar görünümde yerleşim kutuyu sığdırmak için sola çeker, bu testin konusu değil.
+  FView.Width := 2000;
+  LFatura := Point(MasaustuGrubu('menu:miFatura').Col, MasaustuGrubu('menu:miFatura').Row);
+  LKasa := Point(MasaustuGrubu('menu:miKasa').Col, MasaustuGrubu('menu:miKasa').Row);
+  LOge.Click;
+  LYeni := MasaustuGrubu('menu:miCari');
+  Assert.IsNotNull(LYeni, 'kısayol masaüstüne kondu');
+  Assert.IsTrue(LYeni.Style = gsIcon);
+  // Boş hücreye: var olan simge ve kutu yerinden itilmez.
+  Assert.AreEqual<TPoint>(LFatura, Point(MasaustuGrubu('menu:miFatura').Col, MasaustuGrubu('menu:miFatura').Row));
+  Assert.AreEqual<TPoint>(LKasa, Point(MasaustuGrubu('menu:miKasa').Col, MasaustuGrubu('menu:miKasa').Row));
+  Assert.IsFalse(FAgac.MasaustuneGonder, 'zaten oradaysa ikinci kez eklenmez');
+  Assert.IsTrue(FView.IsSelected(LYeni.Items[0].Id), 'var olan seçilir');
+  FView.Locked := True;
+  Assert.IsFalse(FAgac.MasaustuneGonderVar, 'kilitli masaüstüne gönderilmez');
+  FAgac.GonderOgesi := nil;
+  Assert.IsFalse(Assigned(LOge.OnClick), 'öğe bırakılınca olayı geri alınır');
+end;
+
+procedure TMenuTreeTests.Gonder_SayfaKisayolundan;
+begin
+  SayfaKur;
+  Bul('Tanımlar').Focused := True;
+  Assert.IsFalse(FView.CanSendToDesktop(MasaustuGrubu('menu:miKasa').Items[0]), 'masaüstünün kendisinde seçenek yok');
+  Assert.IsTrue(FSayfa.CanSendToDesktop(Doseme('menu:miCari')));
+  Assert.IsTrue(FSayfa.SendToDesktop(Doseme('menu:miCari')));
+  Assert.IsNotNull(MasaustuGrubu('menu:miCari'));
+  Bul('Finans').Focused := True;
+  Assert.IsFalse(FSayfa.CanSendToDesktop(Doseme('miTanim')), 'klasör döşemesi gönderilmez');
+  FAgac.Sayfa := nil;
+  Assert.IsFalse(Assigned(FSayfa.OnSendToDesktop));
 end;
 
 initialization

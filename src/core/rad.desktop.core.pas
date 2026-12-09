@@ -240,6 +240,8 @@ type
     class procedure Resolve(const ARects: TArray<TRect>; AFixed: Integer; out AMoved: TArray<TRect>); static;
     /// <summary>Clamps a rectangle into AColumns cells (left edge first); height is kept.</summary>
     class function Clamp(const ARect: TRect; AColumns: Integer): TRect; static;
+    /// <summary>Top-left cell, row by row, where ASize cells overlap none of AUsed within AColumns.</summary>
+    class function FreeCell(const AUsed: TArray<TRect>; const ASize: TPoint; AColumns: Integer): TPoint; static;
     /// <summary>Lines icons up from the top-left corner of the area they cover, on even cells, skipping
     /// AFixed. ioTopDown: columns ending at row ARows, icons taken left then top. ioLeftRight: rows ending
     /// at column AColumns, icons taken top then left.</summary>
@@ -1156,6 +1158,26 @@ function RectsOverlap(const A, B: TRect): Boolean;
 begin
   // TRect.IntersectsWith counts touching edges as overlap; neighbouring cells only touch.
   Result := (A.Left < B.Right) and (B.Left < A.Right) and (A.Top < B.Bottom) and (B.Top < A.Bottom);
+end;
+
+class function TRadDeskGrid.FreeCell(const AUsed: TArray<TRect>; const ASize: TPoint; AColumns: Integer): TPoint;
+var
+  LNone: TList<TRect>;
+  LRow, LCol: Integer;
+begin
+  LNone := TList<TRect>.Create;
+  try
+    LRow := 0;
+    while True do
+    begin
+      for LCol := 0 to System.Math.Max(0, AColumns - ASize.X) do
+        if IsFree(Rect(LCol, LRow, LCol + ASize.X, LRow + ASize.Y), AUsed, LNone) then
+          Exit(Point(LCol, LRow));
+      Inc(LRow);
+    end;
+  finally
+    LNone.Free;
+  end;
 end;
 
 class function TRadDeskGrid.IsFree(const ARect: TRect; const AFixed: TArray<TRect>; APlaced: TList<TRect>): Boolean;

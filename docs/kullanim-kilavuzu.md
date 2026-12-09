@@ -155,6 +155,12 @@ Desktop1.RegisterWidget(TRadDeskFuncWidget.Create('ciro', 'Günlük ciro', dsWid
     (`Coz` geri verir). Görünümden gidilince gizlenen görünümdeki odak gösterilene geçer.
   - **Düğme:** DFM'ye bir `TcxButton` koyun, `GeriDugmesi := btnGeri;` yapın. `OnClick`'ini ve `Enabled`'ını ağaç
     yönetir; düğmeye kendi `OnClick`'inizi yazmayın.
+  - **Masaüstüne gönder:** ağacın sağ tık menüsüne (`TcxTreeList.PopupMenu`) bir `TMenuItem` koyun,
+    `GonderOgesi := miMasaustuneGonder;` yapın; `OnClick` ve `Enabled` ağacındır. Odaktaki adlı, etkin komutu
+    `Masaustu`'ya kısayol olarak ilk boş hücreye koyar; masaüstü gizliyken de (sayfa açıkken) çalışır. Koddan:
+    `MasaustuneGonder: Boolean`, `MasaustuneGonderVar: Boolean`. `Sayfa`'daki kısayolun sağ tık menüsünde aynı
+    seçenek kendiliğinden çıkar (ağaç `OnSendToDesktop`'u bağlar). Komut zaten masaüstündeyse eklenmez, var olan
+    seçilir. Grup, `Locked` ya da `Commands`'ı olmayan masaüstünde seçenek pasiftir.
   - **Adres çubuğu:** DFM'ye bir `TdxBreadcrumbEdit` koyun (`Properties.Images` ağacınkiyle aynı liste,
     `Properties.PathEditor.Enabled = False` önerilir: yol düğüm adlarıyla yazılır, kullanıcı için anlamsız) ve
     `Adres := dxBreadcrumbEdit1;` yapın. Kök masaüstüdür (`MasaustuBasligi`), altında adı olan menü grupları
@@ -184,9 +190,11 @@ Desktop1.RegisterWidget(TRadDeskFuncWidget.Create('ciro', 'Günlük ciro', dsWid
 | `OnOpenDashboard(Sender, Item)` | | Dashboard kutucuğu açılınca. |
 | `OnChange`, `OnConfirm`, `OnContextMenu` | | Düzen değişince, onay sorulacakken, sağ tıkta. |
 | `OnBack(Sender)` | | Backspace, Alt+Sol, Alt+Yukarı ya da farenin geri tuşu. Atanmamışsa tuş görünümde kalır. Menü ağacı kendisi atar. |
+| `OnSendToDesktop(Sender, Item)` | | Atanınca kısayol kutucuğunun menüsünde "Masaüstüne gönder" çıkar. Menü ağacı `Sayfa`'ya kendisi atar. |
 
 Koddan kullanılan metotlar:
 - Grup ve kutucuk ekleme: `NewGroup`, `AddShortcuts(Grup, Kimlikler)`, `AddLooseShortcuts`, `AddFiles(Grup, Yollar)`, `AddLooseFiles(Yollar, Hücre)`, `AddWidget`, `AddDashboard`.
+- `PlaceShortcut(Kimlik): Boolean`: komutu ilk boş hücreye koyar, başka simgeyi itmez. Zaten masaüstündeyse onu seçer, `False`; `Locked` iken `False`.
 - `DropFiles(Yollar, Nokta)`: Gezgin'den bırakılan dosyaları ekler; `Locked` ya da `AllowFiles = False` iken bir şey yapmaz.
 - Geri al: `Undo`, `Redo`, `CanUndo`, `CanRedo`, `ClearUndo`.
 - Seçim: `IsSelected(Kimlik)`, `SelectedItems`, `SelectItems(Kimlikler)`, `SelectAll`, `RemoveItems(Öğeler)` (tek onayla).

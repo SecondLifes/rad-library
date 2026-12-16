@@ -191,6 +191,7 @@ type
     procedure StopAutoSave(const AFlushPending: Boolean);
 
     class function ValuesEqual(const A, B: TValue): Boolean; static;
+    class function SameSnapshot(const A, B: TValue): Boolean; static;
     function FireEvents(const AKey: string; const AOld, ANew: TValue): Boolean;
 
     /// FileLoad yardimcisi. (ApplyFlatDoc BILEREK burada DEGIL: imzasi
@@ -739,6 +740,19 @@ begin
     PerformAutoSave;
 end;
 
+class function TSmartCache.SameSnapshot(const A, B: TValue): Boolean;
+begin
+  // AddOrSet's "unchanged since read" test. ValuesEqual is False for records, arrays and NaN,
+  // which kept that loop spinning forever. A TValue copy shares its heap data with the original,
+  // so the raw bytes match whenever nothing was written in between.
+  if A.IsEmpty or B.IsEmpty then
+    Exit(A.IsEmpty and B.IsEmpty);
+  if A.TypeInfo <> B.TypeInfo then
+    Exit(False);
+  Result := (A.DataSize = B.DataSize) and
+    CompareMem(A.GetReferenceToRawData, B.GetReferenceToRawData, A.DataSize);
+end;
+
 class function TSmartCache.ValuesEqual(const A, B: TValue): Boolean;
 begin
   // Tip-farkındalıklı, exception'sız karşılaştırma. TValue'nun hazır eşitlik
@@ -876,7 +890,7 @@ begin
       end;
 
       if (HasCurrentValue = HasOldValue) and
-         ((not HasCurrentValue) or ValuesEqual(CurrentValue, OldValue)) then
+         ((not HasCurrentValue) or SameSnapshot(CurrentValue, OldValue)) then
       begin
         FDic.AddOrSetValue(AKey, V);
         LChanged := True;

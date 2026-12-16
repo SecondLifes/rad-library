@@ -96,6 +96,15 @@ type
     [Test]
     procedure EkleVeOku;
 
+    // AddOrSet's retry loop compared snapshots with ValuesEqual, which is False for these kinds,
+    // so updating an existing key never left the loop.
+    [Test]
+    procedure AddOrSet_VarOlanRecord_Donguye_Girmez;
+    [Test]
+    procedure AddOrSet_VarOlanDinamikDizi_Donguye_Girmez;
+    [Test]
+    procedure AddOrSet_VarOlanNaN_Donguye_Girmez;
+
     [Test]
     procedure SilmeIslemiDogruSonucDoner;
 
@@ -157,6 +166,44 @@ type
   end;
 
 implementation
+
+uses
+  System.Math;
+
+const
+  CLoopTimeoutMs = 3000;
+
+/// Runs AddOrSet on a worker so a hang fails the test instead of the run.
+/// On timeout the cache is leaked on purpose: freeing it under the spinning thread would AV.
+procedure CheckAddOrSetTerminates(const AFirst, ASecond: TValue);
+var
+  LCache: TSmartCache;
+  LDone: TEvent;
+  LResult, LFinished: Boolean;
+begin
+  LFinished := False;
+  LResult := False;
+  LCache := TSmartCache.Create(True);
+  try
+    LDone := TEvent.Create(nil, True, False, '');
+    try
+      Assert.IsTrue(LCache.AddOrSet('k', AFirst), 'first AddOrSet');
+      TThread.CreateAnonymousThread(procedure begin
+        LResult := LCache.AddOrSet('k', ASecond);
+        LDone.SetEvent;
+      end).Start;
+      LFinished := LDone.WaitFor(CLoopTimeoutMs) = wrSignaled;
+      Assert.IsTrue(LFinished, 'AddOrSet did not return: retry loop never ends');
+      Assert.IsTrue(LResult, 'second AddOrSet');
+    finally
+      if LFinished then
+        LDone.Free;
+    end;
+  finally
+    if LFinished then
+      LCache.Free;
+  end;
+end;
 
 { TSmartCacheTestArayuzuImpl }
 
@@ -418,6 +465,27 @@ begin
   finally
     Cache.Free;
   end;
+end;
+
+procedure TSmartCacheTestleri.AddOrSet_VarOlanRecord_Donguye_Girmez;
+var
+  LFirst, LSecond: TCacheJsonRecord;
+begin
+  LFirst.Name := 'a';
+  LFirst.Value := 1;
+  LSecond.Name := 'b';
+  LSecond.Value := 2;
+  CheckAddOrSetTerminates(TValue.From<TCacheJsonRecord>(LFirst), TValue.From<TCacheJsonRecord>(LSecond));
+end;
+
+procedure TSmartCacheTestleri.AddOrSet_VarOlanDinamikDizi_Donguye_Girmez;
+begin
+  CheckAddOrSetTerminates(TValue.From<TArray<Integer>>([1, 2]), TValue.From<TArray<Integer>>([3]));
+end;
+
+procedure TSmartCacheTestleri.AddOrSet_VarOlanNaN_Donguye_Girmez;
+begin
+  CheckAddOrSetTerminates(TValue.From<Double>(NaN), TValue.From<Double>(NaN));
 end;
 
 procedure TSmartCacheTestleri.SilmeIslemiDogruSonucDoner;

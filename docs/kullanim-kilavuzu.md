@@ -1030,7 +1030,10 @@ if Perm1.Data.Get('stok.ekle') then ...
   - `SaveToField` bağlantı eksikse `ERadPermission` fırlatır; `LoadFromField` aynı durumda False döner.
   - `psDatabase` seçiliyken IDE'deki düzenleme canlı veritabanına yazar.
   - `Loaded`, yalnız çalışma zamanında ve `psDatabase` iken alandan yükler.
-- DOĞRULANMADI: `Get` ve `IsExists` anahtarı `RawUtf8`'e çevirmeden mORMot'a veriyor, `Add` ise çeviriyor. Türkçe karakterli ya da büyük/küçük harfi farklı anahtarlarla test edin.
+  - `Edit` ve `Show` da yalnız `psDatabase` iken alandan tazeler; `psDfm`'de alan bağlı olsa bile okunmaz.
+    Açıkça çağrılan `LoadFromField` kipe bakmaz, okur.
+- `Get`, `IsExists` ve `Add` anahtarı büyük/küçük harf duyarsız eşler; Türkçe karakterli anahtarlar çalışır
+  (`src/test/unit/rad.permission.Tests.pas`).
 
 ### TRadActionList, TRadAction, TRadDataSetPost, TRadDataSetCancel (`rad.rtl`)
 

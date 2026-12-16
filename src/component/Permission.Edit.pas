@@ -1111,10 +1111,10 @@ procedure TRadPermission.Edit;
 var
   LOncekiTree: RawUtf8;
 begin
-  { Alan bagliysa DFM'deki kopya bayat olabilir - duzenlemeye her zaman
-    kaynagin guncel hâliyle baslanir. }
-
-  LoadFromField;
+  { psDatabase: DFM'deki kopya bayat olabilir - duzenlemeye kaynagin guncel
+    haliyle baslanir. psDfm: kaynak DFM'dir, alan bagli olsa bile okunmaz. }
+  if FStorage = psDatabase then
+    LoadFromField;
 
   LOncekiTree := FTree;
 
@@ -1145,8 +1145,9 @@ end;
 
 procedure TRadPermission.Show;
 begin
-  { Salt okunur goruntuleme: kaynaktan tazele, geri YAZMA. }
-  LoadFromField;
+  { Salt okunur goruntuleme: kaynaktan tazele, geri YAZMA. psDfm'de kaynak DFM'dir. }
+  if FStorage = psDatabase then
+    LoadFromField;
   TPermission_Edit.Load(@FTree, False);
 end;
 

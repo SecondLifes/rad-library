@@ -23,6 +23,7 @@ uses
   Vcl.Forms,
   Vcl.Controls,
   Vcl.Menus,
+  Vcl.ExtCtrls,
   FireDAC.Stan.Intf,
   FireDAC.Stan.Option,
   FireDAC.Stan.Error,
@@ -45,12 +46,26 @@ type
     procedure BeforePost(ADataSet: TDataSet);
   end;
 
+  /// Acilan modal pencereyi iptal ile kapatir: Show/Edit'in modal duzenleyicisini etkilesimsiz gecirir.
+  TModalKapatici = class
+    procedure Tick(Sender: TObject);
+  end;
+
 var
   GOk, GFail: Integer;
 
 procedure TPostBozucu.BeforePost(ADataSet: TDataSet);
 begin
   raise EDatabaseError.Create('kisit ihlali (test)');
+end;
+
+procedure TModalKapatici.Tick(Sender: TObject);
+var
+  I: Integer;
+begin
+  for I := 0 to Screen.FormCount - 1 do
+    if fsModal in Screen.Forms[I].FormState then
+      Screen.Forms[I].ModalResult := mrCancel;
 end;
 
 procedure Chk(ADogru: Boolean; const AMesaj: string);
@@ -129,6 +144,42 @@ begin
     Chk(LPerm.Tree = RawUtf8(CTree1), '05 Tree alandaki degeri aldi');
   finally
     LSahip.Free;
+  end;
+end;
+
+{ psDfm sozlesmesi: tanimlar DFM'dedir, alan bagli olsa bile veritabanina dokunulmaz.
+  Show/Edit once alandan okuyordu ve DFM'deki tanimlari alandakiyle eziyordu. }
+procedure DfmKipiAlandanOkumaz;
+var
+  LSahip: TComponent;
+  LTablo: TFDMemTable;
+  LPerm : TRadPermission;
+  LKapatici: TModalKapatici;
+  LZamanlayici: TTimer;
+begin
+  Writeln;
+  Writeln('=== psDfm: Show alandan okumaz ===');
+  LKapatici := TModalKapatici.Create;
+  try
+    LSahip := TComponent.Create(nil);
+    try
+      LZamanlayici := TTimer.Create(LSahip);
+      LZamanlayici.Interval := 50;
+      LZamanlayici.OnTimer := LKapatici.Tick;
+      LTablo := YeniTablo(LSahip, CTree1);
+      LPerm  := TRadPermission.Create(LSahip);
+      Bagla(LPerm, LTablo, 'YETKI');
+      LPerm.Tree := CTree2;
+      LPerm.Show;
+      Chk(LPerm.Tree = RawUtf8(CTree2), '05a psDfm: Show DFM tanimlarini alandakiyle ezmedi');
+      LPerm.Storage := psDatabase;
+      LPerm.Show;
+      Chk(LPerm.Tree = RawUtf8(CTree1), '05b psDatabase: Show alandan tazeledi');
+    finally
+      LSahip.Free;
+    end;
+  finally
+    LKapatici.Free;
   end;
 end;
 
@@ -557,6 +608,7 @@ begin
   Application.Initialize;
   try
     AlandanOkuma;
+    DfmKipiAlandanOkumaz;
     AlanaYazma;
     KayitAkisiniEleGecirmeme;
     PostBasarisiz;

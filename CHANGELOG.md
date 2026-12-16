@@ -39,6 +39,10 @@ that break something else in the kit.
   atıyordu. `TRadDBCheckComboBox`'taki aynı hatanın çözümü (`SetEditMode`) liste kutusuna da uygulandı.
 - `TRADDesktopView.DoResetLayout` sonrası hover ve basılı öğe serbest bırakılmış düzeni gösteriyordu; bir sonraki
   boyama ya da ipucu silinmiş belleği okuyordu (c4daa36'nın `Reloaded` için kapattığı açığın aynısı).
+- Script paket yöneticisi Yeni, Sil ya da İçe aktar ile listeyi yenilerken IDE'de açık paketi serbest bırakıyordu;
+  IDE silinmiş nesneyle çalışıyor, yönetici kapanınca IDE açık kalıyordu. Paket artık IDE kapanana dek tutuluyor.
+- `TRadWorkers.Cancel` ve `Clear`, `WaitJob` bekleyenini uyandırmıyordu; `WaitJob(INFINITE)` sonsuza dek askıda
+  kalıyordu. İkisi de artık bekleyeni uyandırıyor; çalışmayacak bir iş için `WaitJob` `False` döner.
 
 - **Removed `tools/register.bat`.** Kits are no longer registered: a folder under the hub's `kits_root` with
   `AGENTS.md` and `settings.json` is a kit. `local-machine-registry.md` updated to match.

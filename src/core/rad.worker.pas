@@ -180,6 +180,7 @@ type
     procedure ExecuteJobBody(AJob: PJob);
     procedure SetStatus(AId: TRadWorkerJobId; AStatus: TRadWorkerJobStatus);
     procedure NotifyWaiters(AId: TRadWorkerJobId);
+    procedure WakeCalls(const ACalls: TArray<TBlockingProcessPoolCall>);
     procedure RemoveWaiter(AId: TRadWorkerJobId; ACall: TBlockingProcessPoolCall);
     procedure OnBeforeTask(Sender: TObject);
     procedure OnAfterTask(Sender: TObject);
@@ -362,8 +363,6 @@ end;
 procedure TRadWorkers.NotifyWaiters(AId: TRadWorkerJobId);
 var
   LCalls: TArray<TBlockingProcessPoolCall>;
-  LCall: TBlockingProcessPoolCall;
-  LItem: TBlockingProcessPoolItem;
 begin
   FLock.Lock;
   try
@@ -372,7 +371,16 @@ begin
   finally
     FLock.UnLock;
   end;
-  for LCall in LCalls do
+  WakeCalls(LCalls);
+end;
+
+// FLock'un dışında çağrılır: NotifyFinished bekleyenin kilidini alır.
+procedure TRadWorkers.WakeCalls(const ACalls: TArray<TBlockingProcessPoolCall>);
+var
+  LCall: TBlockingProcessPoolCall;
+  LItem: TBlockingProcessPoolItem;
+begin
+  for LCall in ACalls do
   begin
     LItem := FWaitPool.FromCall(LCall, True);
     if LItem = nil then
@@ -811,23 +819,33 @@ begin
     FLock.UnLock;
   end;
   if Result then
+  begin
     SetStatus(AId, jsCancelled); // FLock'un DIŞINDA — nested lock hang riski yok
+    NotifyWaiters(AId);          // yoksa WaitJob(INFINITE) bekleyeni hiç uyanmaz
+  end;
 end;
 
 procedure TRadWorkers.Clear;
 var
   I: Integer;
+  LCalls: TArray<TBlockingProcessPoolCall>;
+  LWaiting: TArray<TBlockingProcessPoolCall>;
 begin
+  LWaiting := nil;
   FLock.Lock;
   try
     for I := 0 to FPending.Count - 1 do
       Dispose(FPending[I]);
     FPending.Clear;
+    // Bekleyenler kayıtla birlikte düşüyordu ve hiç uyanmıyordu: önce toplanır, kilit dışında uyandırılır.
+    for LCalls in FWaitMap.Values do
+      LWaiting := LWaiting + LCalls;
     FWaitMap.Clear;
     FStatusMap.Clear; // doğrudan (SetStatus üzerinden değil) — zaten FLock altındayız
   finally
     FLock.UnLock;
   end;
+  WakeCalls(LWaiting);
 end;
 
 function TRadWorkers.WaitJob(AId: TRadWorkerJobId; ATimeoutMs: Integer; AMsgWait: Boolean): Boolean;
@@ -893,8 +911,9 @@ begin
     LBgThread.Free;
   end;
 
-  Result := LEvent = evRaised;
-  if not Result then
+  // Cancel/Clear de uyandırır: iş bitmediyse False (tekrarlayan iş bir turdan sonra jsPending'dir, o bitmiş sayılır).
+  Result := (LEvent = evRaised) and not (GetJobStatus(AId) in [jsCancelled, jsUnknown]);
+  if LEvent <> evRaised then
     RemoveWaiter(AId, LItem.Call);   // zaman aşımı: kayıt bir sonraki tekrar çalışmaya kalmasın
   LItem.Reset;
 end;

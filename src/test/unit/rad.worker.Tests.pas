@@ -15,6 +15,7 @@ type
   private
     FWorkers: TRadWorkers;
     function WaitStatus(AId: TRadWorkerJobId; AStatus: TRadWorkerJobStatus; ATimeoutMs: Integer): Boolean;
+    procedure CheckWaiterWoken(const AStop: TProc<TRadWorkerJobId>; const AWhat: string);
   public
     [Setup] procedure Setup;
     [TearDown] procedure TearDown;
@@ -22,6 +23,8 @@ type
     [Test] procedure WaitJob_MainThreadJob_ReturnsTrue;
     [Test] procedure WaitJob_TwoWaiters_BothWoken;
     [Test] procedure WaitJob_CancelledOrUnknown_ReturnsFalseAtOnce;
+    [Test] procedure WaitJob_CancelWhileWaiting_WakesWithFalse;
+    [Test] procedure WaitJob_ClearWhileWaiting_WakesWithFalse;
     [Test] procedure SetMaxWorkers_WhilePosting_EveryJobRuns;
   end;
 
@@ -114,6 +117,66 @@ begin
   Assert.IsFalse(FWorkers.WaitJob(LId, 2000, False), 'a cancelled job never finishes');
   Assert.IsFalse(FWorkers.WaitJob(987654321, 2000, False), 'an unknown id never finishes');
   Assert.IsTrue(LWatch.ElapsedMilliseconds < 1000, 'nothing to wait for: return at once');
+end;
+
+// Cancel and Clear dropped the waiter without waking it: WaitJob(INFINITE) hung for good.
+// The wait here is bounded so a regression fails the test instead of hanging the run.
+procedure TRadWorkersTests.CheckWaiterWoken(const AStop: TProc<TRadWorkerJobId>; const AWhat: string);
+const
+  CWaitMs = 8000;
+var
+  LId: TRadWorkerJobId;
+  LOk: Boolean;
+  LElapsed: Int64;
+  T: TThread;
+begin
+  LId := FWorkers.Delay(procedure begin end, 60000);
+  LOk := True;
+  LElapsed := -1;
+  T := TThread.CreateAnonymousThread(
+    procedure
+    var
+      LWatch: TStopwatch;
+    begin
+      LWatch := TStopwatch.StartNew;
+      LOk := FWorkers.WaitJob(LId, CWaitMs, False);
+      LElapsed := LWatch.ElapsedMilliseconds;
+    end);
+  T.FreeOnTerminate := False;
+  try
+    T.Start;
+    Sleep(200);   // the waiter is registered
+    AStop(LId);
+    T.WaitFor;
+  finally
+    T.Free;
+  end;
+  Assert.IsFalse(LOk, AWhat + ': the job never runs, WaitJob must report False');
+  Assert.IsTrue(LElapsed < CWaitMs div 2, Format('%s must wake the waiter, it waited %d ms', [AWhat, LElapsed]));
+end;
+
+procedure TRadWorkersTests.WaitJob_CancelWhileWaiting_WakesWithFalse;
+var
+  LWorkers: TRadWorkers;
+begin
+  LWorkers := FWorkers;
+  CheckWaiterWoken(
+    procedure(AId: TRadWorkerJobId)
+    begin
+      LWorkers.Cancel(AId);
+    end, 'Cancel');
+end;
+
+procedure TRadWorkersTests.WaitJob_ClearWhileWaiting_WakesWithFalse;
+var
+  LWorkers: TRadWorkers;
+begin
+  LWorkers := FWorkers;
+  CheckWaiterWoken(
+    procedure(AId: TRadWorkerJobId)
+    begin
+      LWorkers.Clear;
+    end, 'Clear');
 end;
 
 procedure TRadWorkersTests.SetMaxWorkers_WhilePosting_EveryJobRuns;

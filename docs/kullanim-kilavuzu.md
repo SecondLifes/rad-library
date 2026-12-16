@@ -1723,7 +1723,7 @@ S := Workers.GetJobStatus(Id);
   - **Ömür:** `Workers` global bir nesnedir, birim kendisi oluşturup serbest bırakır.
   - **Veri kopyalanmaz:** `Post`'a verilen `IDocDict` kopyalanmaz; gerekiyorsa kopyasını verin.
   - **`MaxWorkers`:** değiştirmek yeni bir havuz kurar, ucuz değildir. Eski havuz kuyruğundaki işleri bitirir ve `Workers` yok edilene kadar yaşar; çok sık değiştirmeyin.
-  - **`WaitJob`:** iş zaten bittiyse hemen `True`; iptal edilmiş ya da bilinmeyen id için hemen `False`. `PostMainThread` işlerini de bekler (ana iş parçacığında `AMsgWait = True` verin, yoksa iş hiç çalışamaz). Birden çok bekleyen aynı işi bekleyebilir.
+  - **`WaitJob`:** iş zaten bittiyse hemen `True`; iptal edilmiş ya da bilinmeyen id için hemen `False`. Beklerken `Cancel(Id)` ya da `Clear` gelirse bekleyen hemen `False` ile uyanır. `PostMainThread` işlerini de bekler (ana iş parçacığında `AMsgWait = True` verin, yoksa iş hiç çalışamaz). Birden çok bekleyen aynı işi bekleyebilir.
   - **Durum tablosu:** yüksek hacimde `Clear` çağırın, kendiliğinden temizlenmez.
   - **COM:** COM kullanan sürücüler için `ComInitPerWorker := True`.
   - DOĞRULANMADI: örnek maskedeki `*/5` ve `?` söz dizimi çalıştırılarak denenmedi.

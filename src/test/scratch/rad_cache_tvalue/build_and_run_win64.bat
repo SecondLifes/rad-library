@@ -4,7 +4,7 @@ pushd "%~dp0"
 
 set RSVARS=C:\Program Files (x86)\Embarcadero\Studio\37.0\bin\rsvars.bat
 call "%RSVARS%" >nul
-set DUNITX=%BDS%\source\DUnitX
+if "%DUNITX%"=="" set DUNITX=E:\system\dev\Delphi\src\git\VSoftTechnologies\DUnitX\Source
 set MORMOT=E:\system\dev\Delphi\src\git\synopse\mORMot2\src
 
 if not exist "%~dp0bin64" mkdir "%~dp0bin64"

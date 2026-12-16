@@ -31,6 +31,10 @@ that break something else in the kit.
   (çekirdek koşucusunda).
 - `TSmartCache.AddOrSet`, var olan bir record, dizi veya NaN değerini güncellerken sonsuz döngüye giriyordu.
   "Okunduğundan beri değişmedi" denetimi artık değer eşitliğine değil anlık görüntüye bakıyor.
+- `FieldToSqlStr` ayın son gününde `EConvertError` veriyordu: `rad.db` BETWEEN üst sınırına bir gün eklerken günü
+  tarihe değil gün alanına ekliyordu. Bu yüzden üst sınırı ay sonu olan bir tarih filtresi hiç çalışmıyordu.
+- Rapor parametreleri (`IRadReport.Param`) FastReport'a 2 ondalığa yuvarlanmış gidiyordu (`34.1285` → `34.13`);
+  FmtBcd değerler de sayı yerine metin olarak gidiyordu. Biçimleyici artık `TRadReportParam.Expr` (yeni, public).
 
 - **Removed `tools/register.bat`.** Kits are no longer registered: a folder under the hub's `kits_root` with
   `AGENTS.md` and `settings.json` is a kit. `local-machine-registry.md` updated to match.

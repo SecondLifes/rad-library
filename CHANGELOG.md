@@ -43,6 +43,10 @@ that break something else in the kit.
   IDE silinmiş nesneyle çalışıyor, yönetici kapanınca IDE açık kalıyordu. Paket artık IDE kapanana dek tutuluyor.
 - `TRadWorkers.Cancel` ve `Clear`, `WaitJob` bekleyenini uyandırmıyordu; `WaitJob(INFINITE)` sonsuza dek askıda
   kalıyordu. İkisi de artık bekleyeni uyandırıyor; çalışmayacak bir iş için `WaitJob` `False` döner.
+- `TRadTask.Wait`, kuyruktaki son ilerleme bildirimi çalışmadan görevi serbest bırakıyordu; bildirim silinmiş
+  görevle çalışıyordu (RLC-07, testte 20 turun 20'sinde). Wait artık önce kuyruğu işliyor.
+- `TRadPermission` `psDfm` kipinde `Edit` ve `Show` ile alandan okuyup DFM'deki tanımları eziyordu. Artık yalnız
+  `psDatabase` iken alandan tazeliyor.
 
 - **Removed `tools/register.bat`.** Kits are no longer registered: a folder under the hub's `kits_root` with
   `AGENTS.md` and `settings.json` is a kit. `local-machine-registry.md` updated to match.

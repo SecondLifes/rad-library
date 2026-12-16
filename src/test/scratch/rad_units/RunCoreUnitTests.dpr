@@ -15,6 +15,7 @@ uses
   help.str.Tests,
   rad.cmd.Tests,
   rad.eventbus.Tests,
+  rad.permission.Tests,
   rad.thread.Tests,
   rad.utils.Tests,
   rad.worker.Tests;

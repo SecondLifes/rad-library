@@ -79,25 +79,32 @@ begin
     FArr[idx] := AKey;
 end;
 
+// FindHashed takes an untyped const: the key must already be RawUtf8, the compiler will not convert.
 function TRadPermissionImpl.IsExists(const AName: string): Boolean;
+var
+  LKey: RawUtf8;
 begin
-  Result := FHash.FindHashed(AName) >= 0;
+  LKey := K(AName);
+  Result := FHash.FindHashed(LKey) >= 0;
 end;
 
 function TRadPermissionImpl.Get(const AName: string; const ADefault: Boolean): Boolean;
 begin
-  if FHash.FindHashed(AName) >= 0 then
+  if IsExists(AName) then
     Result := True
   else
     Result := ADefault;
 end;
 
 procedure TRadPermissionImpl.Add(const AName: string; const AValue: Boolean);
+var
+  LKey: RawUtf8;
 begin
+  LKey := K(AName);
   if AValue then
-    HashAdd(K(AName))
+    HashAdd(LKey)
   else
-    FHash.FindHashedAndDelete(AName);
+    FHash.FindHashedAndDelete(LKey);
 end;
 
 function TRadPermissionImpl.AddOrGet(const AName: string; const ADefault: Boolean): Boolean;

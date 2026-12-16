@@ -24,6 +24,14 @@ that break something else in the kit.
 
 ## [Unreleased]
 
+### Fixed
+
+- `IPermission.IsExists`, `Get` ve `Add(..., False)` verilmiş bir yetkiyi hiç bulmuyor ve silmiyordu. Ad, mORMot'un
+  tipsiz `FindHashed` parametresine RawUtf8'e çevrilmeden gidiyordu. Yeni test: `src/test/unit/rad.permission.Tests.pas`
+  (çekirdek koşucusunda).
+- `TSmartCache.AddOrSet`, var olan bir record, dizi veya NaN değerini güncellerken sonsuz döngüye giriyordu.
+  "Okunduğundan beri değişmedi" denetimi artık değer eşitliğine değil anlık görüntüye bakıyor.
+
 - **Removed `tools/register.bat`.** Kits are no longer registered: a folder under the hub's `kits_root` with
   `AGENTS.md` and `settings.json` is a kit. `local-machine-registry.md` updated to match.
 

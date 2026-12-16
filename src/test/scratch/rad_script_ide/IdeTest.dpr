@@ -1,4 +1,4 @@
-program IdeTest;
+﻿program IdeTest;
 
 (* 6. asama: TRadScriptIde (TMS IDE paketin ustunde, sanal dosyalar, CreateFor, deneme olayi). Win32, TMS IDE + DevExpress.
    Spec: docs/specs/rad.script.ide.md *)
@@ -103,9 +103,25 @@ const
     '  end'#13#10 +
     'end'#13#10;
 
+type
+  // Records its own address when freed: tells whether the open IDE's package was freed under it.
+  TIzlenenPaket = class(TRadScriptPackage)
+  public
+    destructor Destroy; override;
+  end;
+
+var
+  GFreed: TList<Pointer>;
+
+destructor TIzlenenPaket.Destroy;
+begin
+  GFreed.Add(Self);
+  inherited;
+end;
+
 function Paket: TRadScriptPackage;
 begin
-  Result := TRadScriptPackage.Create;
+  Result := TIzlenenPaket.Create;
   Result.Code := 'test.ide';
   Result.Name := 'IDE testi';
   Result.Version := '1';
@@ -133,6 +149,7 @@ var
   LLogger: TLogger;
   LCwdBefore: TArray<string>;
   LPkgForm: TRadScriptPackagesForm;
+  LIdePkg: TRadScriptPackage;
 begin
   LStore := TFakeStore.Create;
   LStoreIntf := LStore;
@@ -231,6 +248,15 @@ begin
       Kontrol('I10d form script, geri cagri yok: Tasarla kapali', not LPkgForm.btnTasarla.Enabled);
       LPkgForm.btnIdeClick(nil);
       Kontrol('I10e IDE''de ac: etkin script KasaForm', (TRadScriptIde.Active <> nil) and (TRadScriptIde.Active.IdeEngine.ActiveFile.UnitName = 'KasaForm'));
+      // Yeni/Sil/Ice aktar listeyi yeniden yukler; eski liste IDE'nin duzenledigi paketi serbest birakiyordu.
+      LIdePkg := TRadScriptIde.Active.Package;
+      GFreed.Clear;
+      LPkgForm.Reload;
+      Kontrol('I10g Reload IDE''nin paketini serbest birakmaz',
+        (TRadScriptIde.Active <> nil) and (GFreed.IndexOf(LIdePkg) < 0) and (LPkgForm.vwPaket.DataController.RecordCount = 2),
+        IntToStr(GFreed.Count) + ' paket serbest birakildi');
+      if GFreed.IndexOf(LIdePkg) < 0 then
+        Kontrol('I10h Reload sonrasi IDE paketi okunur', TRadScriptIde.Active.Package.Code = 'test.ide');
     finally
       LPkgForm.Free;   // IDE'yi de kapatir
     end;
@@ -247,6 +273,7 @@ begin
   ReportMemoryLeaksOnShutdown := True;
   GLog := TStringList.Create;
   GMsgs := TList<string>.Create;
+  GFreed := TList<Pointer>.Create;
   try
     try
       System.Classes.RegisterClass(TButton);
@@ -260,6 +287,7 @@ begin
       end;
     end;
   finally
+    GFreed.Free;
     GMsgs.Free;
     GLog.Free;
   end;

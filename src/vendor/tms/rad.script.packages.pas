@@ -106,6 +106,7 @@ type
     FStore: IRadScriptStore;
     FContext: TRadScriptContext;
     FPackages: TRadScriptPackages;
+    FIdePackage: TRadScriptPackage;   // IDE'nin düzenlediği paket, liste yenilenince FPackages'tan alınır
     FFilling: Boolean;
     FOnOpenFormForDesign: TRadScriptOpenFormEvent;
     FOnPackagesChanged: TProc;
@@ -114,6 +115,7 @@ type
     function CurrentScript: TRadScript;
     function CurrentResource: TRadScriptResource;
     procedure FillPackages(const ASelectCode: string);
+    procedure KeepIdePackage;
     procedure FillDetail;
     procedure UpdateButtons;
     procedure SaveCurrent;
@@ -175,8 +177,24 @@ end;
 
 procedure TRadScriptPackagesForm.FormDestroy(Sender: TObject);
 begin
-  if (TRadScriptIde.Active <> nil) and (FPackages.Contains(TRadScriptIde.Active.Package)) then TRadScriptIde.Active.Close;
+  if (TRadScriptIde.Active <> nil) and (FPackages.Contains(TRadScriptIde.Active.Package) or
+    (TRadScriptIde.Active.Package = FIdePackage)) then
+    TRadScriptIde.Active.Close;
+  FIdePackage.Free;
   FPackages.Free;
+end;
+
+// IDE paketi yerinde düzenler ve sahibi değildir. Liste yenilenirken o paket eski listeyle serbest kalıyor,
+// açık IDE silinmiş nesneyi okuyordu (Yeni/Sil/İçe aktar). Paketi listeden alıp IDE kapanana dek form tutar.
+procedure TRadScriptPackagesForm.KeepIdePackage;
+var
+  LIde: TRadScriptIde;
+begin
+  LIde := TRadScriptIde.Active;
+  if (FIdePackage <> nil) and ((LIde = nil) or (LIde.Package <> FIdePackage)) then
+    FreeAndNil(FIdePackage);
+  if (LIde <> nil) and FPackages.Contains(LIde.Package) then
+    FIdePackage := FPackages.Extract(LIde.Package);
 end;
 
 function TRadScriptPackagesForm.Store: IRadScriptStore;
@@ -235,6 +253,7 @@ var
   i, LSel: Integer;
 begin
   L := Store.LoadPackages(True);
+  KeepIdePackage;
   FPackages.Free;
   FPackages := L;
   FFilling := True;

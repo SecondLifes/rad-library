@@ -24,6 +24,8 @@ that break something else in the kit.
 
 ## [Unreleased]
 
+- Added Antigravity CLI support: every `.agents/rules/*.md` now declares a `trigger` (replacing `alwaysApply`; `globs` is a comma-separated string).
+
 ### Added — "Masaüstüne gönder"
 
 - `TRadDeskMenuTree.GonderOgesi` (ağacın sağ tık menüsündeki öğe), `MasaustuneGonder`, `MasaustuneGonderVar`: odaktaki

@@ -126,6 +126,7 @@ type
     [Test] procedure Item_DraggedOutOfIcon_RemovesEmptyIcon;
     [Test] procedure Group_Drag_GhostAndTargetPainted;
     [Test] procedure Hover_ShowsFullCaptionAsHint;
+    [Test] procedure Hover_ResetLayout_IsCleared;
     [Test] procedure Settings_CellSize_ScalesTiles;
     [Test] procedure Background_BadPicture_FallsBackToTheme;
     [Test] procedure Picture_Place_Modes;
@@ -1497,6 +1498,19 @@ begin
   Assert.AreEqual('Irsaliye', FView.Hint);
   FView.Perform(WM_MOUSEMOVE, 0, MakeLParam(FView.ClientWidth - 5, FView.ClientHeight - 5));
   Assert.AreEqual('', FView.Hint);
+end;
+
+// The reset frees every item. A hover left on one was read by the next paint (AV, as in c4daa36).
+procedure TDesktopViewTests.Hover_ResetLayout_IsCleared;
+var
+  P: TPoint;
+begin
+  P := TileOf('t:Irsaliye').Rect.CenterPoint;
+  FView.Perform(WM_MOUSEMOVE, 0, MakeLParam(P.X, P.Y));
+  Assert.AreEqual('Irsaliye', FView.Hint);
+  FView.DoResetLayout;
+  Assert.AreEqual('', FView.Hint, 'the hover went with the old layout');
+  FView.Repaint;
 end;
 
 procedure TDesktopViewTests.Settings_CellSize_ScalesTiles;

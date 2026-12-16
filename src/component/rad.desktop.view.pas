@@ -3683,6 +3683,10 @@ var
 begin
   FSaveTimer.Enabled := False;
   CloseFolder;
+  // The items are freed below: a hover or press left on one is read by the next paint (as in Reloaded).
+  FHot := TRadDeskHit.None;
+  FPress := TRadDeskHit.None;
+  UpdateHint;
   LStorage := DeskStorage;
   if LStorage = nil then
     FLayout.Clear

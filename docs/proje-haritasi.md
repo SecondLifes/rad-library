@@ -2,7 +2,7 @@
 
 Canonical system content lives under `.agents/`; generated Claude Code
 copies are maintained by `tools/generate-ai-configs.ps1`. This kit supports
-two AI tools, Claude Code and Codex (Cursor, Copilot, Gemini/Antigravity and
+three AI tools, Claude Code, Codex and Antigravity CLI (Cursor, Copilot and
 Kiro support was removed on 2026-11-20).
 `tools/register.bat` registers this kit in the machine-wide `.rad`
 registry — it carries no registration logic itself, it calls the

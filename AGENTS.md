@@ -1,6 +1,6 @@
 # RAD Library AI Spec-Kit — AGENTS.md
 
-> This kit supports two AI coding tools. **Codex** reads this file directly (from the
+> This kit supports three AI coding tools. **Codex** and **Antigravity CLI** read this file directly (from the
 > Git root down to the working directory); **Claude Code** reads `.claude/CLAUDE.md`,
 > which restates the same rules in its own format — it does not override this file.
 > It defines the rules for Delphi library/component development with AI. For the
@@ -776,8 +776,7 @@ For rules, load **only the format that matches the tool you are running as**:
 `.claude/rules/**/*.md` are **generated copies** of
 `.agents/rules/**/*.md` (single source of truth) — see
 `.agents/rules/sync-workflow.md` for how they're kept in sync. Do not hand-edit
-the generated copies. (Cursor, GitHub Copilot, Gemini/Antigravity and Kiro
-support was removed on 2026-11-20.)
+the generated copies. (Cursor, GitHub Copilot and Kiro support was removed on 2026-11-20.)
 
 ### Files AI Must Never Use as Context
 
@@ -788,4 +787,4 @@ support was removed on 2026-11-20.)
 - Noise: `*.log`, `*.dmp`, `*.bak`, `*.tmp`
 
 See `.gitignore` and `.vscode/settings.json` for the enforced patterns. Neither
-supported tool has a repo-level ignore file — see `docs/ai-ignore-strategy.md`.
+Codex nor Claude Code has a repo-level ignore file — see `docs/ai-ignore-strategy.md`.

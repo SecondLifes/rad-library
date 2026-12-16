@@ -1,3 +1,8 @@
+---
+trigger: model_decision
+description: "Component Usage Guide (user rule 2026-11-06)"
+---
+
 # Component Usage Guide (user rule 2026-11-06)
 
 `docs/kullanim-kilavuzu.md` tells another session how to USE every component and public system of

@@ -1,3 +1,8 @@
+---
+trigger: model_decision
+description: "Vendor Integration"
+---
+
 # Vendor Integration
 
 ## Placement is a choice, not a rule (user decision 2026-11-20)

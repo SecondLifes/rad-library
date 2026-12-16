@@ -40,6 +40,7 @@ that break something else in the kit.
 
 ### Fixed — farenin geri tuşu "Range check error" veriyordu
 
+- `tools/verify-kit.ps1`: the placeholder check no longer reads `CHANGELOG.md` and `docs/*-analysis.md`.
 - `WM_APPCOMMAND`'ın komutu `HiWord(Message.LParam)` yerine `Message.LParamHi` ile okunur. Fareden gelen mesajda
   üst sözcüğün 15. biti (FAPPCOMMAND_MOUSE) açık, `LParam` Win32'de negatif; `{$R+}` ile derlenen ERPPlus'ta
   `HiWord`'ün `DWORD` parametresine geçerken `ERangeError` atıyordu. Testler artık gerçek fare değerini ($8001)

@@ -388,6 +388,13 @@ begin
       (Length(LLB.AValues) > 0) and (LLB.AValuesIn('tip') <> ''));
     Kontrol('R21 FieldWarning: yeterince uzun metin alani sorun degil',
       LLB.FieldWarning = '', LLB.FieldWarning);
+    { AValues set in code: EditValue alone does not mark the data link modified, so Post dropped it. }
+    LLB.AValues := ['S', 'AS'];
+    Kontrol('R22 AValues atamasi kaydi duzenleme moduna alir', LMD.State = dsEdit);
+    if LMD.State = dsEdit then
+      LMD.Post;
+    Kontrol('R23 AValues atamasi Post ile alana yazilir (S;AS)', LMD.FieldByName('tip').AsString = 'S;AS',
+      LMD.FieldByName('tip').AsString);
     LLB.DataBinding.DataField := '';
     LMD.Cancel;
   finally

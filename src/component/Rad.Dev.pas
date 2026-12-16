@@ -3651,6 +3651,9 @@ end;
 
 procedure TRadDBCheckListBox.SetValues(const AValues: TArray<string>);
 begin
+  { Same trap as TRadDBCheckComboBox.SetValues: EditValue alone leaves the data link unmodified and
+    Post dropped the value (RadCheckListTest R22-R23). SetEditMode first: entering edit re-reads the field. }
+  DataBinding.SetEditMode;
   EditValue := FCore.EditValueOf(AValues);
 end;
 

@@ -228,12 +228,12 @@ implementation
               Result:=QuotedStr(VarToStr(v1));
            end else if ADataType in [ftDate,ftDateTime] then
            begin
-               var ATimeStamp:=VarToSQLTimeStamp(v1);
-                ATimeStamp.Day:=ATimeStamp.Day+AInc;
-                if ADataType = ftDate then
-                Result:=QuotedStr(SQLTimeStampToStr('yyyy-mm-dd',ATimeStamp))
-                else
-                Result:=QuotedStr(SQLTimeStampToStr('yyyy-mm-dd hh:nn:ss',ATimeStamp));
+               // Add days to the date, not to its day field: Day + 1 on the 31st raised EConvertError.
+               var LTime := SQLTimeStampToDateTime(VarToSQLTimeStamp(v1)) + AInc;
+               if ADataType = ftDate then
+                 Result := QuotedStr(FormatDateTime('yyyy-mm-dd', LTime, TFormatSettings.Invariant))
+               else
+                 Result := QuotedStr(FormatDateTime('yyyy-mm-dd hh:nn:ss', LTime, TFormatSettings.Invariant));
            end else if ADataType in [ftSmallint, ftInteger, ftWord,ftLargeint] then
            begin
                Result:=VarToStr(v1);

@@ -9,6 +9,7 @@
 uses
   System.SysUtils,
   System.Variants,
+  System.DateUtils,
   Data.DB,
   Datasnap.DBClient,
   MidasLib,
@@ -30,6 +31,28 @@ begin
     Writeln('  HATA ', AAd);
     Inc(Hata);
   end;
+end;
+
+// Probe top level: report the failure as text so the remaining checks still run.
+function SqlStr(AType: TFieldType; const AValue: Variant; AInc: Integer): string;
+begin
+  try
+    Result := FieldToSqlStr(AType, AValue, AInc);
+  except
+    on E: Exception do
+      Result := E.ClassName + ': ' + E.Message;
+  end;
+end;
+
+// rad.db builds BETWEEN's upper bound with AInc = 1; adding to the day field made '2026-01-32'.
+procedure FieldToSqlStrKontrol;
+begin
+  Kontrol(SqlStr(ftDate, EncodeDate(2026, 1, 31), 1) = '''2026-02-01''', '7 ay sonu +1 gun sonraki aya gecer');
+  Kontrol(SqlStr(ftDate, EncodeDate(2026, 12, 31), 1) = '''2027-01-01''', '8 yil sonu +1 gun');
+  Kontrol(SqlStr(ftDateTime, EncodeDateTime(2026, 2, 28, 14, 5, 9, 0), 1) = '''2026-03-01 14:05:09''',
+    '9 tarih-saat +1 gun');
+  Kontrol(SqlStr(ftDate, EncodeDate(2026, 5, 10), 0) = '''2026-05-10''', '10 artis yoksa ayni gun');
+  Writeln('  ay sonu: ', SqlStr(ftDate, EncodeDate(2026, 1, 31), 1));
 end;
 
 function Tablo: TClientDataSet;
@@ -68,6 +91,7 @@ begin
     G.Free;
     T.Free;
   end;
+  FieldToSqlStrKontrol;
   if Hata = 0 then
     Writeln('SONUC: GECTI')
   else

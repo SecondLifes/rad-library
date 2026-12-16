@@ -36,7 +36,13 @@ REM   "F2063 Could not compile used unit SysUtils" verir.
 REM EXTRAI: ek include yolu. JCL KAYNAGINDAN derlerken jcl.inc/jedi.inc
 REM   source\include altindadir ve -U'dan aranmaz, ornegin:
 REM   set EXTRAI=C:\jcl\source\include;C:\jcl\source\include\jedi
-if "%UNIDAC%"=="" set UNIDAC=C:\01\Devart\UniDAC13\Lib\%PLAT%
+if "%UNIDAC%"=="" set UNIDAC=C:\01\UniDAC\13\Lib\%PLAT%
+if "%JCL%"=="" set JCL=E:\system\dev\Delphi\src\git\project-jedi\jcl\jcl
+if "%DEXT%"=="" set DEXT=C:\01\tms\Products\dotpas.dext\src\Sources
+set TMSPLAT=win32intel
+if /I "%PLAT%"=="Win64" set TMSPLAT=win64intel
+if "%EXTRAU%"=="" set EXTRAU=%JCL%\lib\d37\%PLAT%;%DEXT%\Core;%DEXT%\Common;%DEXT%;C:\01\SVGIconImageList\Source;C:\01\tms\.tmssetup\lib\dcus\d13\%TMSPLAT%\Release
+if "%EXTRAI%"=="" set EXTRAI=%JCL%\source\include;%DEXT%
 if not exist "%UNIDAC%\Uni.dcu" ( echo [HATA] UniDAC bulunamadi: %UNIDAC% & exit /b 4 )
 
 REM DevExpress DERLENMIS DCU yolu - kaynak klasoru DEGIL.
@@ -66,7 +72,7 @@ set NAME=%~1
 set LOG=%~dp0test_log_%NAME%_%PLAT%.txt
 echo --- %NAME% [%PLAT%]
 %DCC% -B -Q -NSSystem;System.Win;Winapi;Vcl;Vcl.Imaging;Data;Xml;Web;Soap ^
-  -U"..\..\..\core;..\..\..\share;..\..\..\component;%EXTRAU%;%TOAST%;%UNIDAC%;%DXLIB%;%MORMOT%\core;%MORMOT%\crypt;%MORMOT%\db;%MORMOT%\net;%MORMOT%\orm;%MORMOT%\rest;%MORMOT%\soa;%MORMOT%\lib;%MORMOT%" ^
+  -U"..\..\..\core;..\..\..\share;..\..\..\component;%EXTRAU%;%TOAST%;%UNIDAC%;%DXLIB%;%MORMOT%\core;%MORMOT%\crypt;%MORMOT%\db;%MORMOT%\net;%MORMOT%\orm;%MORMOT%\rest;%MORMOT%\soa;%MORMOT%\lib;%MORMOT%\ui;%MORMOT%\app;%MORMOT%" ^
   -I"%MORMOT%;%MORMOT%\core;%EXTRAI%" -R"..\..\..\share;%DXRES%" ^
   -E"%~dp0bin\%PLAT%" -N0"%~dp0dcu\%PLAT%" "%NAME%.dpr" > "%LOG%" 2>&1
 if ERRORLEVEL 1 (

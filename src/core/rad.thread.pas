@@ -619,7 +619,15 @@ begin
     FCompletedEvent.WaitFor(INFINITE);
 
   TSynLog.Add.Log(sllInfo, 'Task Wait Finished: % (%ms)', [FName, ElapsedMs]);
-  Free;
+  // RLC-07: the last ReportProgress may still sit in the main-thread queue holding Self. Freeing now
+  // let it run against a freed task (measured: 20 of 20). Run it first, or free behind it in the queue.
+  if TThread.CurrentThread.ThreadID = MainThreadID then
+  begin
+    CheckSynchronize;
+    Free;
+  end
+  else
+    DoFree;
 end;
 
 { ── Kontrol ──────────────────────────────────────────────────────────────── }

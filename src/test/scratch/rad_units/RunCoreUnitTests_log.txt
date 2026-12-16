@@ -116,8 +116,8 @@ E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.thread.pa
 E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.thread.pas(568) Hint: H2164 Variable 'Msg' is declared but never used in 'TRadTask.Start'
 E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.thread.pas(602) Hint: H2443 Inline function 'TSynLog.Add' has not been expanded because unit 'mormot.core.rtti' is not specified in USES list
 E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.thread.pas(621) Hint: H2443 Inline function 'TSynLog.Add' has not been expanded because unit 'mormot.core.rtti' is not specified in USES list
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.thread.pas(747) Warning: W1057 Implicit string cast from 'string' to 'UTF8String'
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.thread.pas(758) Warning: W1057 Implicit string cast from 'string' to 'UTF8String'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.thread.pas(755) Warning: W1057 Implicit string cast from 'string' to 'UTF8String'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.thread.pas(766) Warning: W1057 Implicit string cast from 'string' to 'UTF8String'
 E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.date.pas(725) Warning: W1057 Implicit string cast from 'string' to 'mormot.core.search.TTimeZoneID'
 E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.date.pas(733) Warning: W1057 Implicit string cast from 'string' to 'mormot.core.search.TTimeZoneID'
 E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.date.pas(741) Warning: W1057 Implicit string cast from 'string' to 'mormot.core.search.TTimeZoneID'
@@ -126,14 +126,14 @@ E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.date.pas(
 E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.date.pas(768) Warning: W1057 Implicit string cast from 'string' to 'mormot.core.search.TTimeZoneID'
 E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.worker.pas(468) Hint: H2443 Inline function 'TSynLog.Add' has not been expanded because unit 'mormot.core.rtti' is not specified in USES list
 E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.worker.pas(635) Hint: H2443 Inline function 'TSynLog.Add' has not been expanded because unit 'mormot.core.rtti' is not specified in USES list
-232055 lines, 0.61 seconds, 6861296 bytes code, 763704 bytes data.
+232099 lines, 0.64 seconds, 6862784 bytes code, 763704 bytes data.
 DUnitX - [RunCoreUnitTests.exe] - Starting Tests.
 
-....................................................................................................................................................................................................................................................................................................................................................................................................................................................................
+......................................................................................................................................................................................................................................................................................................................................................................................................................................................................
 
-Tests Found   : 226
+Tests Found   : 227
 Tests Ignored : 0
-Tests Passed  : 226
+Tests Passed  : 227
 Tests Leaked  : 0
 Tests Failed  : 0
 Tests Errored : 0
@@ -267,8 +267,8 @@ E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.thread.pa
 E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.thread.pas(568) Hint: H2164 Variable 'Msg' is declared but never used in 'TRadTask.Start'
 E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.thread.pas(602) Hint: H2443 Inline function 'TSynLog.Add' has not been expanded because unit 'mormot.core.rtti' is not specified in USES list
 E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.thread.pas(621) Hint: H2443 Inline function 'TSynLog.Add' has not been expanded because unit 'mormot.core.rtti' is not specified in USES list
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.thread.pas(747) Warning: W1057 Implicit string cast from 'string' to 'UTF8String'
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.thread.pas(758) Warning: W1057 Implicit string cast from 'string' to 'UTF8String'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.thread.pas(755) Warning: W1057 Implicit string cast from 'string' to 'UTF8String'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.thread.pas(766) Warning: W1057 Implicit string cast from 'string' to 'UTF8String'
 E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.date.pas(725) Warning: W1057 Implicit string cast from 'string' to 'mormot.core.search.TTimeZoneID'
 E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.date.pas(733) Warning: W1057 Implicit string cast from 'string' to 'mormot.core.search.TTimeZoneID'
 E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.date.pas(741) Warning: W1057 Implicit string cast from 'string' to 'mormot.core.search.TTimeZoneID'
@@ -277,14 +277,14 @@ E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.date.pas(
 E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.date.pas(768) Warning: W1057 Implicit string cast from 'string' to 'mormot.core.search.TTimeZoneID'
 E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.worker.pas(468) Hint: H2443 Inline function 'TSynLog.Add' has not been expanded because unit 'mormot.core.rtti' is not specified in USES list
 E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.worker.pas(635) Hint: H2443 Inline function 'TSynLog.Add' has not been expanded because unit 'mormot.core.rtti' is not specified in USES list
-233623 lines, 1.66 seconds, 9866312 bytes code, 1494192 bytes data.
+233667 lines, 1.62 seconds, 9868296 bytes code, 1494288 bytes data.
 DUnitX - [RunCoreUnitTests.exe] - Starting Tests.
 
-....................................................................................................................................................................................................................................................................................................................................................................................................................................................................
+......................................................................................................................................................................................................................................................................................................................................................................................................................................................................
 
-Tests Found   : 226
+Tests Found   : 227
 Tests Ignored : 0
-Tests Passed  : 226
+Tests Passed  : 227
 Tests Leaked  : 0
 Tests Failed  : 0
 Tests Errored : 0

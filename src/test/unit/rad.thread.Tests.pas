@@ -88,6 +88,9 @@ type
     procedure BeklemeCagrisiEsZamanliCalisir;
 
     [Test]
+    procedure BeklemeKuyruktakiIlerlemeyiSerbestNesneyleCalistirmaz;
+
+    [Test]
     procedure CallbackHatasiYutulurVeZincirDevamEder;
 
     [Test]
@@ -751,6 +754,39 @@ begin
   // Wait çağrısı, arka plan işi (Sleep 200) bitmeden dönmemeli.
   Assert.IsTrue(MilliSecondsBetween(CalismaZamani, BaslangicZamani) >= 180, 'İş, Wait dönmeden önce tamamlanmadı');
   Assert.IsTrue(MilliSecondsBetween(Now, BaslangicZamani) >= 180, 'Wait, arka plan işi bitmeden erken döndü');
+end;
+
+// RLC-07: the last progress report is queued to the main thread; Wait freed the task before it ran,
+// and the queued callback read a freed task. Each run gets its own name so a reused block shows up.
+procedure TRadTaskTestleri.BeklemeKuyruktakiIlerlemeyiSerbestNesneyleCalistirmaz;
+const
+  CTur = 20;
+var
+  LGorulen: TStringList;
+  I: Integer;
+  LBeklenen: string;
+begin
+  LGorulen := TStringList.Create;
+  try
+    for I := 1 to CTur do
+      TRadTask.Create(procedure(t: TRadTask) begin
+          t.ReportProgress(100, 'son');
+        end)
+        .Named('Ilerleme' + IntToStr(I))
+        .OnProgress(procedure(t: TRadTask) begin
+          LGorulen.Add(t.Name);
+        end)
+        .Wait;
+    for I := 1 to 10 do
+      CheckSynchronize(10);   // Wait'ten sonra kuyrukta kalan bildirimler
+    LBeklenen := '';
+    for I := 1 to CTur do
+      LBeklenen := LBeklenen + 'Ilerleme' + IntToStr(I) + ',';
+    Assert.AreEqual(LBeklenen, LGorulen.CommaText + ',',
+      'her bildirim kendi canlı görevini görmeli');
+  finally
+    LGorulen.Free;
+  end;
 end;
 
 { ── Callback'in kendisi exception fırlatırsa ───────────────────────────── }

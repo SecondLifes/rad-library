@@ -251,6 +251,13 @@ type
     class function Unique(const AFolder, AName, AExt: string; AMaxPath: Integer = 240): string; static;
   end;
 
+  /// <summary>IRadReport.Param değerini FastReport değişkenine çevirir. Saf mantık.</summary>
+  TRadReportParam = class
+  public
+    /// <summary>FastReport ifadesi: metin tırnaklı, sayı tam hassasiyette ve nokta ayraçlı, mantıksal True/False.</summary>
+    class function Expr(const AValue: Variant): string; static;
+  end;
+
   TRadReportLocalInfo = record
     ReportId: string;
     Version: Integer;
@@ -530,7 +537,6 @@ type
     procedure UnbindData;
     procedure RestoreCursors;
     procedure UnbindEngine;
-    function ParamText(const AValue: Variant): string;
     function Resolve(AInteractive: Boolean; out AInfo: TRadReportInfo): Boolean;
     function PickFromMenu(const AList: TArray<TRadReportInfo>; out AInfo: TRadReportInfo): Boolean;
     procedure PrepareSilent;
@@ -1709,15 +1715,23 @@ end;
 
 // ---------------------------------------------------------------------- iç yardımcılar
 
-function TRadReportJob.ParamText(const AValue: Variant): string;
+class function TRadReportParam.Expr(const AValue: Variant): string;
 begin
   // FastReport değişken değeri bir ifadedir: metin tırnaklanır, sayı/mantıksal çıplak yazılır.
+  // Not ValueText: that one is for file names and rounds to 2 decimals.
   if VarIsNull(AValue) or VarIsEmpty(AValue) then
     Exit('''''');
+  if VarIsFmtBcd(AValue) then
+    Exit(BcdToStr(VarToBcd(AValue), TFormatSettings.Invariant));
   case VarType(AValue) and varTypeMask of
-    varSmallint, varInteger, varShortInt, varByte, varWord, varLongWord, varInt64, varUInt64, varCurrency,
-      varSingle, varDouble:
-      Result := TRadReportFileName.ValueText(AValue);
+    varSmallint, varInteger, varShortInt, varByte, varWord, varLongWord, varInt64, varUInt64:
+      Result := VarToStr(AValue);
+    varCurrency:
+      Result := CurrToStr(Currency(AValue), TFormatSettings.Invariant);
+    varSingle:
+      Result := FloatToStrF(Single(AValue), ffGeneral, 7, 0, TFormatSettings.Invariant);
+    varDouble:
+      Result := FloatToStr(Double(AValue), TFormatSettings.Invariant);
     varBoolean:
       Result := IfThen(Boolean(AValue), 'True', 'False');
   else
@@ -1779,7 +1793,7 @@ begin
     for LBridge in FBridges do
       Engine.DataSets.Add(LBridge);
     for LParam in FParams do
-      Engine.Variables[LParam.Key] := ParamText(LParam.Value);
+      Engine.Variables[LParam.Key] := TRadReportParam.Expr(LParam.Value);
   except
     UnbindData;
     raise;

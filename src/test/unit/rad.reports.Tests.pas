@@ -56,6 +56,18 @@ type
     [Test] procedure FormatExtAndNamesFilled;
   end;
 
+  // Param values went through the file-name formatter, so every number reached the report with 2 decimals.
+  [TestFixture]
+  TRadReportParamTests = class
+  public
+    [Test] procedure Expr_Double_KeepsAllDecimals;
+    [Test] procedure Expr_Currency_KeepsAllDecimals;
+    [Test] procedure Expr_FmtBcd_IsNumberWithAllDecimals;
+    [Test] procedure Expr_Integer;
+    [Test] procedure Expr_TextQuotedBooleanBare;
+    [Test] procedure Expr_NullIsEmptyText;
+  end;
+
 implementation
 
 function Bytes(const S: string): TBytes;
@@ -287,7 +299,46 @@ begin
   end;
 end;
 
+{ TRadReportParamTests }
+
+procedure TRadReportParamTests.Expr_Double_KeepsAllDecimals;
+begin
+  Assert.AreEqual('34.1285', TRadReportParam.Expr(Double(34.1285)));
+  Assert.AreEqual('0.125', TRadReportParam.Expr(Double(0.125)));
+  Assert.AreEqual('-0.5', TRadReportParam.Expr(Double(-0.5)));
+end;
+
+procedure TRadReportParamTests.Expr_Currency_KeepsAllDecimals;
+begin
+  Assert.AreEqual('34.1285', TRadReportParam.Expr(Currency(34.1285)));
+  Assert.AreEqual('1234.5', TRadReportParam.Expr(Currency(1234.5)));
+end;
+
+procedure TRadReportParamTests.Expr_FmtBcd_IsNumberWithAllDecimals;
+begin
+  Assert.AreEqual('1234.5678',
+    TRadReportParam.Expr(VarFMTBcdCreate(StrToBcd('1234.5678', TFormatSettings.Invariant))));
+end;
+
+procedure TRadReportParamTests.Expr_Integer;
+begin
+  Assert.AreEqual('42', TRadReportParam.Expr(42));
+  Assert.AreEqual('-7', TRadReportParam.Expr(Int64(-7)));
+end;
+
+procedure TRadReportParamTests.Expr_TextQuotedBooleanBare;
+begin
+  Assert.AreEqual('''ab''''c''', TRadReportParam.Expr('ab''c'));
+  Assert.AreEqual('True', TRadReportParam.Expr(True));
+end;
+
+procedure TRadReportParamTests.Expr_NullIsEmptyText;
+begin
+  Assert.AreEqual('''''', TRadReportParam.Expr(Null));
+end;
+
 initialization
+  TDUnitX.RegisterTestFixture(TRadReportParamTests);
   TDUnitX.RegisterTestFixture(TRadReportFileNameTests);
   TDUnitX.RegisterTestFixture(TRadReportLocalTests);
   TDUnitX.RegisterTestFixture(TRadReportConstTests);

@@ -920,7 +920,8 @@ lb.Items.AddItem('Aktif', 't');     // check list box: RadSetting kontrolün ken
 - **Dikkat:**
   - `OnStatesToEditValue` ya da `OnEditValueToStates` atanırsa olay kazanır, değer kipi sessizce kapanır.
   - Grid filtre satırında değer kipi çalışmaz.
-  - DB editöründe `AValues` ataması kaydı Edit kipine alır. Alana yazma `PostEditValue` ile ya da odak çıkınca olur.
+  - DB editöründe `AValues` ataması kaydı Edit kipine alır. Combo alana `PostEditValue` ile ya da odak çıkınca yazar;
+    liste kutusu veri kümesinin `Post`'unda yazar. Alan bağlı değilse ya da salt okunursa değer yalnız editörde kalır.
 
 ### RadSetting taşıyan editörler
 

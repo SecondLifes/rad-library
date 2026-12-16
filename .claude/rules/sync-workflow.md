@@ -1,6 +1,6 @@
 ---
+trigger: always_on
 description: "How this repo's AI config is organized and kept in sync — read this before editing any rule, command or skill."
-alwaysApply: true
 ---
 
 # AI Config Source of Truth & Sync Workflow

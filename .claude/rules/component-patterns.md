@@ -1,7 +1,7 @@
 ---
+trigger: always_on
 description: "RAD Library VCL/FMX component and package contract"
-globs: ["src/**/*.pas", "src/**/*.dpk", "src/**/*.dproj"]
-alwaysApply: true
+globs: "src/**/*.pas, src/**/*.dpk, src/**/*.dproj"
 ---
 
 # Component Patterns

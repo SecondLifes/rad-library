@@ -1,7 +1,7 @@
 ---
+trigger: always_on
 description: "RAD Library helper unit, API, test and error-handling contract"
-globs: ["src/**/*.pas"]
-alwaysApply: true
+globs: "src/**/*.pas"
 ---
 
 # Helper Patterns

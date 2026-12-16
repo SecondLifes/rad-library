@@ -35,6 +35,10 @@ that break something else in the kit.
   tarihe değil gün alanına ekliyordu. Bu yüzden üst sınırı ay sonu olan bir tarih filtresi hiç çalışmıyordu.
 - Rapor parametreleri (`IRadReport.Param`) FastReport'a 2 ondalığa yuvarlanmış gidiyordu (`34.1285` → `34.13`);
   FmtBcd değerler de sayı yerine metin olarak gidiyordu. Biçimleyici artık `TRadReportParam.Expr` (yeni, public).
+- `TRadDBCheckListBox.AValues` ataması veritabanına hiç yazılmıyordu: kayıt Edit kipine girmiyor, `Post` değeri
+  atıyordu. `TRadDBCheckComboBox`'taki aynı hatanın çözümü (`SetEditMode`) liste kutusuna da uygulandı.
+- `TRADDesktopView.DoResetLayout` sonrası hover ve basılı öğe serbest bırakılmış düzeni gösteriyordu; bir sonraki
+  boyama ya da ipucu silinmiş belleği okuyordu (c4daa36'nın `Reloaded` için kapattığı açığın aynısı).
 
 - **Removed `tools/register.bat`.** Kits are no longer registered: a folder under the hub's `kits_root` with
   `AGENTS.md` and `settings.json` is a kit. `local-machine-registry.md` updated to match.

@@ -4,10 +4,8 @@ Canonical system content lives under `.agents/`; generated Claude Code
 copies are maintained by `tools/generate-ai-configs.ps1`. This kit supports
 three AI tools, Claude Code, Codex and Antigravity CLI (Cursor, Copilot and
 Kiro support was removed on 2026-11-20).
-`tools/register.bat` registers this kit in the machine-wide `.rad`
-registry — it carries no registration logic itself, it calls the
-workspace's own `rad.ps1` through the hub root's symlink. Re-run it after
-moving or re-cloning the kit.
+The kit is not registered anywhere: being a folder under the hub's
+`kits_root` with `AGENTS.md` and `settings.json` is what makes it a kit.
 
 ## Rules
 

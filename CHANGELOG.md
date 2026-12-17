@@ -24,6 +24,17 @@ that break something else in the kit.
 
 ## [Unreleased]
 
+### Changed — Breaking: `IPermission.Get` artık tahmin etmiyor
+
+- `Get(x, True)` listede olmayan her adı verilmiş sayıyordu, çünkü küme yalnız verilenleri tutar ve "reddedildi"
+  diyemez. Yeni `TRadPermissions.SilentError` (varsayılan `False`): yetkiler hiç yüklenmediyse ya da ad listede yok ve
+  varsayılan `True` ise `ERadPermission` fırlatır; listede yok ve varsayılan `False` ise False döner. `True` iken her
+  durumda varsayılanı döner (eski davranış). Yeni `IPermission.IsLoaded`.
+- **Geçiş:** `TRadQuerySetting.LoadPermission` `<kapsam>.add/.edit/.delete`'i `True` varsayılanla sorar. Host ya bu
+  adları yetki listesine koyar ya da açılışta `TRadPermissions.SilentError := True` yazar. Hiç yetkisi olmayan
+  kullanıcı için `Data.FromJson('[]')` çağrılmalı.
+- `ERadPermission` `Permission.Edit`'ten `rad.permission`'a taşındı; eski ad takma ad olarak duruyor.
+
 ### Fixed
 
 - `IPermission.IsExists`, `Get` ve `Add(..., False)` verilmiş bir yetkiyi hiç bulmuyor ve silmiyordu. Ad, mORMot'un

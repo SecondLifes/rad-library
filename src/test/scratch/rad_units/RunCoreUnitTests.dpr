@@ -11,6 +11,7 @@ uses
   System.SysUtils,
   DUnitX.TestFramework,
   DUnitX.Loggers.Console,
+  Entegre.Banka.Tests,
   help.date.Tests,
   help.str.Tests,
   rad.cmd.Tests,

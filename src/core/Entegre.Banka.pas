@@ -427,13 +427,21 @@ procedure TBankTransaction.Fix;
       Result := Copy(Result, 1, AMaxUzunluk);
   end;
 
+  // IBAN elektronik biçimde boşluksuz ve büyük harf tutulur (ISO 13616, en çok 34 karakter). 30'a kesmek
+  // boşluklu gösterim biçimini (32 karakter) ve 31-34 karakterlik yabancı IBAN'ları bozuyordu.
+  function IbanSade(const AMetin: string): string;
+  begin
+    Result := System.SysUtils.UpperCase(System.SysUtils.Trim(AMetin)).Replace(' ', '', [rfReplaceAll]);
+  end;
+
 begin
-  BankIBAN      := Temizle(BankIBAN, 30);
-  TransactionID := Temizle(TransactionID, 30);
+  BankIBAN      := IbanSade(BankIBAN);
+  // Kimlik kesilmez: kesik UUID başka işlemin kimliğiyle çakışabilir.
+  TransactionID := System.SysUtils.Trim(TransactionID);
   CurrencyCode  := System.SysUtils.UpperCase(Temizle(CurrencyCode, 3));
-  IBAN          := Temizle(IBAN, 30);
+  IBAN          := IbanSade(IBAN);
   CounterVKN    := Temizle(CounterVKN, 30);
-  CounterIBAN   := Temizle(CounterIBAN, 30);
+  CounterIBAN   := IbanSade(CounterIBAN);
   ReceiptNo     := Temizle(ReceiptNo, 30);
   Description   := Temizle(Description, 250);
   Description2  := Temizle(Description2, 250);

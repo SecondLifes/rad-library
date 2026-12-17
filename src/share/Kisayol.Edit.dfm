@@ -70,14 +70,14 @@ object Kisayol_Edit: TKisayol_Edit
         Visible = False
       end
       object colName: TcxGridColumn
-        Caption = 'Name'
+        Caption = 'Komut'
         Options.Editing = False
         SortIndex = 0
         SortOrder = soAscending
         Width = 241
       end
       object colKey: TcxGridColumn
-        Caption = 'Key'
+        Caption = 'K'#305'sayol'
         PropertiesClassName = 'TcxPopupEditProperties'
         Properties.HideSelection = False
         Properties.IncrementalSearch = False
@@ -135,14 +135,14 @@ object Kisayol_Edit: TKisayol_Edit
         Visible = False
       end
       object colName1: TcxGridColumn
-        Caption = 'Name'
+        Caption = 'Komut'
         Options.Editing = False
         SortIndex = 0
         SortOrder = soAscending
         Width = 241
       end
       object colKey1: TcxGridColumn
-        Caption = 'Key'
+        Caption = 'K'#305'sayol'
         PropertiesClassName = 'TcxPopupEditProperties'
         Properties.HideSelection = False
         Properties.PopupControl = pnlKey
@@ -315,7 +315,7 @@ object Kisayol_Edit: TKisayol_Edit
     end
     object actReset: TAction
       Tag = 4
-      Caption = 'Reset'
+      Caption = 'Geri al'
       Hint = 'De'#287'i'#351'iklikleri gerial.'
       ImageIndex = 10
       OnExecute = act_KaydetExecute

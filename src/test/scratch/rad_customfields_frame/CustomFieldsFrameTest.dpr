@@ -163,6 +163,87 @@ begin
   end;
 end;
 
+type
+  /// LoadGroups'u istenince bozan store: Rebuild'in yukleme hatasinda gruplari nasil biraktigini olcer.
+  TBozukStore = class(TInterfacedObject, IRadCustomFieldStore)
+  private
+    FInner: IRadCustomFieldStore;
+  public
+    Boz: Boolean;
+    constructor Create(const AInner: IRadCustomFieldStore);
+    function Dialect: TRadSqlDialect;
+    procedure EnsureDefinitionTables;
+    function LoadGroups(const ATable: string; AIncludeInactive: Boolean = False): TRadCustomFieldGroups;
+    procedure AddGroup(AGroup: TRadCustomFieldGroupDef);
+    procedure UpdateGroup(AGroup: TRadCustomFieldGroupDef);
+    procedure AddField(ADef: TRadCustomFieldDef);
+    procedure UpdateField(ADef: TRadCustomFieldDef);
+    procedure ExtendLength(ADef: TRadCustomFieldDef; ANewLength: Integer);
+    function ColumnNames(const ATable: string): TArray<string>;
+    function LoadLayout(const ATable: string; AUserId: Integer; AStream: TStream): Boolean;
+    procedure SaveLayout(const ATable: string; AUserId: Integer; AStream: TStream);
+    procedure DeleteLayout(const ATable: string; AUserId: Integer);
+  end;
+
+constructor TBozukStore.Create(const AInner: IRadCustomFieldStore);
+begin
+  inherited Create;
+  FInner := AInner;
+end;
+
+function TBozukStore.Dialect: TRadSqlDialect; begin Result := FInner.Dialect; end;
+procedure TBozukStore.EnsureDefinitionTables; begin FInner.EnsureDefinitionTables; end;
+function TBozukStore.LoadGroups(const ATable: string; AIncludeInactive: Boolean): TRadCustomFieldGroups;
+begin
+  if Boz then raise EDatabaseError.Create('baglanti koptu (test)');
+  Result := FInner.LoadGroups(ATable, AIncludeInactive);
+end;
+procedure TBozukStore.AddGroup(AGroup: TRadCustomFieldGroupDef); begin FInner.AddGroup(AGroup); end;
+procedure TBozukStore.UpdateGroup(AGroup: TRadCustomFieldGroupDef); begin FInner.UpdateGroup(AGroup); end;
+procedure TBozukStore.AddField(ADef: TRadCustomFieldDef); begin FInner.AddField(ADef); end;
+procedure TBozukStore.UpdateField(ADef: TRadCustomFieldDef); begin FInner.UpdateField(ADef); end;
+procedure TBozukStore.ExtendLength(ADef: TRadCustomFieldDef; ANewLength: Integer); begin FInner.ExtendLength(ADef, ANewLength); end;
+function TBozukStore.ColumnNames(const ATable: string): TArray<string>; begin Result := FInner.ColumnNames(ATable); end;
+function TBozukStore.LoadLayout(const ATable: string; AUserId: Integer; AStream: TStream): Boolean;
+begin
+  Result := FInner.LoadLayout(ATable, AUserId, AStream);
+end;
+procedure TBozukStore.SaveLayout(const ATable: string; AUserId: Integer; AStream: TStream); begin FInner.SaveLayout(ATable, AUserId, AStream); end;
+procedure TBozukStore.DeleteLayout(const ATable: string; AUserId: Integer); begin FInner.DeleteLayout(ATable, AUserId); end;
+
+/// Rebuild yukleme hatasinda FGroups'u serbest birakip yerine nil bile koymuyordu: yikicida ikinci Free.
+procedure YuklemeHatasi(const AStore: IRadCustomFieldStore);
+var
+  LBozuk: TBozukStore;
+  LStoreIntf: IRadCustomFieldStore;
+  LFrame: TRadCustomFieldsFrame;
+  LHata: string;
+begin
+  LBozuk := TBozukStore.Create(AStore);
+  LStoreIntf := LBozuk;
+  LFrame := TRadCustomFieldsFrame.Create(nil);
+  try
+    LFrame.Store := LStoreIntf;
+    LFrame.TableName := 'rad_test_cf';
+    LFrame.Rebuild;
+    LBozuk.Boz := True;
+    try
+      LFrame.Rebuild;
+    except
+      on E: EDatabaseError do ;   // beklenen: yukleme hatasi cagirana gider
+    end;
+    Kontrol('FL34 yukleme hatasinda gruplar gecerli kalir', LFrame.Groups.Count >= 0);
+  finally
+    LHata := '';
+    try
+      LFrame.Free;
+    except
+      on E: Exception do LHata := E.ClassName + ': ' + E.Message;
+    end;
+  end;
+  Kontrol('FL35 yukleme hatasindan sonra cerceve temiz serbest kalir', LHata = '', LHata);
+end;
+
 procedure Senaryo(ACon: TUniConnection);
 var
   LStore: IRadCustomFieldStore;
@@ -463,6 +544,7 @@ begin
       end;
       Kontrol('FL32 DefaultStore nil: Store nil', LDef.Store = nil);
       Kontrol('FL33 kendi Store ustun', LFilt.Store = LStore);
+      YuklemeHatasi(LStore);
     finally
       LForm.Free;
       LDs.Free;

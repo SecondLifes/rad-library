@@ -666,6 +666,8 @@ begin
 end;
 
 procedure TRadCustomFieldsFrame.Rebuild;
+var
+  LGroups: TRadCustomFieldGroups;
 begin
   if csDesigning in ComponentState then Exit;
   UnhookDataSet;
@@ -673,8 +675,10 @@ begin
   FGroups.Clear;
   FBuilt := False;
   if (Store = nil) or (FTableName = '') then Exit;
+  // Load first, then swap: freeing FGroups before a load that raised left it dangling (double free).
+  LGroups := Store.LoadGroups(FTableName, False);
   FGroups.Free;
-  FGroups := Store.LoadGroups(FTableName, False);
+  FGroups := LGroups;
   lcRadCustomFields.BeginUpdate;
   try
     BuildGroups;

@@ -26,8 +26,8 @@ type
     procedure DurationEksiTimestampGecersizTesti;
 
     [Test]
-    [TestCase('MS-US-NS Donusumu 1','1000')]
-    [TestCase('MS-US-NS Donusumu 2','2500')]
+    [NamedTestCase('MS-US-NS Donusumu 1','1000')]
+    [NamedTestCase('MS-US-NS Donusumu 2','2500')]
     procedure SureBirimDonusumTesti(const AMs: Integer);
 
     [Test]
@@ -65,9 +65,9 @@ type
     procedure IsZeroIsNegTesti;
 
     [Test]
-    [TestCase('ISO Metni 1 (bos)','0,0,0,0,0,0,0,P0D')]
-    [TestCase('ISO Metni 2 (YMD)','1,2,3,0,0,0,0,P1Y2M3D')]
-    [TestCase('ISO Metni 3 (T kismi)','0,0,0,1,30,0,0,PT1H30M')]
+    [NamedTestCase('ISO Metni 1 (bos)','0,0,0,0,0,0,0,P0D')]
+    [NamedTestCase('ISO Metni 2 (YMD)','1,2,3,0,0,0,0,P1Y2M3D')]
+    [NamedTestCase('ISO Metni 3 (T kismi)','0,0,0,1,30,0,0,PT1H30M')]
     procedure AsISOStringTesti(const AYear, AMonth, ADay, AHour, AMinute, ASecond, AMs: Integer; const ABeklenen: string);
   end;
 
@@ -94,37 +94,37 @@ type
     procedure YildiziJokerHerZamanEslesirTesti;
 
     [Test]
-    [TestCase('Sabit Deger Eslesir','2026,1,5,9,30,0,true')]
-    [TestCase('Sabit Deger Eslesmez (farkli saat)','2026,1,5,10,30,0,false')]
-    [TestCase('Sabit Deger Eslesmez (farkli dakika)','2026,1,5,9,31,0,false')]
+    [NamedTestCase('Sabit Deger Eslesir','2026,1,5,9,30,0,true')]
+    [NamedTestCase('Sabit Deger Eslesmez (farkli saat)','2026,1,5,10,30,0,false')]
+    [NamedTestCase('Sabit Deger Eslesmez (farkli dakika)','2026,1,5,9,31,0,false')]
     procedure SabitDegerTesti(const AYil, AAy, AGun, ASaat, ADakika, ASaniye: Integer; const ABeklenen: Boolean);
 
     [Test]
-    [TestCase('Aralik Icinde','2026,1,5,12,0,0,true')]
-    [TestCase('Aralik Disinda Once','2026,1,5,8,0,0,false')]
-    [TestCase('Aralik Disinda Sonra','2026,1,5,18,0,0,false')]
+    [NamedTestCase('Aralik Icinde','2026,1,5,12,0,0,true')]
+    [NamedTestCase('Aralik Disinda Once','2026,1,5,8,0,0,false')]
+    [NamedTestCase('Aralik Disinda Sonra','2026,1,5,18,0,0,false')]
     procedure AralikTokenTesti(const AYil, AAy, AGun, ASaat, ADakika, ASaniye: Integer; const ABeklenen: Boolean);
 
     [Test]
-    [TestCase('Adim Tam Katinda','0,true')]
-    [TestCase('Adim Tam Katinda 2','15,true')]
-    [TestCase('Adim Tam Katinda 3','30,true')]
-    [TestCase('Adim Disinda','5,false')]
-    [TestCase('Adim Disinda 2','20,false')]
+    [NamedTestCase('Adim Tam Katinda','0,true')]
+    [NamedTestCase('Adim Tam Katinda 2','15,true')]
+    [NamedTestCase('Adim Tam Katinda 3','30,true')]
+    [NamedTestCase('Adim Disinda','5,false')]
+    [NamedTestCase('Adim Disinda 2','20,false')]
     procedure AdimTokenTesti(const ADakika: Integer; const ABeklenen: Boolean);
 
     [Test]
-    [TestCase('Listede Var 1','1,true')]
-    [TestCase('Listede Var 2','15,true')]
-    [TestCase('Listede Var 3','30,true')]
-    [TestCase('Listede Yok','10,false')]
+    [NamedTestCase('Listede Var 1','1,true')]
+    [NamedTestCase('Listede Var 2','15,true')]
+    [NamedTestCase('Listede Var 3','30,true')]
+    [NamedTestCase('Listede Yok','10,false')]
     procedure ListeTokenTesti(const ADakika: Integer; const ABeklenen: Boolean);
 
     [Test]
-    [TestCase('Subat 2026 Son Gunu (28)','2026,2,28,true')]
-    [TestCase('Subat 2026 Son Gunu Degil (27)','2026,2,27,false')]
-    [TestCase('Subat 2024 Artik Yil Son Gunu (29)','2024,2,29,true')]
-    [TestCase('Ocak Son Gunu (31)','2026,1,31,true')]
+    [NamedTestCase('Subat 2026 Son Gunu (28)','2026,2,28,true')]
+    [NamedTestCase('Subat 2026 Son Gunu Degil (27)','2026,2,27,false')]
+    [NamedTestCase('Subat 2024 Artik Yil Son Gunu (29)','2024,2,29,true')]
+    [NamedTestCase('Ocak Son Gunu (31)','2026,1,31,true')]
     procedure AyinSonGunuLTokenTesti(const AYil, AAy, AGun: Integer; const ABeklenen: Boolean);
 
     [Test]

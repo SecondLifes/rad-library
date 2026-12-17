@@ -14,6 +14,7 @@ uses
   help.date.Tests,
   help.str.Tests,
   rad.cmd.Tests,
+  rad.date.Tests,
   rad.eventbus.Tests,
   rad.permission.Tests,
   rad.thread.Tests,

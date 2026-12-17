@@ -198,6 +198,53 @@ begin
   end;
 end;
 
+{ Okunamayan dosyadan sonra gecerli dosya yuklenince kayit yeniden acilmali. Bayrak hic temizlenmiyordu:
+  SaveIfNeeded sessizce False donuyordu, ayarlar diske hic yazilmiyordu. }
+procedure BozukSonrasiKayit;
+var
+  LAyar: TConfigGenel;
+  LYol, LIyi: string;
+  LHata: Boolean;
+begin
+  Writeln;
+  Writeln('=== Bozuk dosyadan sonra kayit ===');
+  DosyaSil;
+  LYol := ChangeFileExt(GFile, '.sonra.json');
+  LIyi := ChangeFileExt(GFile, '.iyi.json');
+  TFile.WriteAllText(LYol, '{ bozuk json "');
+  LAyar := TConfigGenel.Create;
+  try
+    LHata := False;
+    try
+      LAyar.FileName := LYol;
+    except
+      on ERadConfig do
+        LHata := True;
+    end;
+    Chk(LHata, '27 bozuk dosya ERadConfig');
+    TFile.WriteAllText(LYol, '{"Depo":{"DepoAdi":"duzeldi"}}');
+    Chk(LAyar.LoadFromFile(LYol), '28 duzeltilen dosya okunur');
+    LAyar.Depo.DepoAdi := 'yeni deger';
+    Chk(LAyar.SaveIfNeeded, '29 duzeltilen dosyaya yeniden kaydeder');
+    Chk(TFile.ReadAllText(LYol).Contains('yeni deger'), '30 deger diske yazildi');
+    TFile.WriteAllText(LYol, '{ bozuk json "');
+    try
+      LAyar.FileName := LYol;
+    except
+      on ERadConfig do ;
+    end;
+    LAyar.FileName := LIyi;
+    LAyar.Depo.DepoAdi := 'baska dosya';
+    Chk(LAyar.SaveIfNeeded and TFile.ReadAllText(LIyi).Contains('baska dosya'),
+      '31 FileName gecerli dosyaya donunce kayit acilir');
+  finally
+    LAyar.Free;
+    TFile.Delete(LYol);
+    if TFile.Exists(LIyi) then
+      TFile.Delete(LIyi);
+  end;
+end;
+
 begin
   GOk := 0;
   GFail := 0;
@@ -208,6 +255,7 @@ begin
     FreeKaydetmez;
     BozukDosya;
     BicimVeHedef;
+    BozukSonrasiKayit;
   except
     on E: Exception do
     begin

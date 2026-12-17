@@ -234,7 +234,11 @@ begin
       result := LoadFromText(text, StringToUtf8(aSectionName)); // detect JSON or INI
     end;
     if result then
-      fFileName := aFileName
+    begin
+      fFileName := aFileName;
+      // A good file lifts the block an unreadable one set in SetFileName.
+      exclude(fSettingsOptions, fsoDisableSaveIfNeeded);
+    end
     else
       fSettingsOptions := LOptions;
 
@@ -334,6 +338,8 @@ end;
 procedure TRadConfig.SetFileName(const Value: TFileName);
 begin
 fFileName := Value;
+// The block belongs to the previous target; a new target starts writable.
+exclude(fSettingsOptions, fsoDisableSaveIfNeeded);
 if FileExists(Value) and (TFile.GetSize(Value) > 0) and not LoadFromFile(Value) then
 begin
   { Destroy kaydetmesin: bozuk dosyanin uzerine varsayilanlar yazilirdi. }

@@ -125,6 +125,7 @@ type
     [Test] procedure LoadFromXml_DefaultDOMVendor_Untouched;
     [Test] procedure LoadFromXml_Bytes_SameAsUtf8String;
     [Test] procedure LoadFromXml_EmptyBytes_Raises;
+    [Test] procedure LoadFromXml_NotUtf8_RaisesUblError;
   end;
 
   /// <summary>Phase 3: writing. Every written invoice passes the GİB XSD (rad.ebelge.xsd) and reads back as
@@ -1086,6 +1087,25 @@ begin
       procedure
       begin
         LInvoice.LoadFromXml(TBytes(nil));
+      end, EUblError);
+  finally
+    LInvoice.Free;
+  end;
+end;
+
+procedure TUblReaderTests.LoadFromXml_NotUtf8_RaisesUblError;
+var
+  LInvoice: TUblInvoice;
+  LXml: TBytes;
+begin
+  // $FD is Windows-1254 'ı', not UTF-8. OmniXML's error crosses a safecall and arrived as EOleException.
+  LXml := TEncoding.ASCII.GetBytes('<Invoice>') + [$FD] + TEncoding.ASCII.GetBytes('</Invoice>');
+  LInvoice := TUblInvoice.Create;
+  try
+    Assert.WillRaise(
+      procedure
+      begin
+        LInvoice.LoadFromXml(LXml);
       end, EUblError);
   finally
     LInvoice.Free;

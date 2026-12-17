@@ -209,6 +209,11 @@ type
     procedure EnsureSession;
     function HttpCode(AStatus: Integer): string;
     function Mask(const ABytes: TBytes): TBytes;
+    /// <summary>One char per byte and back: lossless whatever the encoding, so bytes can be matched as text.</summary>
+    class function ByteText(const ABytes: TBytes): string; static;
+    class function TextBytes(const AText: string): TBytes; static;
+    /// <summary>A response body as readable text: UTF-8 when it is valid UTF-8, Windows-1254 otherwise.</summary>
+    class function BodyText(const ABytes: TBytes): string; static;
     procedure Trace(const AOperation: string; const ARequest: TEBelgeHttpRequest;
       const AResponse: TEBelgeHttpResponse);
     procedure FlushTrace;
@@ -877,7 +882,7 @@ begin
   except
     on E: EUblError do
       raise EEBelgeFault.Create(HttpCode(AResponse.Status), Format(SEBelgeHttp, [AResponse.Status,
-        Copy(TEncoding.UTF8.GetString(AResponse.Body), 1, CSnippetLength)]));
+        Copy(BodyText(AResponse.Body), 1, CSnippetLength)]));
   end;
   while LRoot.Next and (LocalName(LRoot.Name) <> 'Body') do
     ;
@@ -926,15 +931,53 @@ function TEBelgeProvider.Mask(const ABytes: TBytes): TBytes;
 var
   LText, LValue: string;
 begin
-  // ADR-5.4: secrets are replaced by value, whatever element carries them.
-  LText := TEncoding.UTF8.GetString(ABytes);
+  // ADR-5.4: secrets are replaced by value, whatever element carries them. The match runs on the bytes:
+  // a strict UTF-8 decode raised EEncodingError on a Windows-1254 error page and lost the HTTP status.
+  LText := ByteText(ABytes);
   for LValue in [FSettings.Password, FSettings.ApiKey, FSession] do
     if LValue <> '' then
     begin
-      LText := StringReplace(LText, XmlEscape(LValue), '***', [rfReplaceAll]);
-      LText := StringReplace(LText, LValue, '***', [rfReplaceAll]);
+      LText := StringReplace(LText, ByteText(TEncoding.UTF8.GetBytes(XmlEscape(LValue))), '***', [rfReplaceAll]);
+      LText := StringReplace(LText, ByteText(TEncoding.UTF8.GetBytes(LValue)), '***', [rfReplaceAll]);
     end;
-  Result := TEncoding.UTF8.GetBytes(LText);
+  Result := TextBytes(LText);
+end;
+
+class function TEBelgeProvider.ByteText(const ABytes: TBytes): string;
+var
+  LIndex: Integer;
+begin
+  SetLength(Result, Length(ABytes));
+  for LIndex := 0 to High(ABytes) do
+    Result[LIndex + 1] := Char(ABytes[LIndex]);
+end;
+
+class function TEBelgeProvider.TextBytes(const AText: string): TBytes;
+var
+  LIndex: Integer;
+begin
+  SetLength(Result, Length(AText));
+  for LIndex := 1 to Length(AText) do
+    Result[LIndex - 1] := Byte(Ord(AText[LIndex]));
+end;
+
+class function TEBelgeProvider.BodyText(const ABytes: TBytes): string;
+const
+  CTurkishAnsi = 1254;   // the code page a Turkish IIS error page arrives in
+var
+  LAnsi: TEncoding;
+begin
+  Result := '';
+  if Length(ABytes) = 0 then
+    Exit;
+  if TEncoding.UTF8.GetCharCount(ABytes) > 0 then   // 0: not valid UTF-8 (GetString would raise)
+    Exit(TEncoding.UTF8.GetString(ABytes));
+  LAnsi := TEncoding.GetEncoding(CTurkishAnsi);
+  try
+    Result := LAnsi.GetString(ABytes);
+  finally
+    LAnsi.Free;
+  end;
 end;
 
 procedure TEBelgeProvider.Trace(const AOperation: string; const ARequest: TEBelgeHttpRequest;

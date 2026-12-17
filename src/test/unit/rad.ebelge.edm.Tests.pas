@@ -25,6 +25,7 @@ type
     destructor Destroy; override;
     function Post(const ARequest: TEBelgeHttpRequest): TEBelgeHttpResponse;
     procedure Reply(const AAction: string; AStatus: Integer; const ABody: string);
+    procedure ReplyBytes(const AAction: string; AStatus: Integer; const ABody: TBytes);
     procedure Fail(const AAction, AError: string);
     function Count(const AAction: string): Integer;
     function Body(AIndex: Integer): string;
@@ -64,6 +65,7 @@ type
     [Test] procedure Send_FilledId_SendsItWithoutPrefix;
     [Test] procedure Send_Fault11048_IsDuplicate;
     [Test] procedure Send_TransportError_IsUncertain;
+    [Test] procedure Send_Http404NotUtf8_IsSettingsAndTraceKeepsTheBytes;
     [Test] procedure Send_InvalidDocumentOrPrefix_IsRejectedWithoutARequest;
     [Test] procedure Send_Email_IsUnsupported;
     [Test] procedure Send_EFaturaWithoutReceiverAlias_IsRejectedWithoutARequest;
@@ -119,6 +121,11 @@ begin
 end;
 
 procedure TFakeHttp.Reply(const AAction: string; AStatus: Integer; const ABody: string);
+begin
+  ReplyBytes(AAction, AStatus, TEncoding.UTF8.GetBytes(ABody));
+end;
+
+procedure TFakeHttp.ReplyBytes(const AAction: string; AStatus: Integer; const ABody: TBytes);
 var
   LResponse: TEBelgeHttpResponse;
 begin
@@ -127,7 +134,7 @@ begin
   LResponse := Default(TEBelgeHttpResponse);
   LResponse.Status := AStatus;
   LResponse.ContentType := 'text/xml; charset=utf-8';
-  LResponse.Body := TEncoding.UTF8.GetBytes(ABody);
+  LResponse.Body := Copy(ABody);
   FReplies[AAction].Enqueue(LResponse);
 end;
 
@@ -569,6 +576,38 @@ begin
   end;
   Assert.AreEqual(TEBelgeErr.Uncertain, LSent.ErrorCode);
   Assert.AreEqual(1, FHttp.Count('SendInvoiceRequest'), 'a state-changing call is never retried');
+end;
+
+procedure TEBelgeEdmTests.Send_Http404NotUtf8_IsSettingsAndTraceKeepsTheBytes;
+const
+  CPage: array[0..2] of string = ('<html><body>Sayfa bulunamad', '</body></html>', 'Sayfa bulunamadı');
+var
+  LBody: TBytes;
+  LInvoice: TUblInvoice;
+  LSent: TResult<TEBelgeSent>;
+  LTraced: Boolean;
+begin
+  // A Windows-1254 error page: $FD is 'ı' there and not valid UTF-8. The 404 must stay Settings (nothing
+  // was processed), not turn into Uncertain through an EEncodingError while masking or quoting the page.
+  LBody := TEncoding.ASCII.GetBytes(CPage[0]) + [$FD] + TEncoding.ASCII.GetBytes(CPage[1]);
+  for LTraced in [True, False] do
+  begin
+    if not LTraced then
+      FBelge.OnTrace := nil;
+    FTraces.Clear;
+    ReplyLogin;
+    FHttp.ReplyBytes('SendInvoiceRequest', 404, LBody);
+    LInvoice := NewInvoice;
+    try
+      LSent := FBelge.Send(CVkn, LInvoice, PkOptions);
+    finally
+      LInvoice.Free;
+    end;
+    Assert.AreEqual(TEBelgeErr.Settings, LSent.ErrorCode, LSent.ErrorMsg);
+    Assert.Contains(LSent.ErrorMsg, CPage[2]);
+    if LTraced then
+      Assert.AreEqual<Byte>(LBody, FTraces[FTraces.Count - 1].Response, 'the trace keeps the bytes as sent');
+  end;
 end;
 
 procedure TEBelgeEdmTests.Send_InvalidDocumentOrPrefix_IsRejectedWithoutARequest;

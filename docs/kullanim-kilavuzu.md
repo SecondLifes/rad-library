@@ -1298,7 +1298,7 @@ LWarnings := LInv2.LoadFromXml(LXml);                 // TArray<string>: bilinme
 | `TUblInvoice.ToXml` | `function ToXml: UTF8String; overload` | XML bildirimli UTF-8, BOM yok, girintisiz |
 | `TUblInvoice.ToXml` | `function ToXml(const AOptions: TUblWriteOptions): UTF8String; overload` | Aynısı, provider seçenekleriyle: `ID` doluysa modelin numarası yerine, `SignatureVkn` doluysa ve modelde imza yoksa imzalayanın yer tutucu `cac:Signature` bloğu yazılır. Model değişmez |
 | `TUblInvoice.LoadFromXml` | `function LoadFromXml(const AXml: UTF8String): TArray<string>; overload` | Modeli temizleyip okur; uyarıları döner. Bozuk XML ya da `Invoice` olmayan kök `EUblError` |
-| `TUblInvoice.LoadFromXml` | `function LoadFromXml(const AXml: TBytes): TArray<string>; overload` | Aynısı, dosyadan ya da yanıttan okunan bayt için; başta UTF-8 BOM olabilir |
+| `TUblInvoice.LoadFromXml` | `function LoadFromXml(const AXml: TBytes): TArray<string>; overload` | Aynısı, dosyadan ya da yanıttan okunan bayt için; başta UTF-8 BOM olabilir. UTF-8 olmayan bayt da `EUblError` |
 | `TUblInvoice.CalculateTotals` | `procedure CalculateTotals` | Başlık toplamlarını kalem değerlerinden toplar; çarpmaz, yuvarlamaz |
 | `TUblInvoice.ComputeTotals` | `function ComputeTotals(out ATotals: TUblTotals): string` | Aynı hesap, modele yazmadan; desteklenmeyen belgede gerekçe döner |
 | `TUblInvoice.Validate` | `function Validate: TArray<TUblIssue>` | Yerel ön denetim; `Path` model yoludur (`InvoiceLine[0].Item.Name`) |
@@ -1423,7 +1423,7 @@ else if LSent.ErrorCode = TEBelgeErr.Uncertain then
 | `CloseSessions` | `procedure CloseSessions` | Oturumları kapatır; yıkıcı da çağırır |
 | `ConnectTimeout` / `ResponseTimeout` | `Integer`, varsayılan 15000 / 120000 ms | |
 | `ApplicationName` | `string`, varsayılan `'rad-library'` | İstek başlığındaki uygulama adı; `'ERPPlus-2.4.1'` gibi |
-| `OnTrace` | `TEBelgeTraceEvent` | Her HTTP çağrısının istek/yanıt baytı; şifre, `ApiKey`, oturum kimliği `***` |
+| `OnTrace` | `TEBelgeTraceEvent` | Her HTTP çağrısının istek/yanıt baytı; şifre, `ApiKey`, oturum kimliği `***`. Gerisi gelen bayt olduğu gibi kalır, UTF-8 olmayan hata sayfası da |
 
 `ErrorCode` değerleri (`TEBelgeErr`): `NotSent` (gitmedi, yeniden denemek güvenli), `Uncertain` (sonuç
 belirsiz: aynı ETTN ile `Status` sorun, yeniden göndermeyin), `Duplicate`, `Rejected` (içerik; `ErrorMsg`

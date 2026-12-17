@@ -301,6 +301,7 @@ type
     class function CanonicalName(const ANode: IDOMNode): string; static;
     class function DocumentCurrency(const ARoot: IDOMNode): string; static;
     class function NodeText(const ANode: IDOMNode): string; static;
+    class procedure Load(const ADoc: IDOMDocument; const AXml: TBytes); static;
   public
     /// <summary>Parses AXml; raises EUblError when it is not well formed or the root differs.</summary>
     class function Open(const AXml: TBytes; const ARoot, ANamespace: string; ALog: TStrings): TUblReader;
@@ -861,7 +862,7 @@ resourcestring
 implementation
 
 uses
-  System.Math, Xml.omnixmldom;
+  System.Math, System.Win.ComObj, Xml.omnixmldom;
 
 { TUblIssue }
 
@@ -1266,19 +1267,12 @@ end;
 class function TUblReader.Open(const AXml: TBytes; const ARoot, ANamespace: string;
   ALog: TStrings): TUblReader;
 var
-  LStream: TBytesStream;
   LRoot: IDOMElement;
 begin
   // A private OmniXML document: the global DefaultDOMVendor is never touched (ADR-6.1).
   Result.FDoc := GetDOM(sOmniXmlVendor).createDocument('', '', nil);
   (Result.FDoc as IDOMParseOptions).preserveWhiteSpace := True;
-  LStream := TBytesStream.Create(AXml);
-  try
-    if not (Result.FDoc as IDOMPersist).loadFromStream(LStream) then
-      raise EUblError.CreateResFmt(@SUblParse, [(Result.FDoc as IDOMParseError).reason]);
-  finally
-    LStream.Free;
-  end;
+  Load(Result.FDoc, AXml);
   LRoot := Result.FDoc.documentElement;
   if (LRoot = nil) or (LRoot.localName <> ARoot) or (LRoot.namespaceURI <> ANamespace) then
     raise EUblError.CreateResFmt(@SUblRoot, [ARoot, CanonicalName(LRoot)]);
@@ -1289,6 +1283,28 @@ begin
   Result.FLog := ALog;
   Result.FStarted := False;
   Result.FCurrency := DocumentCurrency(LRoot);
+end;
+
+class procedure TUblReader.Load(const ADoc: IDOMDocument; const AXml: TBytes);
+var
+  LStream: TBytesStream;
+  LLoaded: Boolean;
+begin
+  LStream := TBytesStream.Create(AXml);
+  try
+    try
+      LLoaded := (ADoc as IDOMPersist).loadFromStream(LStream);
+    except
+      // loadFromStream is safecall: what OmniXML raised (EEncodingError for bytes that are not UTF-8)
+      // arrives as EOleException. An unreadable document is EUblError, as Open promises.
+      on E: EOleException do
+        raise EUblError.CreateResFmt(@SUblParse, [E.Message]);
+    end;
+  finally
+    LStream.Free;
+  end;
+  if not LLoaded then
+    raise EUblError.CreateResFmt(@SUblParse, [(ADoc as IDOMParseError).reason]);
 end;
 
 class function TUblReader.DocumentCurrency(const ARoot: IDOMNode): string;

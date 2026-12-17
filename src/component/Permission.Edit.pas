@@ -26,7 +26,7 @@ resourcestring
 type
 
   /// <summary>Bu bilesenin kendi istisna tipi.</summary>
-  ERadPermission = class(ERadCore);
+  ERadPermission = rad.permission.ERadPermission; // declared there since Get raises it too
 
   /// <summary>Yetki TANIMLARININ nerede saklanacagi.</summary>
   /// <remarks>

@@ -1024,6 +1024,20 @@ Perm1.Data.FromJson('["stok.ekle"]');
 if Perm1.Data.Get('stok.ekle') then ...
 ```
 
+**`Get` ve `TRadPermissions.SilentError` (karar, 2026-12-17):** küme yalnız verilmiş adları tutar, bu yüzden
+"reddedildi" diyemez. `SilentError` süreç genelinde tek bir ayardır, varsayılanı `False`'tur (katı kip).
+
+| Durum | `SilentError = False` (varsayılan) | `SilentError = True` |
+|---|---|---|
+| Ad listede | True | True |
+| Hiç yüklenmedi (`FromJson`/`Add` çağrılmadı ya da `Clear` sonrası) | `ERadPermission` | `ADefault` |
+| Yüklendi, ad listede yok, `ADefault = True` | `ERadPermission` | True |
+| Yüklendi, ad listede yok, `ADefault = False` | False | False |
+
+`IsLoaded` kümenin yüklenip yüklenmediğini söyler. Hiç yetkisi olmayan kullanıcı için `Data.FromJson('[]')`
+çağırın: küme yüklenmiş sayılır ve eksik ad hata değil False olur. Eski davranış için host açılışta
+`TRadPermissions.SilentError := True;` yazar.
+
 **Dikkat:**
 - **`Data`'yı uygulama yükler (karar, 2026-11-06):** bileşen boş başlar ve hiçbir kaynaktan yüklemez.
   Bileşen yalnız tanımları (`Tree`) saklar. Bir kullanıcıya verilen yetkiler hostun kendi yetki
@@ -1035,6 +1049,10 @@ if Perm1.Data.Get('stok.ekle') then ...
   - `Loaded`, yalnız çalışma zamanında ve `psDatabase` iken alandan yükler.
   - `Edit` ve `Show` da yalnız `psDatabase` iken alandan tazeler; `psDfm`'de alan bağlı olsa bile okunmaz.
     Açıkça çağrılan `LoadFromField` kipe bakmaz, okur.
+- **`TRadQuerySetting.LoadPermission` katı kipte fırlatır:** `<kapsam>.add`, `.edit`, `.delete` adlarını
+  `ADefault = True` ile sorar. Kipte bu üç ad verilmiş yetki listesinde olmalı ya da `SilentError` açık olmalı;
+  yoksa sorgu ayarı yüklenirken `ERadPermission` çıkar.
+- `ERadPermission` artık `rad.permission`'da tanımlı; `Permission.Edit`'teki ad aynı sınıfın takma adıdır.
 - `Get`, `IsExists` ve `Add` anahtarı büyük/küçük harf duyarsız eşler; Türkçe karakterli anahtarlar çalışır
   (`src/test/unit/rad.permission.Tests.pas`).
 

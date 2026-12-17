@@ -12,7 +12,13 @@ uses
 type
   [TestFixture]
   TRadPermissionTests = class
+  private
+    FSilent: Boolean;
   public
+    [Setup]
+    procedure Setup;
+    [TearDown]
+    procedure TearDown;
     [Test]
     procedure IsExists_GrantedName_ReturnsTrue;
     [Test]
@@ -27,13 +33,43 @@ type
     procedure Add_False_RemovesGrant;
     [Test]
     procedure FromJson_LoadedNames_AreFound;
+    [Test]
+    procedure Strict_NotLoaded_Raises;
+    [Test]
+    procedure Strict_MissingWithDefaultTrue_Raises;
+    [Test]
+    procedure Strict_MissingWithDefaultFalse_ReturnsFalse;
+    [Test]
+    procedure Strict_EmptyListLoaded_IsLoaded;
+    [Test]
+    procedure Strict_Clear_IsNotLoaded;
+    [Test]
+    procedure Silent_NotLoaded_ReturnsDefault;
+    [Test]
+    procedure Silent_MissingWithDefaultTrue_ReturnsTrue;
+    [Test]
+    procedure SilentError_DefaultsToFalse;
   end;
 
 implementation
 
+uses
+  System.SysUtils;
+
 const
   CName = 'Fatura.Sil';
   CTurkishName = 'Müşteri.Ekle';
+
+procedure TRadPermissionTests.Setup;
+begin
+  FSilent := TRadPermissions.SilentError;
+  TRadPermissions.SilentError := False;
+end;
+
+procedure TRadPermissionTests.TearDown;
+begin
+  TRadPermissions.SilentError := FSilent;
+end;
 
 procedure TRadPermissionTests.IsExists_GrantedName_ReturnsTrue;
 var
@@ -99,6 +135,79 @@ begin
   LPerm := TRadPermissions.New('["Fatura.Sil","Stok.Gor"]');
   Assert.IsTrue(LPerm.IsExists('Stok.Gor'));
   Assert.IsFalse(LPerm.AddOrGet('Yeni', False));
+end;
+
+procedure TRadPermissionTests.Strict_NotLoaded_Raises;
+var
+  LPerm: IPermission;
+begin
+  LPerm := TRadPermissions.New;
+  Assert.IsFalse(LPerm.IsLoaded);
+  Assert.WillRaise(procedure begin LPerm.Get(CName, False); end, ERadPermission);
+  Assert.WillRaise(procedure begin LPerm.Get(CName, True); end, ERadPermission);
+end;
+
+procedure TRadPermissionTests.Strict_MissingWithDefaultTrue_Raises;
+var
+  LPerm: IPermission;
+begin
+  LPerm := TRadPermissions.New('["Stok.Gor"]');
+  Assert.WillRaise(procedure begin LPerm.Get(CName, True); end, ERadPermission);
+  Assert.IsTrue(LPerm.Get('Stok.Gor', True), 'a granted name is still True');
+end;
+
+procedure TRadPermissionTests.Strict_MissingWithDefaultFalse_ReturnsFalse;
+var
+  LPerm: IPermission;
+begin
+  LPerm := TRadPermissions.New('["Stok.Gor"]');
+  Assert.IsFalse(LPerm.Get(CName, False));
+end;
+
+procedure TRadPermissionTests.Strict_EmptyListLoaded_IsLoaded;
+var
+  LPerm: IPermission;
+begin
+  // A user with no permissions at all: loaded, so a missing name is a plain False, not an error.
+  LPerm := TRadPermissions.New;
+  LPerm.FromJson('[]');
+  Assert.IsTrue(LPerm.IsLoaded);
+  Assert.IsFalse(LPerm.Get(CName, False));
+end;
+
+procedure TRadPermissionTests.Strict_Clear_IsNotLoaded;
+var
+  LPerm: IPermission;
+begin
+  LPerm := TRadPermissions.New('["Stok.Gor"]');
+  LPerm.Clear;
+  Assert.IsFalse(LPerm.IsLoaded);
+  Assert.WillRaise(procedure begin LPerm.Get('Stok.Gor', False); end, ERadPermission);
+end;
+
+procedure TRadPermissionTests.Silent_NotLoaded_ReturnsDefault;
+var
+  LPerm: IPermission;
+begin
+  TRadPermissions.SilentError := True;
+  LPerm := TRadPermissions.New;
+  Assert.IsTrue(LPerm.Get(CName, True));
+  Assert.IsFalse(LPerm.Get(CName, False));
+end;
+
+procedure TRadPermissionTests.Silent_MissingWithDefaultTrue_ReturnsTrue;
+var
+  LPerm: IPermission;
+begin
+  TRadPermissions.SilentError := True;
+  LPerm := TRadPermissions.New('["Stok.Gor"]');
+  Assert.IsTrue(LPerm.Get(CName, True));
+  Assert.IsTrue(LPerm.Get('Stok.Gor', False));
+end;
+
+procedure TRadPermissionTests.SilentError_DefaultsToFalse;
+begin
+  Assert.IsFalse(FSilent, 'strict by default (user decision 2026-12-17)');
 end;
 
 initialization

@@ -151,6 +151,7 @@ type
     [Test] procedure Appearance_CustomItem_IsThemeThree;
     [Test] procedure Appearance_PresetsAndTemplates;
     [Test] procedure Palette_Values_CompactAndOlderShorter;
+    [Test] procedure Appearance_TabOrder_FollowsLayout;
   end;
 
   [TestFixture]
@@ -182,7 +183,8 @@ implementation
 uses
   System.Math,
   Vcl.Imaging.pngimage,
-  dxCore;
+  dxCore,
+  cxLabel;
 
 // Average colour of a 9 x 9 block of a snapshot: the wallpaper is dithered by +-2 per channel.
 function AverageAt(AView: TRADDesktopView; X, Y: Integer): TColor;
@@ -2352,6 +2354,44 @@ begin
     Assert.IsTrue(LView.Widgets.Find('ciro') <> nil);
   finally
     LView.Free;
+  end;
+end;
+
+
+// Two combos shared TabOrder 1 in the DFM. FixupTabList puts the later one in the slot and pushes the
+// other to the end of the list, so Tab went from Kutucuk boyutu to Tema and reached Ikon last.
+procedure TDesktopViewTests.Appearance_TabOrder_FollowsLayout;
+const
+  CSameRow = 4;
+var
+  LForm: TRadDeskAppearanceForm;
+  LList: System.Classes.TList;
+  LPrev, LCtl: TWinControl;
+  I: Integer;
+begin
+  LForm := TRadDeskAppearanceForm.Create(nil);
+  try
+    Assert.AreEqual(1, Integer(LForm.cbIconSize.TabOrder), 'Ikon right after Kutucuk boyutu');
+    LList := System.Classes.TList.Create;
+    try
+      LForm.tsGeneral.GetTabOrderList(LList);
+      LPrev := nil;
+      for I := 0 to LList.Count - 1 do
+      begin
+        LCtl := TWinControl(LList[I]);
+        // A cxLabel sits in the tab list but CanFocus is False outside a grid cell: Tab skips it.
+        if (LCtl.Parent <> LForm.tsGeneral) or not LCtl.TabStop or (LCtl is TcxCustomLabel) then
+          Continue;
+        if Assigned(LPrev) then
+          Assert.IsTrue(LCtl.Top >= LPrev.Top - CSameRow,
+            Format('%s (Top %d) comes after %s (Top %d)', [LCtl.Name, LCtl.Top, LPrev.Name, LPrev.Top]));
+        LPrev := LCtl;
+      end;
+    finally
+      LList.Free;
+    end;
+  finally
+    LForm.Free;
   end;
 end;
 

@@ -86,7 +86,7 @@ object RadDeskAppearanceForm: TRadDeskAppearanceForm
           'A'#231#305'k'
           #214'zel (Renkler sekmesi)')
         Properties.OnChange = SettingChanged
-        TabOrder = 1
+        TabOrder = 2
         Width = 296
       end
       object lblBack: TcxLabel
@@ -106,7 +106,7 @@ object RadDeskAppearanceForm: TRadDeskAppearanceForm
           'Resim'
           'Tema (d'#252'z renk)')
         Properties.OnChange = SettingChanged
-        TabOrder = 2
+        TabOrder = 3
         Width = 296
       end
       object lblColor1: TcxLabel
@@ -121,7 +121,7 @@ object RadDeskAppearanceForm: TRadDeskAppearanceForm
         Properties.ColorSet = csCustom
         Properties.OnChange = SettingChanged
         Properties.OnGetCustomColorSet = SkinColorSet
-        TabOrder = 3
+        TabOrder = 4
         Width = 256
       end
       object btnMore1: TcxButton
@@ -133,7 +133,7 @@ object RadDeskAppearanceForm: TRadDeskAppearanceForm
         Caption = '...'
         ParentShowHint = False
         ShowHint = True
-        TabOrder = 4
+        TabOrder = 5
         OnClick = btnMoreClick
       end
       object lblColor2: TcxLabel
@@ -148,7 +148,7 @@ object RadDeskAppearanceForm: TRadDeskAppearanceForm
         Properties.ColorSet = csCustom
         Properties.OnChange = SettingChanged
         Properties.OnGetCustomColorSet = SkinColorSet
-        TabOrder = 5
+        TabOrder = 6
         Width = 256
       end
       object btnMore2: TcxButton
@@ -160,7 +160,7 @@ object RadDeskAppearanceForm: TRadDeskAppearanceForm
         Caption = '...'
         ParentShowHint = False
         ShowHint = True
-        TabOrder = 6
+        TabOrder = 7
         OnClick = btnMoreClick
       end
       object lblPicture: TcxLabel
@@ -178,7 +178,7 @@ object RadDeskAppearanceForm: TRadDeskAppearanceForm
             Kind = bkEllipsis
           end>
         Properties.OnButtonClick = edtPictureButtonClick
-        TabOrder = 7
+        TabOrder = 8
         TextHint = 'jpg, png, webp, svg...'
         OnExit = SettingChanged
         Width = 296
@@ -200,7 +200,7 @@ object RadDeskAppearanceForm: TRadDeskAppearanceForm
           'Ortala'
           'D'#246#351'e')
         Properties.OnChange = SettingChanged
-        TabOrder = 8
+        TabOrder = 9
         Width = 296
       end
       object lblDim: TcxLabel
@@ -215,7 +215,7 @@ object RadDeskAppearanceForm: TRadDeskAppearanceForm
         Properties.Frequency = 10
         Properties.Max = 80
         Properties.OnChange = SettingChanged
-        TabOrder = 9
+        TabOrder = 10
         Transparent = True
         Height = 32
         Width = 308
@@ -231,7 +231,7 @@ object RadDeskAppearanceForm: TRadDeskAppearanceForm
         Top = 366
         Properties.FontPreview.Visible = False
         Properties.OnChange = SettingChanged
-        TabOrder = 10
+        TabOrder = 11
         Width = 296
       end
       object lblFontSize: TcxLabel
@@ -249,7 +249,7 @@ object RadDeskAppearanceForm: TRadDeskAppearanceForm
         Properties.MinValue = 9.000000000000000000
         Properties.OnChange = SettingChanged
         ShowHint = True
-        TabOrder = 11
+        TabOrder = 12
         Value = 12
         Width = 80
       end
@@ -258,7 +258,7 @@ object RadDeskAppearanceForm: TRadDeskAppearanceForm
         Top = 406
         Caption = 'Kal'#305'n'
         Properties.OnChange = SettingChanged
-        TabOrder = 12
+        TabOrder = 13
         Transparent = True
       end
       object chkPlate: TcxCheckBox
@@ -269,7 +269,7 @@ object RadDeskAppearanceForm: TRadDeskAppearanceForm
         ParentShowHint = False
         Properties.OnChange = SettingChanged
         ShowHint = True
-        TabOrder = 13
+        TabOrder = 14
         Transparent = True
       end
       object chkSingleClick: TcxCheckBox
@@ -280,7 +280,7 @@ object RadDeskAppearanceForm: TRadDeskAppearanceForm
         ParentShowHint = False
         Properties.OnChange = SettingChanged
         ShowHint = True
-        TabOrder = 14
+        TabOrder = 15
         Transparent = True
       end
       object chkMenuPages: TcxCheckBox
@@ -291,7 +291,7 @@ object RadDeskAppearanceForm: TRadDeskAppearanceForm
         ParentShowHint = False
         Properties.OnChange = SettingChanged
         ShowHint = True
-        TabOrder = 15
+        TabOrder = 16
         Transparent = True
       end
     end

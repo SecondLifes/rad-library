@@ -1,32 +1,32 @@
 ===== Win32 RunReportTests ===== 
 Embarcadero Delphi for Win32 compiler version 37.0
 Copyright (c) 1983,2026 Embarcadero Technologies, Inc.
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\share\rad.reports.pas(1885) Hint: H2077 Value assigned to 'LChosen' never used
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\share\rad.reports.pas(2432) Hint: H2443 Inline function 'TCustomAction.SetCustomActionList' has not been expanded because unit 'System.Actions' is not specified in USES list
-29644 lines, 0.95 seconds, 29840496 bytes code, 3119360 bytes data.
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\.claude\worktrees\agent-add3f3458e7a26cb1\src\share\rad.reports.pas(18Hint: H2077 Value assigned to 'LChosen' never used
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\.claude\worktrees\agent-add3f3458e7a26cb1\src\share\rad.reports.pas(24Hint: H2443 Inline function 'TCustomAction.SetCustomActionList' has not been expanded because unit 'System.Actions' is not specified in USES list
+29703 lines, 0.94 seconds, 29844144 bytes code, 3119360 bytes data.
 DUnitX - [RunReportTests.exe] - Starting Tests.
 
-........................................................................................................................................................
+..........................................................................................................................................................
 
-Tests Found   : 76
+Tests Found   : 77
 Tests Ignored : 0
-Tests Passed  : 76
+Tests Passed  : 77
 Tests Leaked  : 0
 Tests Failed  : 0
 Tests Errored : 0
 ===== Win64 RunReportTests ===== 
 Embarcadero Delphi for Win64 compiler version 37.0
 Copyright (c) 1983,2026 Embarcadero Technologies, Inc.
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\share\rad.reports.pas(1885) Hint: H2077 Value assigned to 'LChosen' never used
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\share\rad.reports.pas(2432) Hint: H2443 Inline function 'TCustomAction.SetCustomActionList' has not been expanded because unit 'System.Actions' is not specified in USES list
-29644 lines, 2.44 seconds, 43576612 bytes code, 6249768 bytes data.
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\.claude\worktrees\agent-add3f3458e7a26cb1\src\share\rad.reports.pas(18Hint: H2077 Value assigned to 'LChosen' never used
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\.claude\worktrees\agent-add3f3458e7a26cb1\src\share\rad.reports.pas(24Hint: H2443 Inline function 'TCustomAction.SetCustomActionList' has not been expanded because unit 'System.Actions' is not specified in USES list
+29703 lines, 1.81 seconds, 43582100 bytes code, 6250016 bytes data.
 DUnitX - [RunReportTests.exe] - Starting Tests.
 
-........................................................................................................................................................
+..........................................................................................................................................................
 
-Tests Found   : 76
+Tests Found   : 77
 Tests Ignored : 0
-Tests Passed  : 76
+Tests Passed  : 77
 Tests Leaked  : 0
 Tests Failed  : 0
 Tests Errored : 0

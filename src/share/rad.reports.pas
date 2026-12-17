@@ -535,6 +535,7 @@ type
     procedure CreateBridges;
     procedure BindData;
     procedure UnbindData;
+    procedure ReleaseCursors(AIndex: Integer);
     procedure RestoreCursors;
     procedure UnbindEngine;
     function Resolve(AInteractive: Boolean; out AInfo: TRadReportInfo): Boolean;
@@ -1819,22 +1820,34 @@ begin
 end;
 
 procedure TRadReportJob.UnbindData;
-var
-  LMark: TRadReportCursorMark;
 begin
   RestoreCursors;
-  // Her veri kümesi kendi try/finally'sinde: birinin FreeBookmark/EnableControls hatası diğerlerini atlatmasın.
   try
-    for LMark in FCursors do
-      try
-        if LMark.Bookmark <> nil then
-          LMark.DataSet.FreeBookmark(LMark.Bookmark);
-      finally
-        LMark.DataSet.EnableControls;
-      end;
+    ReleaseCursors(0);
   finally
     FCursors.Clear;
     UnbindEngine;
+  end;
+end;
+
+// Zincir finally ile kurulur: bir veri kümesinin FreeBookmark/EnableControls hatası sonrakileri kilitli bırakmaz,
+// hata yine de dışarı çıkar. Döngü içindeki try/finally bunu sağlamıyordu: hata döngüden çıkıyordu.
+procedure TRadReportJob.ReleaseCursors(AIndex: Integer);
+var
+  LMark: TRadReportCursorMark;
+begin
+  if AIndex >= FCursors.Count then
+    Exit;
+  LMark := FCursors[AIndex];
+  try
+    try
+      if LMark.Bookmark <> nil then
+        LMark.DataSet.FreeBookmark(LMark.Bookmark);
+    finally
+      LMark.DataSet.EnableControls;
+    end;
+  finally
+    ReleaseCursors(AIndex + 1);
   end;
 end;
 

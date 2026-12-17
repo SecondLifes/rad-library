@@ -110,6 +110,7 @@ type
     [Test] procedure Design_LoadedTemplate_BandKeepsDataSet;
     [Test] procedure Export_KeepsCursorAndControls;
     [Test] procedure Export_CursorErrorStillEnablesEveryDataSet;
+    [Test] procedure Export_FreeBookmarkError_StillEnablesEveryDataSet;
     [Test] procedure AddToMenu_SubmenuOpen_DoesNotRebuild;
     [Test] procedure AddToMenu_MainMenu_RefreshesOnClick;
   end;
@@ -118,6 +119,19 @@ implementation
 
 uses
   Winapi.Windows, Winapi.Messages, System.UITypes, Vcl.ExtCtrls, rad.reports.manage;
+
+type
+  /// <summary>İşaretini bırakırken hata veren sorgu: UnbindData'nın bir veri kümesinde hata alması.</summary>
+  TFreeBookmarkFails = class(TUniQuery)
+  public
+    procedure FreeBookmark(Bookmark: TBookmark); override;
+  end;
+
+procedure TFreeBookmarkFails.FreeBookmark(Bookmark: TBookmark);
+begin
+  inherited;
+  raise EDatabaseError.Create('işaret bırakılamadı');
+end;
 
 type
   /// <summary>Kurulunca AfterScroll'da hata verir: imleci geri getirme adımında bir veri kümesinin hata vermesi.</summary>
@@ -1265,6 +1279,38 @@ begin
     Q2.Free;
     Q1.Free;
     LTrap.Free;
+  end;
+end;
+
+procedure TRadReportsApiTests.Export_FreeBookmarkError_StillEnablesEveryDataSet;
+var
+  Q1, Q2: TUniQuery;
+begin
+  // İlk veri kümesinin işareti bırakılamazsa hata yine çıkar, ama sonraki veri kümesinin denetimleri kilitli kalmaz.
+  if Skip then Exit;
+  Seed('zz.liste', ['']);
+  Q1 := TFreeBookmarkFails.Create(nil);
+  try
+    Q2 := TUniQuery.Create(nil);
+    try
+      Q1.Connection := TTestDb.Connection;
+      Q1.SQL.Text := 'select m as musteri, 1.50::numeric(18,2) as tutar from unnest(array[''A'',''B'']) m order by 1';
+      Q1.Open;
+      Q2.Connection := TTestDb.Connection;
+      Q2.SQL.Text := 'select 1 as n';
+      Q2.Open;
+      Assert.WillRaise(
+        procedure
+        begin
+          FReports.Report('zz.liste').Data(Q1, 'ana').Data(Q2, 'ikinci').Param('baslik', 'x').Export(rfCsv, FOut);
+        end, EDatabaseError);
+      Assert.IsFalse(Q1.ControlsDisabled, 'hata veren veri kümesinin denetimleri açılmalı');
+      Assert.IsFalse(Q2.ControlsDisabled, 'sonraki veri kümesinin denetimleri açılmalı');
+    finally
+      Q2.Free;
+    end;
+  finally
+    Q1.Free;
   end;
 end;
 

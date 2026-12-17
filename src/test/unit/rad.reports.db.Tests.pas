@@ -113,12 +113,27 @@ type
     [Test] procedure Export_FreeBookmarkError_StillEnablesEveryDataSet;
     [Test] procedure AddToMenu_SubmenuOpen_DoesNotRebuild;
     [Test] procedure AddToMenu_MainMenu_RefreshesOnClick;
+    [Test] procedure AddToMenu_ItemFreed_RestoresPopupHandler;
+    [Test] procedure AddToMenu_TwoItemsFirstFreed_ChainSkipsIt;
   end;
 
 implementation
 
 uses
   Winapi.Windows, Winapi.Messages, System.UITypes, Vcl.ExtCtrls, rad.reports.manage;
+
+type
+  /// <summary>Host'un kendi OnPopup işleyicisi: AddToMenu'nün zincirlediği önceki olay.</summary>
+  TPopupCounter = class
+  public
+    Count: Integer;
+    procedure Popup(Sender: TObject);
+  end;
+
+procedure TPopupCounter.Popup(Sender: TObject);
+begin
+  Inc(Count);
+end;
 
 type
   /// <summary>İşaretini bırakırken hata veren sorgu: UnbindData'nın bir veri kümesinde hata alması.</summary>
@@ -1311,6 +1326,69 @@ begin
     end;
   finally
     Q1.Free;
+  end;
+end;
+
+procedure TRadReportsApiTests.AddToMenu_ItemFreed_RestoresPopupHandler;
+var
+  LPopup: TPopupMenu;
+  LRoot: TMenuItem;
+  LCounter: TPopupCounter;
+begin
+  // Menü öğesi popup'tan önce yok olursa (host menüyü yeniden kurar) OnPopup yok olmuş tutucuyu göstermemeli.
+  if Skip then Exit;
+  Seed('zz.liste', ['A']);
+  LCounter := TPopupCounter.Create;
+  try
+    LPopup := TPopupMenu.Create(nil);
+    try
+      LPopup.OnPopup := LCounter.Popup;
+      LRoot := TMenuItem.Create(LPopup);
+      LPopup.Items.Add(LRoot);
+      FReports.Report('zz.liste').Data(FQ1, 'ana').AddToMenu(LRoot);
+      LRoot.Free;
+      Assert.IsTrue(TMethod(LPopup.OnPopup).Data = LCounter, 'host işleyicisi geri gelmeli');
+      LPopup.OnPopup(LPopup);
+      Assert.AreEqual(1, LCounter.Count);
+    finally
+      LPopup.Free;
+    end;
+  finally
+    LCounter.Free;
+  end;
+end;
+
+procedure TRadReportsApiTests.AddToMenu_TwoItemsFirstFreed_ChainSkipsIt;
+var
+  LPopup: TPopupMenu;
+  LRoot1, LRoot2: TMenuItem;
+  LCounter: TPopupCounter;
+begin
+  // İki öğe aynı popup'a bağlanır; ilk bağlanan yok olunca ikincinin zinciri onu atlayıp host'a ulaşmalı.
+  if Skip then Exit;
+  Seed('zz.liste', ['A']);
+  LCounter := TPopupCounter.Create;
+  try
+    LPopup := TPopupMenu.Create(nil);
+    try
+      LPopup.OnPopup := LCounter.Popup;
+      LRoot1 := TMenuItem.Create(LPopup);
+      LPopup.Items.Add(LRoot1);
+      LRoot2 := TMenuItem.Create(LPopup);
+      LPopup.Items.Add(LRoot2);
+      FReports.Report('zz.liste').Data(FQ1, 'ana').AddToMenu(LRoot1);
+      FReports.Report('zz.liste').Data(FQ1, 'ana').AddToMenu(LRoot2);
+      LRoot1.Free;
+      LPopup.OnPopup(LPopup);
+      Assert.AreEqual(1, LCounter.Count, 'host işleyicisi bir kez çalışmalı');
+      Assert.IsTrue(LRoot2.Count > 0, 'kalan öğe yenilenmeli');
+      LRoot2.Free;
+      Assert.IsTrue(TMethod(LPopup.OnPopup).Data = LCounter, 'son öğe gidince host işleyicisi geri gelmeli');
+    finally
+      LPopup.Free;
+    end;
+  finally
+    LCounter.Free;
   end;
 end;
 

@@ -600,12 +600,18 @@ type
   strict private
     FJob: IRadReport;
     FMenu: TMenuItem;
+    FPopup: TPopupMenu;
     FOldPopup: TNotifyEvent;
     FOldClick: TNotifyEvent;
     procedure PopupHandler(Sender: TObject);
     procedure ClickHandler(Sender: TObject);
+    procedure Unchain;
+    class function Binder(const AEvent: TNotifyEvent): TMenuBinder; static;
+  protected
+    procedure Notification(AComponent: TComponent; Operation: TOperation); override;
   public
     constructor Create(AMenu: TMenuItem; const AJob: IRadReport); reintroduce;
+    destructor Destroy; override;
     procedure Rebuild;
   end;
 
@@ -2736,8 +2742,10 @@ begin
   begin
     // Liste menü ekrana gelmeden yenilenir. OnClick'e bağlanılmaz: alt menü açılırken VCL öğenin Click'ini çağırır
     // (WM_INITMENUPOPUP > DispatchPopup); orada yenilemek açık menüyü her fare gezişinde sorguyla yeniden kurar.
-    FOldPopup := TPopupMenu(LParent).OnPopup;
-    TPopupMenu(LParent).OnPopup := PopupHandler;
+    FPopup := TPopupMenu(LParent);
+    FPopup.FreeNotification(Self);
+    FOldPopup := FPopup.OnPopup;
+    FPopup.OnPopup := PopupHandler;
   end
   else
   begin
@@ -2746,6 +2754,53 @@ begin
     AMenu.OnClick := ClickHandler;
   end;
   Rebuild;
+end;
+
+// Menü öğesi popup'tan önce yok olabilir (host menüyü yeniden kurar). Tutucu da onunla gider; OnPopup onu
+// göstermeye devam ederse sonraki sağ tık yok olmuş nesneyi çağırır.
+destructor TMenuBinder.Destroy;
+begin
+  if FPopup <> nil then
+    Unchain;
+  inherited;
+end;
+
+procedure TMenuBinder.Notification(AComponent: TComponent; Operation: TOperation);
+begin
+  inherited;
+  if (Operation = opRemove) and (AComponent = FPopup) then
+    FPopup := nil;
+end;
+
+class function TMenuBinder.Binder(const AEvent: TNotifyEvent): TMenuBinder;
+begin
+  if (TMethod(AEvent).Data <> nil) and (TObject(TMethod(AEvent).Data) is TMenuBinder) then
+    Result := TMenuBinder(TMethod(AEvent).Data)
+  else
+    Result := nil;
+end;
+
+// Zincirden çıkar: başta bu tutucu varsa OnPopup öncekine döner; aynı popup'a sonradan bağlanan bir tutucu
+// bunu gösteriyorsa onun önceki olayı bunun öncekine bağlanır.
+procedure TMenuBinder.Unchain;
+var
+  LNext: TMenuBinder;
+begin
+  if TMethod(FPopup.OnPopup).Data = Self then
+  begin
+    FPopup.OnPopup := FOldPopup;
+    Exit;
+  end;
+  LNext := Binder(FPopup.OnPopup);
+  while LNext <> nil do
+  begin
+    if TMethod(LNext.FOldPopup).Data = Self then
+    begin
+      LNext.FOldPopup := FOldPopup;
+      Exit;
+    end;
+    LNext := Binder(LNext.FOldPopup);
+  end;
 end;
 
 procedure TMenuBinder.PopupHandler(Sender: TObject);

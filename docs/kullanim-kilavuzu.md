@@ -1216,14 +1216,18 @@ TRadScriptingKp.Kapat;
 - **Olay ve zaman script'leri:**
   - `olay` script'leri `Bus` (rad.eventbus) kanalına abone olur; `zaman` script'leri `Workers` (rad.worker) ile planlanır.
   - Her tetiklemede yeni bir motor yaratılır.
-  - KP'de `Msg.Soru` her zaman `False` döner.
+  - KP'de `Msg.Soru` her zaman `False` döner. `Msg.Bilgi/Uyari/Hata` pencere açmaz, metni `OnLog`'a
+    (atanmamışsa mORMot loguna) yazar: görev bir worker iş parçacığında çalışır.
+  - Her görev kendi bağlantısını açar: `Kur`'a verilen bağlantının ayarlarıyla (`ProviderName`,
+    `ConnectString`, `SpecificOptions`, `Kur` anında okunur) yeni bir `TUniConnection`, görev bitince
+    kapanır. Script'teki `Db` bu bağlantıyı kullanır; ana bağlantıya başka iş parçacığından dokunulmaz.
+    `Kur`'dan sonra ana bağlantının ayarını değiştirmek görevleri etkilemez; `Kapat` + `Kur` gerekir.
 - **Paket değişince:** KP'ye haber vermek hostun işidir. Yönetici tarafı `script.paket.degisti` kanalına yayın yapar, KP de `Yenile` çağırır.
 - **Yenileme ve kapanış:**
   - `Yenile` çalışan script'i beklemez; o script kendi paket kopyasıyla biter.
   - `Kapat` çalışan script'lerin bitmesini bekler (süre sınırı + 5 sn; sınır yoksa 30 sn). Süre dolarsa bağlam serbest bırakılmaz, sızar ama çökme olmaz.
   - `TRadScriptJobs.WaitIdle(ms)` aynı beklemeyi elle yapar.
   - Olaylar (`OnError`, `OnRun`...) `Start` anında kopyalanır; sonradan atanan bir sonraki `Start`'ta geçerli olur.
-- DOĞRULANMADI: KP bütün görevlere aynı bağlantıyı veriyor, oysa görevler ayrı iş parçacıklarında çalışıyor. İş parçacığı başına bağlantı hostun sorumluluğu; kod bağlantıyı klonlamıyor.
 
 ### Masaüstü widget script'leri
 
@@ -1786,4 +1790,3 @@ Düzeltilen satırı buradan ve ilgili bölümden silin.
 |---|---|---|
 | `rad.rtl` `TRadActionList.OnSave` | Bildirilmiş ama hiç çağrılmıyor. | — |
 | `rad.searchexpr` | Hiçbir pakette değil. | Kaynak olarak ekleyin. |
-| `rad.scripting.kp` | DOĞRULANMADI: bütün görevler aynı bağlantıyı paylaşıyor. | İş parçacığı başına bağlantı hostta. |

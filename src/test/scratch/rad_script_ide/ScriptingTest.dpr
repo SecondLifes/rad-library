@@ -9,6 +9,7 @@ uses
   System.SysUtils, System.Classes, System.Variants, System.Generics.Collections, System.IOUtils,
   Vcl.Forms, Vcl.StdCtrls,
   Uni, UniProvider, PostgreSQLUniProvider,
+  mormot.core.variants,
   rad.eventbus, rad.worker,
   rad.scripting, rad.scripting.kp;
 
@@ -17,6 +18,8 @@ var
   GHata: Integer = 0;
   GEnv: TStringList;
   GLog: TList<string>;
+  GKpLock: TObject;
+  GKpLog: string;
 
 procedure Kontrol(const AAd: string; ABasarili: Boolean; const ADetay: string = '');
 begin
@@ -99,6 +102,76 @@ begin
   Kayit.Name := 'Kayit';
 end;
 
+procedure KpLogEkle(const S: string);
+begin
+  System.TMonitor.Enter(GKpLock);
+  try
+    GKpLog := GKpLog + S + ';';
+  finally
+    System.TMonitor.Exit(GKpLock);
+  end;
+end;
+
+function KpLog: string;
+begin
+  System.TMonitor.Enter(GKpLock);
+  try
+    Result := GKpLog;
+  finally
+    System.TMonitor.Exit(GKpLock);
+  end;
+end;
+
+function BackendPid(ACon: TUniConnection): string;
+var
+  Q: TUniQuery;
+begin
+  Q := TUniQuery.Create(nil);
+  try
+    Q.Connection := ACon;
+    Q.SQL.Text := 'select pg_backend_pid()';
+    Q.Open;
+    Result := Q.Fields[0].AsString;
+  finally
+    Q.Free;
+  end;
+end;
+
+/// K03: KP isi ana baglantiyi baska thread'den kullanmamali; Msg diyalog acmamali.
+procedure KpIsi(ACon: TUniConnection; ABus: TChannelBus);
+var
+  P: TRadScriptPackage;
+  T: UInt64;
+begin
+  P := TRadScriptPackage.Create;
+  try
+    P.Code := 'test.kp';
+    P.Name := 'KP testi';
+    P.Version := '1';
+    P.Active := True;
+    P.AddScript('KpPid', skEvent, 'kp.test', 'procedure Calistir(Olay: TRadScriptEvent); begin ' +
+      'Log.Yaz(''pid='' + IntToStr(Db.Sayi(''select pg_backend_pid()''))); Msg.Bilgi(''kp mesaji''); end;');
+    TRadScriptingKp.Context.Store.SavePackage(P);
+  finally
+    P.Free;
+  end;
+  try
+    TRadScriptingKp.Yenile;
+    ABus.Publish('kp.test', DocDict('{}'));
+    T := TThread.GetTickCount64;
+    while (TThread.GetTickCount64 < T + 8000) and (Pos('kp mesaji', KpLog) = 0) do
+    begin
+      CheckSynchronize(20);
+      Sleep(20);
+    end;
+    Kontrol('K03 KP isi kendi baglantisinda (ana pid ' + BackendPid(ACon) + ')',
+      (Pos('pid=', KpLog) > 0) and (Pos('pid=' + BackendPid(ACon) + ';', KpLog) = 0), KpLog);
+    Kontrol('K04 KP Msg diyalog yerine loga gider', Pos('kp mesaji', KpLog) > 0, KpLog);
+  finally
+    TRadScriptingKp.Context.Store.DeletePackage('test.kp');
+  end;
+end;
+
 procedure Testler(ACon: TUniConnection);
 var
   LSetup: TRadScriptingSetup;
@@ -113,6 +186,7 @@ var
   LJobs: TRadScriptJobs;
   LWarn: TList<string>;
   LCmds: TList<string>;
+  LPkgs: TRadScriptPackages;
 begin
   LWarn := TList<string>.Create;
   LCmds := TList<string>.Create;
@@ -127,9 +201,14 @@ begin
     LSetup.CompanyName := 'Test Sirketi';
     LSetup.OnWarning := procedure(const S: string) begin LWarn.Add(S); end;
     TRadScripting.Kur(LSetup);
-    Kontrol('E01 Kur: store, baglam, tablolar', TRadScripting.Kurulu and (TRadScripting.Store <> nil) and
-      (TRadScripting.Context.CompanyName = 'Test Sirketi') and (TRadScriptBinder.Store = TRadScripting.Store) and
-      (TRadScripting.Store.LoadPackages(True) <> nil));
+    LPkgs := TRadScripting.Store.LoadPackages(True);
+    try
+      Kontrol('E01 Kur: store, baglam, tablolar', TRadScripting.Kurulu and (TRadScripting.Store <> nil) and
+        (TRadScripting.Context.CompanyName = 'Test Sirketi') and (TRadScriptBinder.Store = TRadScripting.Store) and
+        (LPkgs <> nil));
+    finally
+      LPkgs.Free;
+    end;
     TRadScripting.Store.DeletePackage('test.scripting');
 
     // paket yaz, formu bagla: Form_AfterCreate + facade (Kullanici) calisir
@@ -186,10 +265,12 @@ begin
       LKp.Connection := ACon;
       LKp.CompanyCode := 'S1';
       LKp.DeadlineMs := 2000;
+      LKp.OnLog := procedure(S: string) begin KpLogEkle(S); end;
+      LKp.OnError := procedure(AScript: TRadScript; E: Exception) begin KpLogEkle('HATA ' + E.Message); end;
       LJobs := TRadScriptingKp.Kur(LKp, LBus, LWorkers);
       Kontrol('K01 KP Kur: gorevler basladi', TRadScriptingKp.Kurulu and (LJobs = TRadScriptingKp.Jobs) and (LJobs.ScriptCount = 0) and
         (TRadScriptingKp.Context <> nil) and not TRadScriptingKp.Context.OnConfirm('soru?'));
-      TRadScriptingKp.Yenile;
+      KpIsi(ACon, LBus);
       TRadScriptingKp.Kapat;
       Kontrol('K02 KP Kapat', not TRadScriptingKp.Kurulu and (TRadScriptingKp.Jobs = nil));
     finally
@@ -209,6 +290,7 @@ begin
   ReportMemoryLeaksOnShutdown := True;
   GEnv := TStringList.Create;
   GLog := TList<string>.Create;
+  GKpLock := TObject.Create;
   try
     LPath := TPath.Combine(TPath.Combine(GetEnvironmentVariable('LOCALAPPDATA'), 'rad'), 'test-db.env');
     if TFile.Exists(LPath) then GEnv.LoadFromFile(LPath, TEncoding.UTF8);
@@ -233,6 +315,7 @@ begin
   finally
     GLog.Free;
     GEnv.Free;
+    GKpLock.Free;
   end;
   Writeln(Format('=== SONUC: %d basarili, %d hata ===', [GBasari, GHata]));
   if GHata > 0 then ExitCode := 1;

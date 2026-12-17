@@ -7,7 +7,7 @@
 interface
 
 uses
-  System.SysUtils, System.Classes,
+  System.SysUtils, System.Classes, System.UITypes,
   Uni, Help.uni,
   rad.eventbus, rad.worker,
   rad.script, rad.script.engine, rad.script.jobs, rad.script.facade, rad.script.uni;
@@ -57,6 +57,7 @@ type
     class var FContext: TRadScriptContext;
     class var FJobs: TRadScriptJobs;
     class var FClassesRegistered: Boolean;
+    class function JobPrepare(const ASetup: TRadScriptingKpSetup; const AStore: IRadScriptStore): TRadScriptPrepareEvent; static;
   public
     /// Store, tanım tabloları, bağlam (Msg.Soru KP'de her zaman False), UniDAC sınıf kayıtları, görevler (Start).
     class function Kur(const ASetup: TRadScriptingKpSetup; ABus: TChannelBus; AWorkers: TRadWorkers): TRadScriptJobs;
@@ -70,7 +71,89 @@ type
 
 implementation
 
+uses
+  mormot.core.base, mormot.core.log, mormot.core.unicode;
+
 { TRadScriptingKp }
+
+// KP işi bir worker thread'inde çalışır: MessageDlg orada açılamaz (ölçüldü: süreç kilitlendi). Mesaj loga gider.
+function LogMessage(const AOnLog: TProc<string>): TRadScriptMessageEvent;
+begin
+  Result := procedure(const AText: string; AKind: TMsgDlgType)
+    begin
+      if Assigned(AOnLog) then AOnLog(AText)
+      else TSynLog.Add.Log(sllInfo, StringToUtf8(AText));
+    end;
+end;
+
+// Settings are read on the main thread in Kur and captured as values, so a late job never reads a freed object.
+function NewJobConnection(const AProvider, AConnectString, AOptions: string): TUniConnection;
+begin
+  Result := TUniConnection.Create(nil);
+  try
+    Result.ProviderName := AProvider;
+    Result.ConnectString := AConnectString;
+    Result.SpecificOptions.Text := AOptions;
+    Result.LoginPrompt := False;   // arka planda diyalog açılamaz
+  except
+    Result.Free;
+    raise;
+  end;
+end;
+
+function NewJobContext(const ASetup: TRadScriptingKpSetup; const AStore: IRadScriptStore;
+  AConnection: TUniConnection): TRadScriptContext;
+begin
+  Result := TRadScriptContext.Create;
+  Result.Connection := AConnection;
+  Result.Store := AStore;
+  Result.UserId := ASetup.UserId;
+  Result.UserName := ASetup.UserName;
+  Result.UserCode := ASetup.UserCode;
+  Result.CompanyCode := ASetup.CompanyCode;
+  Result.CompanyName := ASetup.CompanyName;
+  Result.Mailer := ASetup.Mailer;
+  Result.OnLog := ASetup.OnLog;
+  Result.OnMessage := LogMessage(ASetup.OnLog);
+  Result.OnConfirm := function(const AText: string): Boolean begin Result := False; end;
+end;
+
+// Her iş kendi bağlantısını açar: TUniConnection thread'ler arasında paylaşılamaz, işler ana bağlantıyı
+// kullanınca aynı oturumda çalışıyordu (ölçüldü: pg_backend_pid aynı). Motorun sahiplik listesi eklenme
+// sırasıyla boşalır: önce facade nesneleri, sonra bağlam, en son bağlantı.
+class function TRadScriptingKp.JobPrepare(const ASetup: TRadScriptingKpSetup;
+  const AStore: IRadScriptStore): TRadScriptPrepareEvent;
+var
+  LProvider, LConnectString, LOptions: string;
+  LSetup: TRadScriptingKpSetup;
+begin
+  LProvider := ASetup.Connection.ProviderName;
+  LConnectString := ASetup.Connection.ConnectString;
+  LOptions := ASetup.Connection.SpecificOptions.Text;
+  LSetup := ASetup;
+  LSetup.Connection := nil;
+  Result := procedure(AEngine: TRadScriptEngine)
+    var
+      LCon: TUniConnection;
+      LCtx: TRadScriptContext;
+    begin
+      LCon := NewJobConnection(LProvider, LConnectString, LOptions);
+      try
+        LCtx := NewJobContext(LSetup, AStore, LCon);
+        try
+          TRadScriptFacade.Install(AEngine, LCtx);
+        except
+          LCtx.Free;
+          raise;
+        end;
+        AEngine.AddOwned(LCtx);
+      except
+        LCon.Free;
+        raise;
+      end;
+      AEngine.AddOwned(LCon);
+    end;
+end;
 
 class function TRadScriptingKp.Kur(const ASetup: TRadScriptingKpSetup; ABus: TChannelBus;
   AWorkers: TRadWorkers): TRadScriptJobs;
@@ -92,13 +175,14 @@ begin
   FContext.Mailer := ASetup.Mailer;
   FContext.OnLog := ASetup.OnLog;
   FContext.OnConfirm := function(const AText: string): Boolean begin Result := False; end;   // KP'de soru yok
+  FContext.OnMessage := LogMessage(ASetup.OnLog);
   if not FClassesRegistered then
   begin
     TRadScriptUni.RegisterAll;
     FClassesRegistered := True;
   end;
   FJobs := TRadScriptJobs.Create(LStore, ABus, AWorkers, ASetup.DeadlineMs);
-  FJobs.OnPrepare := TRadScriptFacade.PrepareProc(FContext);
+  FJobs.OnPrepare := JobPrepare(ASetup, LStore);
   FJobs.OnError := ASetup.OnError;
   FJobs.Start;
   Result := FJobs;

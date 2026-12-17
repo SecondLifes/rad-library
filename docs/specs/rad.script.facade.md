@@ -207,8 +207,8 @@ senaryolar), `TypedHookTest` (VCL + DevExpress), `CommandsTest`, Win32 + Win64 (
 ## İşlevsel olmayan
 
 - Facade sınıfları `TObject` (TComponent değil), script'e `Free` açılmaz.
-- `Db` çağrıları script thread'inde; KP'de thread başına bağlantı host'un sorumluluğu (`Context`
-  klonu `TRadScriptJobs.OnPrepare`'da verilir: `ContextFactory: TFunc<TRadScriptContext>`).
+- `Db` çağrıları script thread'inde. KP'de her görev `OnPrepare`'da kendi bağlantısını ve bağlamını
+  alır (`TRadScriptingKp.JobPrepare`); ikisi motorla birlikte serbest kalır. `Msg` KP'de loga yazar.
 - Public API'de overload/varsayılan parametre yok; `ExportReference` çıktısı bunu kanıtlar.
 
 ## Kapsam dışı (4. aşama)

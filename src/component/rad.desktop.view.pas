@@ -3906,7 +3906,8 @@ begin
         CloseFolder;
       end;
     VK_DELETE:
-      if FLocked then
+      // Not while the button is down: the release reads the pressed item, which Delete would free.
+      if FLocked or FPressed then
         Exit
       else if FSelection.Count > 0 then
         RemoveItems(SelectedItems)

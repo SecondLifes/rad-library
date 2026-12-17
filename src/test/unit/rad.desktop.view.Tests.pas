@@ -91,6 +91,7 @@ type
     [Test] procedure Menus_FileEntries_StreamFromDfm;
     [Test] procedure Undo_RedoResetAndDepth;
     [Test] procedure Select_CtrlClickLassoEsc_DeleteMany;
+    [Test] procedure Delete_WhileDragging_IsIgnored;
     [Test] procedure DragMany_ToDesktopKeepsOrder_ThenIntoGroup;
     [Test] procedure Files_PortablePath_RevealArgs;
     [Test] procedure Frequent_GroupFromUsage;
@@ -795,6 +796,30 @@ begin
   Assert.AreEqual(1, FChanges, 'in one step');
   FView.SelectAll;
   Assert.AreEqual(FView.Tiles.Count, Integer(Length(FView.SelectedItems)));
+end;
+
+procedure TDesktopViewTests.Delete_WhileDragging_IsIgnored;
+var
+  LFrom, LTo: TPoint;
+  LCount: Integer;
+begin
+  // Delete freed the dragged tile while the button was still down; the drop then read the freed item.
+  LCount := FView.Tiles.Count;
+  LFrom := TileOf('t:Fatura').Rect.CenterPoint;
+  LTo := Point(LFrom.X + 120, LFrom.Y + 90);
+  // Button down, no move yet: the release reads FPress.Item (SameHit, SetSelection, ClickHit).
+  FView.Perform(WM_LBUTTONDOWN, MK_LBUTTON, MakeLParam(LFrom.X, LFrom.Y));
+  FView.Perform(WM_KEYDOWN, VK_DELETE, 0);
+  Assert.AreEqual(LCount, FView.Tiles.Count, 'Delete while the button is down removes nothing');
+  Assert.AreEqual(0, FChanges, 'and changes nothing');
+  FView.Perform(WM_LBUTTONUP, 0, MakeLParam(LFrom.X, LFrom.Y));
+  // A drag too.
+  FView.Perform(WM_LBUTTONDOWN, MK_LBUTTON, MakeLParam(LFrom.X, LFrom.Y));
+  FView.Perform(WM_MOUSEMOVE, MK_LBUTTON, MakeLParam(LFrom.X + 20, LFrom.Y + 20));
+  FView.Perform(WM_KEYDOWN, VK_DELETE, 0);
+  Assert.AreEqual(0, FChanges, 'Delete during a drag changes nothing');
+  FView.Perform(WM_MOUSEMOVE, MK_LBUTTON, MakeLParam(LTo.X, LTo.Y));
+  FView.Perform(WM_LBUTTONUP, 0, MakeLParam(LTo.X, LTo.Y));
 end;
 
 procedure TDesktopViewTests.DragMany_ToDesktopKeepsOrder_ThenIntoGroup;

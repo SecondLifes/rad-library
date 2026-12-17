@@ -118,8 +118,7 @@ DUnitX, `rad-library/src/test`: `unit/rad.reports.Tests.pas` (dosya adı, yerel 
 `unit/rad.reports.db.Tests.pas` (depo, servis/iş API'si, yönetim formu). Veritabanı testleri atılabilir bir PostgreSQL
 veritabanı yaratır (`radreports_test_<rastgele>`), şemayı `Rad-DB\sql\schema.sql`'in rapor bölümünden kurar, bitince siler;
 `RAPOR_TEST_PGPWD` yoksa "atlandı" diye geçer (`RAPOR_TEST_PGHOST` 127.0.0.1, `RAPOR_TEST_PGPORT` 5432, `RAPOR_TEST_PGUSER`
-postgres varsayılan). `RunTests.dproj`'un arama yolu eski makinenin `D:\dev\...` yollarını taşır ve `src/vendor/vsofttechnologies`
-(DUnitX) klonlu değilse derleme `F1026` verir (`vendor.bat`).
+postgres varsayılan). Koşucu: `src/test/scratch/rad_reports/build_and_run.bat`.
 
 Kapsam (68 test): depo (ilk tasarım varsayılan, aynı içerik sürüm üretmez, bayat SHA çakışma, sürüm içeriği, sıralama, kopya,
 varsayılanın devri, zincirleme silme, varsayılan değiştirme, eski sürümleri silme, sıfırlama ve sonrası); API (LoadDefaults yalnız

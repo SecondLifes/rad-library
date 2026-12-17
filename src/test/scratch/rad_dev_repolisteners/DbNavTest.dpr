@@ -1,4 +1,4 @@
-program DbNavTest;
+﻿program DbNavTest;
 
 {$APPTYPE CONSOLE}
 

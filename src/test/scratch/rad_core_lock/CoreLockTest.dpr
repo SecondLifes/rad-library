@@ -1,4 +1,4 @@
-program CoreLockTest;
+﻿program CoreLockTest;
 
 {$APPTYPE CONSOLE}
 

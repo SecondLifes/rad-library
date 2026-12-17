@@ -1,4 +1,4 @@
-program HelpVclTest;
+﻿program HelpVclTest;
 
 { Help.vcl.pas icin regresyon testi.
 

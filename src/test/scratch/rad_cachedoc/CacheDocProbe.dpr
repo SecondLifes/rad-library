@@ -1,4 +1,4 @@
-program CacheDocProbe;
+﻿program CacheDocProbe;
 
 {$APPTYPE CONSOLE}
 

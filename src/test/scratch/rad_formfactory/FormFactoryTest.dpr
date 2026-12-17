@@ -1,4 +1,4 @@
-program FormFactoryTest;
+﻿program FormFactoryTest;
 
 {$APPTYPE CONSOLE}
 

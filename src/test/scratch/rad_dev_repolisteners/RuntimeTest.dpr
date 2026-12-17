@@ -1,4 +1,4 @@
-program RuntimeTest;
+﻿program RuntimeTest;
 
 (*
   CANLI davranis sondasi - gercek pencere, gercek mesaj dongusu.

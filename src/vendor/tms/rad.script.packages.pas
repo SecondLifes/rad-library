@@ -278,7 +278,8 @@ begin
     FFilling := False;
   end;
   if (LSel < 0) and (FPackages.Count > 0) then LSel := 0;
-  if LSel >= 0 then vwPaket.Controller.FocusedRecordIndex := LSel;
+  // DataController: veri kaydı indeksi. Controller.FocusedRecordIndex görünür satırdır, sıralı gridde farklıdır.
+  if LSel >= 0 then vwPaket.DataController.FocusedRecordIndex := LSel;
   FillDetail;
 end;
 
@@ -399,7 +400,7 @@ begin
   P := Current;
   if FFilling or (P = nil) then Exit;
   vwPaket.DataController.Post;
-  V := vwPaket.DataController.Values[vwPaket.Controller.FocusedRecordIndex, AItem.Index];
+  V := vwPaket.DataController.Values[vwPaket.DataController.FocusedRecordIndex, AItem.Index];
   if AItem = colAd then P.Name := VarToStr(V)
   else if AItem = colSurum then P.Version := VarToStr(V)
   else if AItem = colYazar then P.Author := VarToStr(V)
@@ -417,7 +418,7 @@ begin
   S := CurrentScript;
   if FFilling or (S = nil) then Exit;
   vwScript.DataController.Post;
-  V := vwScript.DataController.Values[vwScript.Controller.FocusedRecordIndex, AItem.Index];
+  V := vwScript.DataController.Values[vwScript.DataController.FocusedRecordIndex, AItem.Index];
   if AItem = colSAd then S.Name := VarToStr(V)
   else if AItem = colSHedef then S.Target := VarToStr(V)
   else if AItem = colSSira then S.Order := StrToIntDef(VarToStr(V), S.Order)
@@ -434,7 +435,7 @@ begin
   P := Current;
   if FFilling or (P = nil) or (AItem <> colPDeger) then Exit;
   vwParam.DataController.Post;
-  i := vwParam.Controller.FocusedRecordIndex;
+  i := vwParam.DataController.FocusedRecordIndex;
   if (i < 0) or (i >= P.Params.Count) then Exit;
   P.Params[i].Value := VarToStr(vwParam.DataController.Values[i, colPDeger.Index]);
   SaveCurrent;
@@ -568,7 +569,7 @@ begin
   if not TRadScriptNewScriptForm.Execute(P, S) then Exit;
   SaveCurrent;
   FillDetail;
-  vwScript.Controller.FocusedRecordIndex := P.Scripts.IndexOf(S);
+  vwScript.DataController.FocusedRecordIndex := P.Scripts.IndexOf(S);
 end;
 
 procedure TRadScriptPackagesForm.btnScriptSilClick(Sender: TObject);

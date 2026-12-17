@@ -8,7 +8,7 @@
 uses
   System.SysUtils, System.Classes, System.Variants, System.Generics.Collections, System.Generics.Defaults,
   System.Diagnostics, System.IOUtils,
-  Vcl.Forms, Vcl.Controls, Vcl.StdCtrls,
+  Vcl.Forms, Vcl.Controls, Vcl.StdCtrls, dxCore,
   atScript, idemain,
   rad.sqlfilter, rad.script, rad.script.engine, rad.script.hooks, rad.script.jobs, rad.script.design, rad.script.ide,
   rad.script.newscript, rad.script.packages;
@@ -18,6 +18,7 @@ var
   GHata: Integer = 0;
   GLog: TStringList;
   GMsgs: TList<string>;
+  GSonKayit: string;
 
 procedure Kontrol(const AAd: string; ABasarili: Boolean; const ADetay: string = '');
 begin
@@ -77,7 +78,7 @@ begin
   Result.Add(P);
 end;
 function TFakeStore.LoadPackage(const ACode: string): TRadScriptPackage; begin Result := nil; end;
-procedure TFakeStore.SavePackage(APkg: TRadScriptPackage); begin Inc(Saved); end;
+procedure TFakeStore.SavePackage(APkg: TRadScriptPackage); begin Inc(Saved); GSonKayit := APkg.Code + ':' + APkg.Name; end;
 procedure TFakeStore.ImportPackage(APkg: TRadScriptPackage); begin end;
 procedure TFakeStore.DeletePackage(const ACode: string); begin end;
 function TFakeStore.ScriptsFor(AKind: TRadScriptKind; const ATarget: string): TRadScripts; begin Result := TRadScripts.Create(True); end;
@@ -257,6 +258,18 @@ begin
         IntToStr(GFreed.Count) + ' paket serbest birakildi');
       if GFreed.IndexOf(LIdePkg) < 0 then
         Kontrol('I10h Reload sonrasi IDE paketi okunur', TRadScriptIde.Active.Package.Code = 'test.ide');
+      // Sirali grid: gorunur satir sirasi veri sirasindan farkli. Satir indeksi veri indeksi sanilirsa
+      // baska paketin degeri okunur ya da yeniden yuklemede baska paket secilir.
+      LPkgForm.colKod.SortOrder := soAscending;              // korumali ustte, test.ide altta
+      LPkgForm.vwPaket.DataController.FocusedRecordIndex := 0;   // test.ide (veri 0, satir 1)
+      LPkgForm.vwPaket.DataController.Values[0, LPkgForm.colAd.Index] := 'Yeni Ad';
+      LPkgForm.vwPaketEditValueChanged(LPkgForm.vwPaket, LPkgForm.colAd);
+      Kontrol('I10i sirali gridde duzenleme dogru kayittan okunur', GSonKayit = 'test.ide:Yeni Ad', GSonKayit);
+      LPkgForm.Reload;
+      Kontrol('I10j sirali gridde yeniden yukleme secili paketi korur',
+        VarToStr(LPkgForm.vwPaket.DataController.Values[LPkgForm.vwPaket.Controller.FocusedRecord.RecordIndex,
+        LPkgForm.colKod.Index]) = 'test.ide');
+      LPkgForm.colKod.SortOrder := soNone;
     finally
       LPkgForm.Free;   // IDE'yi de kapatir
     end;

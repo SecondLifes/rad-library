@@ -126,6 +126,7 @@ type
     [Test] procedure LoadFromXml_Bytes_SameAsUtf8String;
     [Test] procedure LoadFromXml_EmptyBytes_Raises;
     [Test] procedure LoadFromXml_NotUtf8_RaisesUblError;
+    [Test] procedure Clear_CurrencyCodes_AreReset;
   end;
 
   /// <summary>Phase 3: writing. Every written invoice passes the GİB XSD (rad.ebelge.xsd) and reads back as
@@ -1107,6 +1108,29 @@ begin
       begin
         LInvoice.LoadFromXml(LXml);
       end, EUblError);
+  finally
+    LInvoice.Free;
+  end;
+end;
+
+procedure TUblReaderTests.Clear_CurrencyCodes_AreReset;
+var
+  LInvoice: TUblInvoice;
+begin
+  // LoadFromXml calls Clear: a code left over from the previous document would be written into the next.
+  LInvoice := TUblInvoice.Create;
+  try
+    LInvoice.DocumentCurrencyCode := 'USD';
+    LInvoice.TaxCurrencyCode := 'USD';
+    LInvoice.PricingCurrencyCode := 'EUR';
+    LInvoice.PaymentCurrencyCode := 'USD';
+    LInvoice.PaymentAlternativeCurrencyCode := 'EUR';
+    LInvoice.Clear;
+    Assert.AreEqual('TRY', LInvoice.DocumentCurrencyCode);
+    Assert.AreEqual('', LInvoice.TaxCurrencyCode);
+    Assert.AreEqual('', LInvoice.PricingCurrencyCode);
+    Assert.AreEqual('', LInvoice.PaymentCurrencyCode);
+    Assert.AreEqual('', LInvoice.PaymentAlternativeCurrencyCode);
   finally
     LInvoice.Free;
   end;

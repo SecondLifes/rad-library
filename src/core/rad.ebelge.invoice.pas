@@ -532,6 +532,10 @@ begin
   FUUID := '';
   FIssueTime := '';
   FInvoiceTypeCode := '';
+  FTaxCurrencyCode := '';
+  FPricingCurrencyCode := '';
+  FPaymentCurrencyCode := '';
+  FPaymentAlternativeCurrencyCode := '';
   FCopyIndicator := False;
   FIssueDate := 0;
   FLineCountNumeric := 0;

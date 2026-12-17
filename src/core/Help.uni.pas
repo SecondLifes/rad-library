@@ -1768,20 +1768,26 @@ begin
 end;
 
 procedure TRadUniCustomFieldStore.SaveLayout(const ATable: string; AUserId: Integer; AStream: TStream);
-var
-  LQ: TUniQuery;
 begin
-  DeleteLayout(ATable, AUserId);
-  LQ := Q(Format('insert into %s (tablo_adi, kullanici_id, duzen) values (:t, :u, :d)', [TRadCustomFieldDdl.LayoutTable]));
-  try
-    LQ.ParamByName('t').AsString := ATable;
-    LQ.ParamByName('u').AsInteger := AUserId;
-    AStream.Position := 0;
-    LQ.ParamByName('d').LoadFromStream(AStream, ftBlob);
-    LQ.ExecSQL;
-  finally
-    LQ.Free;
-  end;
+  // One transaction: a failed insert used to leave the user with no layout at all.
+  InTransaction(
+    procedure
+    var
+      LQ: TUniQuery;
+    begin
+      DeleteLayout(ATable, AUserId);
+      LQ := Q(Format('insert into %s (tablo_adi, kullanici_id, duzen) values (:t, :u, :d)',
+        [TRadCustomFieldDdl.LayoutTable]));
+      try
+        LQ.ParamByName('t').AsString := ATable;
+        LQ.ParamByName('u').AsInteger := AUserId;
+        AStream.Position := 0;
+        LQ.ParamByName('d').LoadFromStream(AStream, ftBlob);
+        LQ.ExecSQL;
+      finally
+        LQ.Free;
+      end;
+    end);
 end;
 
 procedure TRadUniCustomFieldStore.DeleteLayout(const ATable: string; AUserId: Integer);

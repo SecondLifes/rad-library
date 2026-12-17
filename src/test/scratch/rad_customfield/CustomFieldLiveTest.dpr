@@ -15,6 +15,18 @@ uses
   Uni, UniProvider, PostgreSQLUniProvider, SQLServerUniProvider, InterBaseUniProvider,
   rad.sqlfilter, rad.customfield, Help.uni;
 
+type
+  /// Okunurken patlayan akis: SaveLayout eskiyi silip yenisini yazamazsa ne kaldigini olcer.
+  TBozukAkis = class(TMemoryStream)
+  public
+    function Read(var Buffer; Count: Longint): Longint; override;
+  end;
+
+function TBozukAkis.Read(var Buffer; Count: Longint): Longint;
+begin
+  raise EReadError.Create('akis okunamadi (test)');
+end;
+
 var
   GBasari: Integer = 0;
   GHata: Integer = 0;
@@ -359,6 +371,21 @@ begin
         LStore.SaveLayout('rad_test_cf', 7, LMem);   // ustune yazar
         Kontrol('L46 duzen yuklendi', LStore.LoadLayout('rad_test_cf', 7, LMem2));
         Kontrol('L47 duzen ayni', (LMem2.Size = LMem.Size) and CompareMem(LMem.Memory, LMem2.Memory, LMem.Size), IntToStr(LMem2.Size));
+        LMem2.Clear;
+        Firlatir('L47a yazilamayan duzen hata verir', procedure
+          var
+            LBozuk: TBozukAkis;
+          begin
+            LBozuk := TBozukAkis.Create;
+            try
+              LBozuk.SetSize(16);
+              LStore.SaveLayout('rad_test_cf', 7, LBozuk);
+            finally
+              LBozuk.Free;
+            end;
+          end);
+        Kontrol('L47b yazilamayan duzen eskisini silmez', LStore.LoadLayout('rad_test_cf', 7, LMem2) and
+          (LMem2.Size = LMem.Size), IntToStr(LMem2.Size));
         LMem2.Clear;
         Kontrol('L48 baska kullanici yok', not LStore.LoadLayout('rad_test_cf', 8, LMem2));
         LStore.DeleteLayout('rad_test_cf', 7);

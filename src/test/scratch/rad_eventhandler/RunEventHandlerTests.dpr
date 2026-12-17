@@ -10,7 +10,8 @@ uses
   DUnitX.TestFramework,
   DUnitX.Loggers.Console,
   rad.db in '..\..\..\component\rad.db.pas',
-  rad.db.eventhandler.Tests in '..\..\unit\rad.db.eventhandler.Tests.pas';
+  rad.db.eventhandler.Tests in '..\..\unit\rad.db.eventhandler.Tests.pas',
+  rad.db.filter.Tests in '..\..\unit\rad.db.filter.Tests.pas';
 
 var
   LRunner: ITestRunner;

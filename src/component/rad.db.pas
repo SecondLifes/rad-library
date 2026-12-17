@@ -690,6 +690,8 @@ type
 type
   /// <summary>SQL text for a filter condition.</summary>
   TRadDbFilter = class abstract
+  private
+    class function DayRangeSql(const AFieldName: string; ANot: Boolean; const v1, v2: Variant): string; static;
   public
     class function ToSql(const AFieldType: TFieldType; AOperation: TRadFilterOp;
     const AFieldName: string; const v1, v2: Variant): string; static;
@@ -712,6 +714,16 @@ resourcestring
   Yardımcı
   ═══════════════════════════════════════════════════════════════════════════════}
 
+// A date-time upper bound without a time means the whole day: [v1, v2 + 1 day). A date column needs no
+// shift; adding a day to it returned the next day's rows too.
+class function TRadDbFilter.DayRangeSql(const AFieldName: string; ANot: Boolean; const v1, v2: Variant): string;
+const
+  CNot: array[Boolean] of string = ('', 'NOT ');
+begin
+  Result := Format('%s(%s >= %s AND %s < %s)', [CNot[ANot], AFieldName, FieldToSqlStr(ftDateTime, v1),
+    AFieldName, FieldToSqlStr(ftDateTime, v2, 1)]);
+end;
+
 class function TRadDbFilter.ToSql(const AFieldType: TFieldType; AOperation: TRadFilterOp;
                         const AFieldName: string; const v1, v2: Variant): string;
 const
@@ -731,10 +743,15 @@ begin
 
   if AOperation in [foBetween, foNotBetween] then
   begin
-    if not VarIsNull(v2) and not VarIsEmpty(v2) then
-      Val2 := FieldToSqlStr(AFieldType, v2, 1)
+    if VarIsNull(v2) or VarIsEmpty(v2) then
+    begin
+      // One-sided range: outside [v1, open end) is below v1.
+      if AOperation = foBetween then AOperation := foGreaterEqual else AOperation := foLess;
+    end
+    else if (AFieldType = ftDateTime) and (Frac(SQLTimeStampToDateTime(VarToSQLTimeStamp(v2))) = 0) then
+      Exit(DayRangeSql(AFieldName, AOperation = foNotBetween, v1, v2))
     else
-      AOperation := foGreaterEqual;
+      Val2 := FieldToSqlStr(AFieldType, v2);
   end;
 
   s := AFieldName + ' ' + CFilterFmt[AOperation];

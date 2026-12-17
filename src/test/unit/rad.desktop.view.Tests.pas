@@ -152,6 +152,7 @@ type
     [Test] procedure Appearance_PresetsAndTemplates;
     [Test] procedure Palette_Values_CompactAndOlderShorter;
     [Test] procedure Appearance_TabOrder_FollowsLayout;
+    [Test] procedure SearchPopup_NearRightEdge_StaysOnMonitor;
   end;
 
   [TestFixture]
@@ -184,7 +185,9 @@ uses
   System.Math,
   Vcl.Imaging.pngimage,
   dxCore,
-  cxLabel;
+  cxLabel,
+  rad.search.core,
+  rad.search;
 
 // Average colour of a 9 x 9 block of a snapshot: the wallpaper is dithered by +-2 per channel.
 function AverageAt(AView: TRADDesktopView; X, Y: Integer): TColor;
@@ -2392,6 +2395,42 @@ begin
     end;
   finally
     LForm.Free;
+  end;
+end;
+
+// ShowAt clamped only the vertical position: a search box near the monitor's right edge opened the
+// list past it.
+procedure TDesktopViewTests.SearchPopup_NearRightEdge_StaysOnMonitor;
+const
+  CMinWidth = 380;
+var
+  LPopup: TRadSearchPopup;
+  LHits: TRadSearchHits;
+  LWork, LAnchor, LWin: TRect;
+begin
+  SetLength(LHits, 1);
+  LHits[0].Provider := 'p';
+  LHits[0].Id := '1';
+  LHits[0].Caption := 'Cari kartlar';
+  LHits[0].ImageIndex := -1;
+  LWork := Screen.PrimaryMonitor.WorkareaRect;
+  LAnchor := Rect(LWork.Right - 120, LWork.Top + 100, LWork.Right - 20, LWork.Top + 124);
+  LPopup := TRadSearchPopup.Create(nil);
+  try
+    LPopup.Fill(LHits,
+      function(const AKey: string): string
+      begin
+        Result := '';
+      end);
+    LPopup.ShowAt(LAnchor, CMinWidth, 0);
+    Assert.IsTrue(LPopup.Shown);
+    Winapi.Windows.GetWindowRect(LPopup.Handle, LWin);
+    Assert.IsTrue(LWin.Right <= LWork.Right, Format('right %d > work area %d', [LWin.Right, LWork.Right]));
+    Assert.IsTrue(LWin.Left >= LWork.Left, Format('left %d < work area %d', [LWin.Left, LWork.Left]));
+    Assert.IsTrue(LWin.Width >= CMinWidth, 'keeps the minimum width when the monitor has room');
+    LPopup.HidePopup;
+  finally
+    LPopup.Free;
   end;
 end;
 

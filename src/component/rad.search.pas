@@ -69,6 +69,7 @@ type
     FOwnerWnd: HWND;
     FOnPick: TRadSearchPickEvent;
     function Scale(AValue: Integer): Integer;
+    procedure FitHorz(const AAnchor, AWork: TRect; AMinWidth: Integer; out ALeft, AWidth: Integer);
     function ItemHeight: Integer;
     function HeaderHeight: Integer;
     function RowHeight(ARow: Integer): Integer;
@@ -94,8 +95,8 @@ type
     /// tüm sonuçlar bu tek başlığın altında gösterilir (sık kullanılanlar).</summary>
     procedure Fill(const AHits: TRadSearchHits; const AGroupCaption: TRadSearchCaptionFunc;
       const AFixedGroup: string = '');
-    /// <summary>AAnchor ekran koordinatıdır; liste altında, sığmazsa üstünde açılır.
-    /// AOwnerWnd listenin sahibi olan üst pencere (kutunun formu).</summary>
+    /// <summary>AAnchor ekran koordinatıdır; liste altında, sığmazsa üstünde açılır ve yatayda monitörün
+    /// çalışma alanında kalır. AOwnerWnd listenin sahibi olan üst pencere (kutunun formu).</summary>
     procedure ShowAt(const AAnchor: TRect; AMinWidth: Integer; AOwnerWnd: HWND);
     procedure HidePopup;
     /// <summary>Seçimi sonuçlar arasında ADelta kadar kaydırır; başlık satırları atlanır.</summary>
@@ -334,7 +335,7 @@ end;
 procedure TRadSearchPopup.ShowAt(const AAnchor: TRect; AMinWidth: Integer; AOwnerWnd: HWND);
 var
   LWork: TRect;
-  LHeight, LTop: Integer;
+  LHeight, LTop, LLeft, LWidth: Integer;
 begin
   if Length(FRows) = 0 then
   begin
@@ -350,10 +351,21 @@ begin
   LTop := AAnchor.Bottom + Scale(2);
   if (LTop + LHeight > LWork.Bottom) and (AAnchor.Top - LHeight - Scale(2) >= LWork.Top) then
     LTop := AAnchor.Top - LHeight - Scale(2);
-  SetWindowPos(Handle, HWND_TOP, AAnchor.Left, LTop, Max(AMinWidth, AAnchor.Width), LHeight,
-    SWP_NOACTIVATE or SWP_SHOWWINDOW);
+  FitHorz(AAnchor, LWork, AMinWidth, LLeft, LWidth);
+  SetWindowPos(Handle, HWND_TOP, LLeft, LTop, LWidth, LHeight, SWP_NOACTIVATE or SWP_SHOWWINDOW);
   FShown := True;
   Invalidate;
+end;
+
+// Sağ kenara yakın kutuda liste monitörün dışına taşıyordu: genişliği alana sığdır, sola kaydır.
+procedure TRadSearchPopup.FitHorz(const AAnchor, AWork: TRect; AMinWidth: Integer; out ALeft, AWidth: Integer);
+begin
+  AWidth := Min(Max(AMinWidth, AAnchor.Width), AWork.Width);
+  ALeft := AAnchor.Left;
+  if ALeft + AWidth > AWork.Right then
+    ALeft := AWork.Right - AWidth;
+  if ALeft < AWork.Left then
+    ALeft := AWork.Left;
 end;
 
 procedure TRadSearchPopup.HidePopup;

@@ -7,7 +7,6 @@ uses
   ,System.TypInfo
   , mormot.core.base, mormot.core.os,mormot.core.variants ,mormot.core.fmt
   , mormot.core.datetime
-  , mormot.ui.controls
   ;
 
 type

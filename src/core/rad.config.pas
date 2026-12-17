@@ -84,6 +84,9 @@ type
    function SetV(const aKey:string; const v:TObject):TRadConfig; overload;
 
   published
+   /// <summary>Free keys, published only so Load/Save serialize them (under the lock). Reading or
+   /// changing Root directly bypasses the lock: use GetValue/SetValue/SetJson, or Json for a copy.
+   /// A locking accessor would deadlock: SaveIfNeeded and LoadFromFile reach it inside WriteLock.</summary>
    property Root: IDocDict read FJson write FJson;
   end;
 

@@ -1621,10 +1621,13 @@ Cfg.SaveIfNeeded;                       // içerik değişmediyse yazmaz
 ```
 
 - **Dikkat:**
-  - **Açılış:** dosya adı `<exe>.setting.json`; dosya varsa açılışta yüklenir. Dosya bozuksa `ERadConfig` fırlatır ve otomatik kaydı kapatır.
+  - **Açılış:** dosya adı `<exe>.setting.json`; dosya varsa açılışta yüklenir. Dosya bozuksa `ERadConfig` fırlatır ve kaydı kapatır (varsayılanlar bozuk dosyanın üzerine yazılmasın). Kayıt, başarılı bir `LoadFromFile` ya da yeni bir `FileName` ile yeniden açılır.
   - **`LoadFromFile`:** başarısız yükleme (dosya var ama okunamıyor) yazma hedefini ve biçimi değiştirmez, `False` döner. Olmayan ya da boş dosya hedef olur (ilk `SaveIfNeeded` oluşturur). Biçim (INI/YAML/JSON) her başarılı yüklemede o dosyadan alınır.
   - **Kapanış:** `Destroy` kaydetmez. Kapanışta `SaveIfNeeded`'i siz çağırın.
   - **`Json` özelliği** bir anlık kopya döner; kopyadaki değişiklik kaybolur.
+  - **`Root`:** yalnız serileştirme için published. Doğrudan okumak ya da değiştirmek kilidi atlar; `GetValue`/`SetValue`/`SetJson` ya da `Json` kullanın.
+  - **Yanlış tip:** `Get` tipe çevrilemeyen değerde varsayılanı döner ve `TSynLog`'a `sllWarning` yazar. Yalnız dönüşüm hataları (`EVariantError`, `ESynVariant`) yakalanır; başka bir hata yükselir.
+  - **Kayıt:** `SaveIfNeeded` önce aynı klasörde `<dosya>.tmp`'ye yazar, sonra asıl dosyanın yerine taşır. Yazma ortasında çökme dosyayı yarım bırakmaz. Başka bir süreç dosyayı açık tutuyorsa taşıma başarısız olabilir: `False` döner, eski dosya bozulmaz, sonraki çağrı yeniden dener.
 
 ### rad.cipher — IRadCipher (AES-GCM)
 

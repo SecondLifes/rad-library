@@ -114,6 +114,10 @@ type
     [Test] procedure AddToMenu_SubmenuOpen_DoesNotRebuild;
     [Test] procedure AddToMenu_MainMenu_RefreshesOnClick;
     [Test] procedure AddToMenu_ItemFreed_RestoresPopupHandler;
+    [Test] procedure ExportFile_Cancelled_KeepsExistingFile;
+    [Test] procedure ExportFile_Fails_KeepsExistingFile;
+    [Test] procedure ExportFile_Overwrites_NoLeftovers;
+    [Test] procedure ExportFile_KeepsFileNameTemplate;
     [Test] procedure AddToMenu_TwoItemsFirstFreed_ChainSkipsIt;
   end;
 
@@ -1390,6 +1394,80 @@ begin
   finally
     LCounter.Free;
   end;
+end;
+
+function ExistingTarget(const AFolder: string): string;
+begin
+  TDirectory.CreateDirectory(AFolder);
+  Result := TPath.Combine(AFolder, 'hedef.csv');
+  TFile.WriteAllText(Result, 'eski');
+end;
+
+procedure TRadReportsApiTests.ExportFile_Cancelled_KeepsExistingFile;
+var
+  LTarget, P: string;
+begin
+  // Kullanıcı üzerine yazmayı onayladı ama dışa aktarma olayla durduruldu: eski dosya yerinde kalmalı.
+  if Skip then Exit;
+  Seed('zz.liste', ['']);
+  LTarget := ExistingTarget(FOut);
+  P := (FReports.Report('zz.liste').Data(FQ1, 'ana').Param('baslik', 'x')
+    .OnBeforeExport(procedure(var I: TRadReportExportInfo) begin I.Cancel := True; end) as IRadReportInternal)
+    .ExportFile(rfCsv, LTarget);
+  Assert.AreEqual('', P);
+  Assert.IsTrue(TFile.Exists(LTarget), 'eski dosya silinmemeli');
+  Assert.AreEqual('eski', TFile.ReadAllText(LTarget));
+  Assert.AreEqual(1, Length(TDirectory.GetFiles(FOut)), 'yedek ya da yarım dosya kalmamalı');
+end;
+
+procedure TRadReportsApiTests.ExportFile_Fails_KeepsExistingFile;
+var
+  LTarget: string;
+  LJob: IRadReportInternal;
+begin
+  if Skip then Exit;
+  Seed('zz.liste', ['']);
+  LTarget := ExistingTarget(FOut);
+  LJob := FReports.Report('zz.liste').Data(FQ1, 'ana').Param('baslik', 'x')
+    .OnBeforeExport(procedure(var I: TRadReportExportInfo) begin raise ERadReport.Create('dışa aktarılamadı'); end)
+    as IRadReportInternal;
+  try
+    Assert.WillRaise(procedure begin LJob.ExportFile(rfCsv, LTarget); end, ERadReport);
+    Assert.IsTrue(TFile.Exists(LTarget), 'eski dosya silinmemeli');
+    Assert.AreEqual('eski', TFile.ReadAllText(LTarget));
+    Assert.AreEqual(1, Length(TDirectory.GetFiles(FOut)), 'yedek ya da yarım dosya kalmamalı');
+  finally
+    LJob := nil;   // iş olay işleyicisini, işleyicinin çerçevesi LJob'u tutar: döngü kırılır
+  end;
+end;
+
+procedure TRadReportsApiTests.ExportFile_Overwrites_NoLeftovers;
+var
+  LTarget, P: string;
+begin
+  if Skip then Exit;
+  Seed('zz.liste', ['']);
+  LTarget := ExistingTarget(FOut);
+  P := (FReports.Report('zz.liste').Data(FQ1, 'ana').Param('baslik', 'x') as IRadReportInternal)
+    .ExportFile(rfCsv, LTarget);
+  Assert.AreEqual(LTarget, P, 'seçilen ada yazılmalı, -2 eklenmemeli');
+  Assert.AreNotEqual('eski', TFile.ReadAllText(LTarget));
+  Assert.AreEqual(1, Length(TDirectory.GetFiles(FOut)), 'yedek kalmamalı');
+end;
+
+procedure TRadReportsApiTests.ExportFile_KeepsFileNameTemplate;
+var
+  LJob: IRadReport;
+  P: string;
+begin
+  // Pencerede seçilen ad bir kerelik: işin FileName şablonunu kalıcı olarak değiştirmemeli.
+  if Skip then Exit;
+  Seed('zz.liste', ['']);
+  TDirectory.CreateDirectory(FOut);
+  LJob := FReports.Report('zz.liste').Data(FQ1, 'ana').Param('baslik', 'x').FileName('sablon');
+  (LJob as IRadReportInternal).ExportFile(rfCsv, TPath.Combine(FOut, 'secilen.csv'));
+  P := LJob.Export(rfCsv, FOut);
+  Assert.AreEqual('sablon.csv', ExtractFileName(P));
 end;
 
 initialization

@@ -226,6 +226,8 @@ type
     ['{7C2E9B14-6A0D-4E5F-8B13-2D7A9C4E6F01}']
     function Clone(const ADesign: string): IRadReport;
     function Service: IRadReports;
+    /// <summary>Dışa aktarma penceresinin dosya adımı: geçerli tasarımı tam AFileName'e yazar, varsa üzerine.</summary>
+    function ExportFile(AFormat: TRadReportFormat; const AFileName: string): string;
   end;
 
   TRadReports = class
@@ -536,6 +538,7 @@ type
     procedure BindData;
     procedure UnbindData;
     procedure ReleaseCursors(AIndex: Integer);
+    class procedure SettleBackup(const ABackup, ATarget: string; AWritten: Boolean); static;
     procedure RestoreCursors;
     procedure UnbindEngine;
     function Resolve(AInteractive: Boolean; out AInfo: TRadReportInfo): Boolean;
@@ -593,6 +596,9 @@ type
     // IRadReportInternal
     function Clone(const ADesign: string): IRadReport;
     function Service: IRadReports;
+    function ExportFile(AFormat: TRadReportFormat; const AFileName: string): string; overload;
+    function ExportFile(const AInfo: TRadReportInfo; AFormat: TRadReportFormat; const AFileName: string): string;
+      overload;
   end;
 
   /// <summary>AddToMenu'nün menüye bağladığı tutucu: iş nesnesini canlı tutar, menü açılınca listeyi yeniler.</summary>
@@ -2428,12 +2434,53 @@ begin
     LDialog.Options := LDialog.Options + [ofOverwritePrompt];
     if not LDialog.Execute then
       Exit;
-    FTemplate := TPath.GetFileNameWithoutExtension(LDialog.FileName);
-    if TFile.Exists(LDialog.FileName) then
-      TFile.Delete(LDialog.FileName);   // kullanıcı üzerine yazmayı onayladı; Unique -2 eklemesin
-    DoExport(AInfo, AFormat, ExtractFileDir(LDialog.FileName));
+    ExportFile(AInfo, AFormat, LDialog.FileName);
   finally
     LDialog.Free;
+  end;
+end;
+
+function TRadReportJob.ExportFile(AFormat: TRadReportFormat; const AFileName: string): string;
+begin
+  FService.CheckAlive;
+  Result := ExportFile(Current, AFormat, AFileName);
+end;
+
+// Kullanıcı üzerine yazmayı onayladı. Eski dosya silinmez, yana alınır: dışa aktarma hata verirse ya da olayla
+// durdurulursa geri konur. Seçilen ad yalnız bu çalıştırmanın adıdır; işin FileName şablonu korunur.
+function TRadReportJob.ExportFile(const AInfo: TRadReportInfo; AFormat: TRadReportFormat;
+  const AFileName: string): string;
+var
+  LTemplate, LBackup: string;
+begin
+  Result := '';
+  LTemplate := FTemplate;
+  LBackup := '';
+  if TFile.Exists(AFileName) then
+  begin
+    LBackup := TPath.Combine(ExtractFileDir(AFileName), TPath.GetGUIDFileName + '.bak');
+    TFile.Move(AFileName, LBackup);   // yer açılmazsa Unique -2 ekler
+  end;
+  FTemplate := TPath.GetFileNameWithoutExtension(AFileName);
+  try
+    Result := DoExport(AInfo, AFormat, ExtractFileDir(AFileName));
+  finally
+    FTemplate := LTemplate;
+    if LBackup <> '' then
+      SettleBackup(LBackup, AFileName, SameFileName(Result, AFileName));
+  end;
+end;
+
+// Dışa aktarma hedefi yazdıysa yedek silinir; yoksa (hata, iptal ya da olay adı değiştirdi) eski dosya geri konur.
+class procedure TRadReportJob.SettleBackup(const ABackup, ATarget: string; AWritten: Boolean);
+begin
+  if AWritten then
+    TFile.Delete(ABackup)
+  else
+  begin
+    if TFile.Exists(ATarget) then
+      TFile.Delete(ATarget);   // yarım kalmış çıktı
+    TFile.Move(ABackup, ATarget);
   end;
 end;
 

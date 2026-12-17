@@ -1,4 +1,4 @@
-program SearchExprTest;
+﻿program SearchExprTest;
 
 (* rad.searchexpr testleri: baglantisiz, yalniz terim ayristirma, deger cevirme ve uretilen SQL. *)
 
@@ -60,14 +60,15 @@ begin
     Result := '<yok>';
 end;
 
-function Kosul(const AMetin: string; AKind: TRadSearchKind; out AParams: string): string;
+function KosulD(const AMetin: string; AKind: TRadSearchKind; ADialect: TRadSqlDialect;
+  out AParams: string): string;
 var
   F: IRadSqlFilter;
   P: TRadSqlParam;
   T: TRadSearchTerm;
   LVar: Boolean;
 begin
-  F := TRadSqlFilter.New;
+  F := TRadSqlFilter.New(ADialect);
   LVar := False;
   for T in TRadSearch.Parse(AMetin) do
     LVar := TRadSearch.Apply(F, 'x.alan', AKind, T) or LVar;
@@ -77,6 +78,11 @@ begin
   AParams := '';
   for P in F.Params do
     AParams := AParams + Goster(P.Value) + ';';
+end;
+
+function Kosul(const AMetin: string; AKind: TRadSearchKind; out AParams: string): string;
+begin
+  Result := KosulD(AMetin, AKind, sdPostgreSQL, AParams);
 end;
 
 var
@@ -179,6 +185,21 @@ begin
     Esit('J14 rakamsiz terim rakam alanina girmez', '<eklenmedi>', S);
     S := Kosul('*5595', skDigits, LP);
     Kontrol('J15 rakam alani biter', LP = '%5595;', S + ' ' + LP);
+
+    Writeln('=== Lehce: yalniz PostgreSQL ILIKE ve text bilir ===');
+    S := KosulD('=KASA', skText, sdMSSQL, LP);
+    Kontrol('D01 MSSQL metne cevirme', (Pos('as text', S) = 0) and (Pos('nvarchar(max)', S) > 0), S);
+    S := KosulD('kasa*', skText, sdFirebird, LP);
+    Kontrol('D02 Firebird joker ILIKE degil', (Pos('ILIKE', S) = 0) and (Pos('UPPER(', S) > 0) and
+      (Pos('as text', S) = 0) and (Pos('ESCAPE', S) > 0) and (LP = 'kasa%;'), S + ' ' + LP);
+    S := KosulD('kasa*', skText, sdMySQL, LP);
+    Kontrol('D03 MySQL joker', (Pos('ILIKE', S) = 0) and (Pos('as char)', S) > 0), S);
+    S := KosulD('a[b*', skText, sdMSSQL, LP);
+    Kontrol('D04 MSSQL [ duz karakter', LP = 'a![b%;', S + ' ' + LP);
+    S := KosulD('a[b*', skText, sdPostgreSQL, LP);
+    Kontrol('D05 PostgreSQL degismedi', (Pos('ILIKE', S) > 0) and (Pos('as text', S) > 0) and (LP = 'a[b%;'), S + ' ' + LP);
+    S := KosulD('ela', skText, sdFirebird, LP);
+    Kontrol('D06 Firebird icerir', (Pos('as text', S) = 0) and (Pos('LIKE', S) > 0), S);
 
     Writeln('=== Operator ve joker cevresinde bosluk ===');
     Esit('S01 operator sonrasi bosluk', Terimler('>1'), Terimler('> 1'));

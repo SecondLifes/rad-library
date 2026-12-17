@@ -14,7 +14,7 @@
 uses
   System.SysUtils, System.Classes, System.Variants, System.IOUtils, System.TypInfo, System.DateUtils, Data.DB,
   Uni, UniProvider, PostgreSQLUniProvider, SQLServerUniProvider, InterBaseUniProvider,
-  rad.sqlfilter, Help.uni;
+  rad.sqlfilter, rad.searchexpr, Help.uni;
 
 var
   GBasari: Integer = 0;
@@ -171,6 +171,16 @@ begin
   end;
 end;
 
+/// Arama kutusu metnini (rad.searchexpr) AAlan icin filtreye cevirir.
+function Ara(ACon: TUniConnection; const AAlan, AMetin: string; AKind: TRadSearchKind): IRadSqlFilter;
+var
+  T: TRadSearchTerm;
+begin
+  Result := ACon._NewFilter;
+  for T in TRadSearch.Parse(AMetin) do
+    TRadSearch.Apply(Result, AAlan, AKind, T);
+end;
+
 procedure Senaryolar(ACon: TUniConnection; const AAd: string);
 var
   D: TRadSqlDialect;
@@ -235,6 +245,14 @@ begin
   Sayim(ACon, AAd + ' L40 NotContains ela', F.NotContains('ad', 'ela'), 4);
   Sayim(ACon, AAd + ' L41 NotBetween tutar 10..30', F.NotBetween('tutar', 10, 30), 2);
   Sayim(ACon, AAd + ' L42 Equal tarih (date sutunu) gun araligi', F.Equal('tarih', EncodeDate(2026, 1, 20)), 1);
+  // Arama kutusu: once yalniz PostgreSQL'de calisiyordu (ILIKE, cast as text).
+  Sayim(ACon, AAd + ' S01 arama icerir ela', Ara(ACon, 'ad', 'ela', skText), 2);
+  Sayim(ACon, AAd + ' S02 arama joker ela*', Ara(ACon, 'ad', 'ela*', skText), 2);
+  Sayim(ACon, AAd + ' S03 arama tam esit =ela', Ara(ACon, 'ad', '=ela', skText), 1);
+  Sayim(ACon, AAd + ' S04 arama joker *veli', Ara(ACon, 'ad', '*veli', skText), 1);
+  Sayim(ACon, AAd + ' S05 arama sayi sutununda metin 5', Ara(ACon, 'id', '5', skText), 1);
+  Sayim(ACon, AAd + ' S06 arama % duz 50%*', Ara(ACon, 'ad', '50%*', skText), 1);
+  Sayim(ACon, AAd + ' S07 arama tarih araligi', Ara(ACon, 'tarih', '2026-01-01..2026-01-31', skDate), 2);
   Olcum(AAd + ' DEBUG', F.Equal('zaman', EncodeDate(2026, 1, 20)).Contains('ad', 'x').GetDebugSql);
   // Türkçe harf: sonuç lehçeye/collation'a bağlı, ölçülür.
   Olcum(AAd + ' T1 Contains duyarsiz "şenay"', IntToStr(Say(ACon, F.Contains('ad', 'şenay'))) + ' (ŞENAY satiri 1 beklenir)');

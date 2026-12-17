@@ -369,20 +369,46 @@ begin
   end;
 end;
 
-// shortcut: joker koşulu PostgreSQL ILIKE ile yazılır, başka lehçe gerekirse rad.sqlfilter'a taşınır.
+// AField'ı lehçenin kabul ettiği metin tipine çevirir. MSSQL 'text' tipini UPPER'a vermez, int'ten
+// 'text'e çeviremez; Firebird'de 'text' yok (ölçüldü). Firebird'de 8191 UTF8 karakter 32765 bayta sığar.
+function TextExpr(ADialect: TRadSqlDialect; const AField: string): string;
+begin
+  case ADialect of
+    sdMSSQL: Result := 'cast(' + AField + ' as nvarchar(max))';
+    sdMySQL: Result := 'cast(' + AField + ' as char)';
+    sdFirebird: Result := 'cast(' + AField + ' as varchar(8191) character set utf8)';
+  else
+    Result := 'cast(' + AField + ' as text)';
+  end;
+end;
+
+// Harf duyarsız joker koşulu; ILIKE yalnız PostgreSQL'de var. MSSQL'de [ karakter sınıfı açar.
+procedure AddWildText(const AFilter: IRadSqlFilter; const AExpr: string; APattern: string);
+begin
+  case AFilter.GetDialect of
+    sdPostgreSQL:
+      AFilter.Raw(AExpr + ' ILIKE ? ESCAPE ''!''', [APattern]);
+    sdMSSQL:
+      AFilter.Raw('UPPER(' + AExpr + ') LIKE UPPER(?) ESCAPE ''!''',
+        [StringReplace(APattern, '[', '![', [rfReplaceAll])]);
+  else
+    AFilter.Raw('UPPER(' + AExpr + ') LIKE UPPER(?) ESCAPE ''!''', [APattern]);
+  end;
+end;
+
 function ApplyText(const AFilter: IRadSqlFilter; const AField: string;
   const ATerm: TRadSearchTerm): Boolean;
 var
   LExpr, LLiteral, LPattern: string;
   LWild: Boolean;
 begin
-  LExpr := 'cast(' + AField + ' as text)';
+  LExpr := TextExpr(AFilter.GetDialect, AField);
   if ATerm.Op = soEqual then
     ScanText(ATerm.RawOperand, False, LLiteral, LPattern, LWild)
   else
     ScanText(ATerm.Raw, False, LLiteral, LPattern, LWild);
   if LWild then
-    AFilter.Raw(LExpr + ' ILIKE ? ESCAPE ''!''', [LPattern])
+    AddWildText(AFilter, LExpr, LPattern)
   else if ATerm.Op = soEqual then
     AFilter.Equal(LExpr, LLiteral, rcInsensitive)
   else

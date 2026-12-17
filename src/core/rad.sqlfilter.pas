@@ -77,6 +77,8 @@ type
     function Params: TArray<TRadSqlParam>;
     function ParamCount: Integer;
     function IsEmpty: Boolean;
+    /// <summary>SQL'in yazıldığı lehçe; Raw ile lehçeye özgü parça yazan çağıran için.</summary>
+    function GetDialect: TRadSqlDialect;
     /// <summary>Koşul, parametre ve sıralamayı siler; ayarlar kalır.</summary>
     function Clear: IRadSqlFilter;
     function ClearConditions: IRadSqlFilter;
@@ -167,6 +169,7 @@ type
     function Params: TArray<TRadSqlParam>;
     function ParamCount: Integer;
     function IsEmpty: Boolean;
+    function GetDialect: TRadSqlDialect;
     function Clear: IRadSqlFilter;
     function ClearConditions: IRadSqlFilter;
     function ClearOrderBy: IRadSqlFilter;
@@ -772,6 +775,11 @@ begin
   end;
   if N > 1 then
     Result := '(' + Result + ')';
+end;
+
+function TRadSqlFilter.GetDialect: TRadSqlDialect;
+begin
+  Result := FDialect;
 end;
 
 function TRadSqlFilter.GetConditions: string;

@@ -716,6 +716,7 @@ Qry._OpenFilter(LF);
   - `Between(AField, AFrom, ATo)`
   - `Raw(ASql; array of Variant)`: içindeki `?` işaretleri parametre olur.
 - **Çıktı:** `GetWhere`, `GetConditions`, `GetOrderBy`, `GetSql`, `Params`. `GetDebugSql` yalnız log içindir.
+  `GetDialect` filtrenin lehçesini verir; `Raw` ile lehçeye özgü SQL yazan çağıran içindir.
 - **Dikkat:**
   - Alan adı (`AField`) doğrulanmaz; yalnız koddan gelmelidir, kullanıcıdan asla.
   - İç içe `BeginOr` hata verir. `rfmStrict` modunda boş değer `ERadSqlFilter` fırlatır.
@@ -743,6 +744,8 @@ end;
 - **Dikkat:**
   - **Hiçbir pakette değil:** birimi projeye kaynak olarak ekleyin.
   - Terimler birbirine AND ile bağlanır; alanlar arasında OR grubunu çağıran açar.
+  - Üretilen SQL filtrenin lehçesine uyar (`ILIKE` yalnız PostgreSQL'de). PostgreSQL ve SQL Server'da canlı
+    ölçüldü; Firebird ve MySQL yalnız üretilen SQL düzeyinde test edildi.
   - Eski adlar `RadSearchParse/Value/Apply` deprecated.
 
 ### Özel alanlar: rad.customfield, TRadCustomFieldsFrame, TRadCustomFieldDesigner

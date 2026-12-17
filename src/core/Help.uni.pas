@@ -829,18 +829,18 @@ function TUniConnectionHelper._NewConnection: TUniConnection;
 begin
 Result := TUniConnection.Create(nil);
   try
-    // Ana ba�lant�n�n t�m kritik ayarlar�n� kopyala
+    // Ana bağlantının tüm kritik ayarlarını kopyala
     Result.ProviderName := Self.ProviderName;
     Result.ConnectString := Self.ConnectString;
     Result.LoginPrompt := False;
 
-    // Pooling ayarlar� (Bunlar ana ba�lant�dan da okunabilir)
-    Result.PoolingOptions.MaxPoolSize := 100; // �htiyaca g�re art�r�labilir
+    // Pooling ayarları (Bunlar ana bağlantıdan da okunabilir)
+    Result.PoolingOptions.MaxPoolSize := 100; // İhtiyaca göre artırılabilir
     Result.PoolingOptions.MinPoolSize := 5;
     Result.PoolingOptions.ConnectionLifetime := 60; // Saniye cinsinden
     Result.Pooling := True;
     Result.SpecificOptions.Values['Pooling'] := 'True';
-    // �NEML�: Burada Connect demiyoruz, sadece nesneyi haz�rl�yoruz.
+    // ÖNEMLİ: Burada Connect demiyoruz, sadece nesneyi hazırlıyoruz.
   except
     FreeAndNil(Result);
     raise;
@@ -863,26 +863,26 @@ var
 begin
 if not Assigned(AProc) then Exit;
 
-  // Yeni bir ba�lant� nesnesi olu�tur (Zarf)
+  // Yeni bir bağlantı nesnesi oluştur (Zarf)
   cn := _NewConnection;
   try
     try
-      // Connect �a�r�s� Pooling=True oldu�u i�in
-      // fiziksel ba�lant� a�maz, POOL'dan bo�ta olan� al�r.
+      // Connect çağrısı Pooling=True olduğu için
+      // fiziksel bağlantı açmaz, POOL'dan boşta olanı alır.
       cn.Connect;
 
-      // ��lemi thread-safe olarak �al��t�r
+      // İşlemi thread-safe olarak çalıştır
       AProc(cn);
 
     finally
-      // Disconnect �a�r�s� fiziksel ba�lant�y� kapatmaz,
-      // POOL'a "benim i�im bitti, ba�kas� kullanabilir" diye iade eder.
+      // Disconnect çağrısı fiziksel bağlantıyı kapatmaz,
+      // POOL'a "benim işim bitti, başkası kullanabilir" diye iade eder.
       if cn.Connected then
         cn.Disconnect;
     end;
   finally
-    // Nesneyi serbest b�rak�yoruz.
-    // Pooling aktif oldu�u i�in fiziksel socket a��k kal�r ve pool'da bekler.
+    // Nesneyi serbest bırakıyoruz.
+    // Pooling aktif olduğu için fiziksel socket açık kalır ve pool'da bekler.
     cn.Free;
   end;
 end;
@@ -953,7 +953,7 @@ end;
 
 function TDADataSetyHelper._DataService: TDADataSetService;
 begin
- //Assert(not Self.Active,'Dataset Kapal�');
+ //Assert(not Self.Active,'Dataset Kapalı');
  Result:=TDBAccessUtils.GetDataSetService(Self);
 
  //TDBAccessUtils.GetSQLInfo(Self).ParseTablesInfo()
@@ -1005,24 +1005,24 @@ var
 begin
   {
   Result := Null;
-  LKeyField := Self.KeyFields; // ID alan�n (UUID/LUID)
+  LKeyField := Self.KeyFields; // ID alanın (UUID/LUID)
 
   if LKeyField.IsEmpty then Exit;
   LCurrentID := Self.FieldByName(LKeyField).Value;
   if VarIsNull(LCurrentID) then Exit;
 
-  // Y�n ve Operat�r Belirleme
+  // Yön ve Operatör Belirleme
   case AGetID of
-    0: begin LOperator := 'IS NOT NULL'; LOrderDir := 'ASC';  end; // �lk
+    0: begin LOperator := 'IS NOT NULL'; LOrderDir := 'ASC';  end; // İlk
     1: begin LOperator := 'IS NOT NULL'; LOrderDir := 'DESC'; end; // Son
     2: begin LOperator := '> :ID';       LOrderDir := 'ASC';  end; // Sonraki
-    3: begin LOperator := '< :ID';       LOrderDir := 'DESC'; end; // �nceki
+    3: begin LOperator := '< :ID';       LOrderDir := 'DESC'; end; // Önceki
   else Exit;
   end;
 
   LQuery := _AsUni._CreateQuery;
   try
-    // DB Tipine g�re SQL (PostgreSQL i�in LIMIT 1, MSSQL i�in TOP 1)
+    // DB Tipine göre SQL (PostgreSQL için LIMIT 1, MSSQL için TOP 1)
     case _AsUni._DBType of
       TSqlDBDefinition.dMSSQL:
         LSQL := Format('SELECT TOP 1 %s FROM %s WHERE %s %s ORDER BY %s %s',

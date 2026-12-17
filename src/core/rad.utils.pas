@@ -12,7 +12,7 @@ uses
 type
   TOptionsFileSettings = mormot.core.fmt.TSynJsonFileSettings;
   { TResult<T>: Operasyon sonuularını yönetmek için optimize edilmiş record.
-    Bellek ayırma (allocation) maliyeti yoktur, stack üzerinde �al���r. }
+    Bellek ayırma (allocation) maliyeti yoktur, stack üzerinde çalışır. }
 
 
   TUtils = class

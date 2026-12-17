@@ -70,6 +70,12 @@ type
 
     [Test]
     procedure AboneSayisiVeKanalSilmeCalisir;
+    [Test]
+    [Category('Yaris')]
+    procedure AboneSayisiKanalSilinirkenGuvenli;
+    [Test]
+    [Category('Yaris')]
+    procedure InterceptorEklenirkenYayinGuvenli;
 
     [Test]
     procedure KanallarVeToplamAboneSayisiDogruDoner;
@@ -1221,6 +1227,122 @@ begin
     end;
     Assert.Pass('RELEASE derlemede guard devre dışı, exception olmadan tamamlandı');
     {$ENDIF}
+  finally
+    Bus.Free;
+  end;
+end;
+
+{ SubscriberCount listeyi kilit altinda bulup kilidi birakiyor, Count'u disarida okuyordu:
+  arada UnsubscribeChannel listeyi (doOwnsValues) Free ederse serbest bellek okunur. }
+procedure TChannelBusTestleri.AboneSayisiKanalSilinirkenGuvenli;
+const
+  SURE_MS = 1500;
+var
+  Bus: TChannelBus;
+  Bitti: Integer;
+  Silici: TThread;
+  Bitis: UInt64;
+  Sayi, Hatali: Integer;
+  Hata: string;
+begin
+  Bus := TChannelBus.New;
+  try
+    Bitti := 0;
+    Silici := TThread.CreateAnonymousThread(
+      procedure
+      begin
+        while TInterlocked.CompareExchange(Bitti, 0, 0) = 0 do
+        begin
+          Bus.Subscribe<TDenemeOlayi>('yaris.kanal', dmSync, procedure(const AEvent: TDenemeOlayi) begin end);
+          Bus.UnsubscribeChannel('yaris.kanal');
+        end;
+      end);
+    Silici.FreeOnTerminate := False;
+    try
+      Silici.Start;
+      Hatali := 0;
+      Hata := '';
+      Bitis := TThread.GetTickCount64 + SURE_MS;
+      while TThread.GetTickCount64 < Bitis do
+        try
+          Sayi := Bus.SubscriberCount('yaris.kanal');
+          if (Sayi < 0) or (Sayi > 1) then
+            Inc(Hatali);
+        except
+          on E: Exception do
+          begin
+            Inc(Hatali);
+            Hata := E.ClassName + ': ' + E.Message;
+          end;
+        end;
+    finally
+      TInterlocked.Exchange(Bitti, 1);
+      Silici.WaitFor;
+      Silici.Free;
+    end;
+    Assert.AreEqual(0, Hatali, 'SubscriberCount silinen listeyi okudu. ' + Hata);
+  finally
+    Bus.Free;
+  end;
+end;
+
+{ Publish FBeforePublishCache'i kilitsiz okuyup RunInterceptors'a veriyordu; kilit icindeki kopya
+  gec kaliyordu: arada AddBeforePublish diziyi degistirirse eski dizi serbest kalmis olur. }
+procedure TChannelBusTestleri.InterceptorEklenirkenYayinGuvenli;
+const
+  EKLEME = 3000;
+var
+  Bus: TChannelBus;
+  Ekleyici: TThread;
+  Bitti, Cagri, Basladi: Integer;
+  Olay: TDenemeOlayi;
+  Hatali: Integer;
+  Hata: string;
+begin
+  Bus := TChannelBus.New(opBlockPublisher, 1024, False);
+  try
+    Bitti := 0;
+    Cagri := 0;
+    Basladi := 0;
+    Ekleyici := TThread.CreateAnonymousThread(
+      procedure
+      var
+        I: Integer;
+      begin
+        // Yayin dongusu donmeye baslamadan eklersek yaris penceresi hic acilmaz.
+        while TInterlocked.CompareExchange(Basladi, 0, 0) = 0 do
+          TThread.Yield;
+        for I := 1 to EKLEME do
+          Bus.AddBeforePublish(
+            procedure(const AChannel: string; const AData: TValue)
+            begin
+              TInterlocked.Increment(Cagri);
+            end);
+        TInterlocked.Exchange(Bitti, 1);
+      end);
+    Ekleyici.FreeOnTerminate := False;
+    try
+      Ekleyici.Start;
+      Hatali := 0;
+      Hata := '';
+      Olay.Deger := 1;
+      while TInterlocked.CompareExchange(Bitti, 0, 0) = 0 do
+        try
+          Bus.Publish<TDenemeOlayi>('yaris.interceptor', Olay);
+          TInterlocked.Exchange(Basladi, 1);
+        except
+          on E: Exception do
+          begin
+            Inc(Hatali);
+            Hata := E.ClassName + ': ' + E.Message;
+          end;
+        end;
+    finally
+      Ekleyici.WaitFor;
+      Ekleyici.Free;
+    end;
+    Assert.AreEqual(0, Hatali, 'Publish serbest kalmis interceptor dizisini okudu. ' + Hata);
+    Assert.IsTrue(Cagri > 0, 'Yayin sirasinda en az bir interceptor calismaliydi');
   finally
     Bus.Free;
   end;

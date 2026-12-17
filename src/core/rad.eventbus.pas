@@ -275,9 +275,6 @@ type
 
     function NormalizeChannel(const AChannel: string): string; inline;
     function GetOrCreateList(const AChannel: string): TSubscriberList;
-    /// AChannel için kayıtlı listeyi döner, YOKSA OLUŞTURMAZ (Publish/okuma yolunda
-    /// kullanılır — abonesi hiç olmayan kanallar için kalıcı boş liste birikmesin diye).
-    function TryGetList(const AChannel: string; out AList: TSubscriberList): Boolean;
     function GetHasWildcards: Boolean;
     function GetHasBeforePublish: Boolean;
     function GetHasAfterPublish: Boolean;
@@ -291,7 +288,9 @@ type
     /// ACache'teki (Before veya After) interceptor'ları çalıştırır — interceptor'lardan biri
     /// exception fırlatırsa (ErrorIsolation açıksa) yutulur, diğer interceptor'lar yine de
     /// çalışır. AGetData yalnızca en az bir interceptor kayıtlıysa çağrılır (lazy).
-    procedure RunInterceptors(const ACache: TArray<TChannelInterceptor>; const AChannel: string;
+    /// ACache is [ref]: it is the field itself, read under FInterceptorLock. A plain const copied
+    /// the field's pointer at the call site, outside the lock, and AddBeforePublish could free it.
+    procedure RunInterceptors(const [ref] ACache: TArray<TChannelInterceptor>; const AChannel: string;
       const AGetData: TChannelDataProvider);
     /// AGetData: dispatch edilen olayı TValue'ya kutulayan TEMBEL (lazy) bir sağlayıcı —
     /// yalnızca bir handler GERÇEKTEN exception fırlatırsa (except bloğunda) çağrılır;
@@ -899,15 +898,6 @@ begin
   end;
 end;
 
-function TChannelBus.TryGetList(const AChannel: string; out AList: TSubscriberList): Boolean;
-begin
-  FLock.BeginRead;
-  try
-    Result := FChannels.TryGetValue(AChannel, AList);
-  finally
-    FLock.EndRead;
-  end;
-end;
 
 function TChannelBus.GetHasWildcards: Boolean;
 begin
@@ -1323,12 +1313,17 @@ function TChannelBus.SubscriberCount(const AChannel: string): Integer;
 var
   LList: TSubscriberList;
 begin
-  // TryGetList — GetOrCreateList DEĞİL: sadece sayıya bakmak için bile kalıcı boş
-  // liste oluşturmaya gerek yok.
-  if TryGetList(NormalizeChannel(AChannel), LList) then
-    Result := LList.Count
-  else
-    Result := 0;
+  // Count is read under FLock too: UnsubscribeChannel frees the list (doOwnsValues) as soon as
+  // the lock is released. Lock order bus -> list, as in TotalSubscriberCount.
+  FLock.BeginRead;
+  try
+    if FChannels.TryGetValue(NormalizeChannel(AChannel), LList) then
+      Result := LList.Count
+    else
+      Result := 0;
+  finally
+    FLock.EndRead;
+  end;
 end;
 
 function TChannelBus.Channels: TArray<string>;
@@ -1415,7 +1410,7 @@ begin
   TInterlocked.Exchange(FHasAfterPublishInt, 1);
 end;
 
-procedure TChannelBus.RunInterceptors(const ACache: TArray<TChannelInterceptor>; const AChannel: string;
+procedure TChannelBus.RunInterceptors(const [ref] ACache: TArray<TChannelInterceptor>; const AChannel: string;
   const AGetData: TChannelDataProvider);
 var
   LSnapshot   : TArray<TChannelInterceptor>;
@@ -1424,7 +1419,7 @@ var
 begin
   FInterceptorLock.BeginRead;
   try
-    LSnapshot := ACache; // TArray ataması referans/refcount kopyasıdır, allocation yok
+    LSnapshot := ACache; // refcount copy of the current field value, no allocation
   finally
     FInterceptorLock.EndRead;
   end;

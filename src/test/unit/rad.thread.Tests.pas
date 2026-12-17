@@ -69,6 +69,12 @@ type
 
     [Test]
     procedure IkinciBaslatmaBeforeCalistirmaz;
+    [Test]
+    procedure BeforeIptalindeOnCancelVeOnFinallyCalisir;
+    [Test]
+    procedure BeforeIptalindeBeklemeOnFinallyCalistirir;
+    [Test]
+    procedure BeforeIptalEdilenGorevleTumuBiter;
 
     [Test]
     procedure OnFinallyIcindenYenidenBaslatmaReddedilir;
@@ -577,6 +583,64 @@ begin
     Assert.WillRaise(procedure begin Gorev.Start; end, ERadTaskAlreadyStarted);
     Assert.AreEqual(1, BeforeSayisi, 'Reddedilen ikinci Start Before''u yeniden çalıştırdı');
     Assert.IsTrue(GorevBekle(BittiOlay, 5000), 'İlk (geçerli) çalışma tamamlanmadı');
+  finally
+    BittiOlay.Free;
+  end;
+end;
+
+procedure TRadTaskTestleri.BeforeIptalindeOnCancelVeOnFinallyCalisir;
+var
+  BittiOlay: TEvent;
+  Govde, Iptal: Integer;
+begin
+  // Before içinde iptal: gövde çalışmaz ama OnCancel ve OnFinally her yoldaki gibi çalışır.
+  BittiOlay := YeniOlay;
+  try
+    Govde := 0;
+    Iptal := 0;
+    TRadTask.Create(procedure(t: TRadTask) begin TInterlocked.Increment(Govde); end)
+      .Named('BeforeIptal')
+      .Before(procedure(t: TRadTask) begin t.Cancel; end)
+      .OnCancel(procedure(t: TRadTask) begin Inc(Iptal); end)
+      .OnFinally(procedure(t: TRadTask) begin BittiOlay.SetEvent; end)
+      .Start;
+    Assert.IsTrue(GorevBekle(BittiOlay, 3000), 'Before iptalinde OnFinally çalışmadı');
+    Assert.AreEqual(0, Govde, 'Before iptal ettiği halde gövde çalıştı');
+    Assert.AreEqual(1, Iptal, 'Before iptalinde OnCancel çalışmadı');
+  finally
+    BittiOlay.Free;
+  end;
+end;
+
+procedure TRadTaskTestleri.BeforeIptalindeBeklemeOnFinallyCalistirir;
+var
+  Bitti: Boolean;
+begin
+  Bitti := False;
+  TRadTask.Create(procedure(t: TRadTask) begin end)
+    .Named('BeforeIptalWait')
+    .Before(procedure(t: TRadTask) begin t.Cancel; end)
+    .OnFinally(procedure(t: TRadTask) begin Bitti := True; end)
+    .Wait;
+  Assert.IsTrue(Bitti, 'Wait: Before iptalinde OnFinally çalışmadı');
+end;
+
+procedure TRadTaskTestleri.BeforeIptalEdilenGorevleTumuBiter;
+var
+  BittiOlay: TEvent;
+begin
+  // WhenAll alt görevin zincirlenmiş OnFinally'sini sayar: Before iptalinde o çağrılmazsa
+  // toplam görev sonsuza dek bekler.
+  BittiOlay := YeniOlay;
+  try
+    var G1 := TRadTask.Create(procedure(t: TRadTask) begin end).Named('TumuIptal1')
+      .Before(procedure(t: TRadTask) begin t.Cancel; end);
+    var G2 := TRadTask.Create(procedure(t: TRadTask) begin end).Named('TumuNormal2');
+    TRadTask.WhenAll([G1, G2])
+      .Named('TumuBeforeIptal')
+      .OnFinally(procedure(t: TRadTask) begin BittiOlay.SetEvent; end)
+      .Start;
+    Assert.IsTrue(GorevBekle(BittiOlay, 3000), 'WhenAll, Before iptal edilen alt görev yüzünden bitmedi');
   finally
     BittiOlay.Free;
   end;

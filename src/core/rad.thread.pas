@@ -160,6 +160,7 @@ type
     procedure UninitCOM;
     procedure DoFree;
     procedure Claim;
+    procedure FinishCancelledInBefore;
     procedure RunBackground(AWait: Boolean);
     function  GetProgress: Integer;
     function  GetProgressMsg: string;
@@ -467,6 +468,18 @@ begin
   end;
 end;
 
+// Cancelled in Before: the body never runs, but OnCancel and OnFinally still fire like on every
+// other path. WhenAll counts its children through OnFinally and waited forever without it.
+procedure TRadTask.FinishCancelledInBefore;
+begin
+  TInterlocked.Exchange(FCancelledInt, 1);
+  TSynLog.Add.Log(sllWarning, 'Task Cancelled in Before: %', [FName]);
+  FireCallback(FOnCancel, False);
+  FEndTime := Now;
+  TInterlocked.Exchange(FDoneInt, 1);
+  FireCallback(FOnFinally, False);
+end;
+
 procedure TRadTask.DoFree;
 begin
   TThread.Queue(nil, procedure begin Self.Free end);
@@ -577,7 +590,7 @@ begin
       FBefore(Self)
     else
       TThread.Synchronize(nil, procedure begin FBefore(Self) end);
-    if CheckCancelled then begin DoFree; Exit end;
+    if CheckCancelled then begin FinishCancelledInBefore; DoFree; Exit end;
   end;
 
   TSynLog.Add.Log(sllEnter, 'Task Start: %', [FName]);
@@ -596,7 +609,7 @@ begin
       FBefore(Self)
     else
       TThread.Synchronize(nil, procedure begin FBefore(Self) end);
-    if CheckCancelled then begin Free; Exit end;
+    if CheckCancelled then begin FinishCancelledInBefore; Free; Exit end;
   end;
 
   TSynLog.Add.Log(sllEnter, 'Task Wait: %', [FName]);

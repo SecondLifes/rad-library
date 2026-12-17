@@ -1716,7 +1716,7 @@ TRadTask.Create(procedure(t: TRadTask) begin t.StepResult := TValue.From<Integer
   - **Zaman aşımı:** iş kendisi kontrol ederek durur. Süre dolunca `OnCancel` değil `OnTimeout` çalışır.
   - **Veri:** `StepResult` kilitsizdir, yalnız pipeline içinde kullanın; `Data` kilitlidir.
   - **`WhenAll`:** başlatılmamış bir görev döner ve verilen görevleri kendisi başlatır; onları ayrıca başlatmayın.
-  - **İptal:** dışarıdan iptal için `TRadCancellation.NewSource` + `WithCancel`.
+  - **İptal:** dışarıdan iptal için `TRadCancellation.NewSource` + `WithCancel`. `Before` içinde `t.Cancel` gövdeyi atlar; `OnCancel` ve `OnFinally` yine çalışır.
 
 ### rad.worker — Workers (iş havuzu)
 

@@ -36,6 +36,7 @@ type
    function GetFileName: TFileName;
    procedure SetFileName(const Value: TFileName);
    function AfterLoad(const aText: RawUtf8): boolean;
+   class function BadValue(const aKey: string; E: Exception; const aDefault: Variant): Variant; static;
 
     function LoadFromYamlText(const aYaml: RawUtf8): boolean;
     function LoadFromIniText(const aIni, aSectionName: RawUtf8): boolean;
@@ -94,6 +95,7 @@ uses
   help.mormot,
   System.Variants,       // VarIsEmpty / VarIsNull / VarToStr
   mormot.core.os,
+  mormot.core.log,       // TSynLog: wrong-type values are reported, not hidden
   mormot.core.unicode,
   mormot.core.text,
   mormot.core.datetime,
@@ -137,45 +139,82 @@ end;
 
 function TRadConfig.Get(const aKey: string; const aDefault: Double): Double;
 begin
- try Result:=GetValue(aKey,aDefault); except Result :=aDefault end;
+  try
+    Result := GetValue(aKey, aDefault);
+  except
+    on E: EVariantError do Result := BadValue(aKey, E, aDefault);
+    on E: ESynVariant do Result := BadValue(aKey, E, aDefault);
+  end;
 end;
 
 function TRadConfig.Get(const aKey: string; const aDefault: Integer): Integer;
 begin
- try Result:=GetValue(aKey,aDefault); except Result :=aDefault end;
+  try
+    Result := GetValue(aKey, aDefault);
+  except
+    on E: EVariantError do Result := BadValue(aKey, E, aDefault);
+    on E: ESynVariant do Result := BadValue(aKey, E, aDefault);
+  end;
 end;
 
 function TRadConfig.Get(const aKey: string; const aDefault: Boolean): Boolean;
 begin
- try Result:=GetValue(aKey,aDefault); except Result :=aDefault end;
+  try
+    Result := GetValue(aKey, aDefault);
+  except
+    on E: EVariantError do Result := BadValue(aKey, E, aDefault);
+    on E: ESynVariant do Result := BadValue(aKey, E, aDefault);
+  end;
 end;
 
 function TRadConfig.Get(const aKey: string; const aDefault: Int64): Int64;
 begin
- try Result:=GetValue(aKey,aDefault); except Result :=aDefault end;
+  try
+    Result := GetValue(aKey, aDefault);
+  except
+    on E: EVariantError do Result := BadValue(aKey, E, aDefault);
+    on E: ESynVariant do Result := BadValue(aKey, E, aDefault);
+  end;
 end;
 
 function TRadConfig.Get(const aKey, aDefault: string): string;
 begin
- try Result:=GetValue(aKey,aDefault); except Result :=aDefault end;
+  try
+    Result := GetValue(aKey, aDefault);
+  except
+    on E: EVariantError do Result := BadValue(aKey, E, aDefault);
+    on E: ESynVariant do Result := BadValue(aKey, E, aDefault);
+  end;
 end;
 
 function TRadConfig.GetDateTime(const aKey: string; const aDefault: TDateTime): TDateTime;
 begin
-  try Result:=GetValue(aKey,aDefault); except Result :=aDefault end;
+  try
+    Result := GetValue(aKey, aDefault);
+  except
+    on E: EVariantError do Result := BadValue(aKey, E, aDefault);
+    on E: ESynVariant do Result := BadValue(aKey, E, aDefault);
+  end;
+end;
+
+// A value of the wrong type in the file (a typo, an object where a number belongs) falls back to the
+// default, as documented. Only conversion errors are caught: EVariantError from the RTL, ESynVariant
+// when the value is a mORMot document (measured). Anything else is a bug and propagates.
+class function TRadConfig.BadValue(const aKey: string; E: Exception; const aDefault: Variant): Variant;
+begin
+  TSynLog.Add.Log(sllWarning, 'TRadConfig: % has a value of the wrong type, default used: %',
+    [aKey, E.Message]);
+  Result := aDefault;
 end;
 
 function TRadConfig.GetValue(const aKey: string; const aDefault: Variant): Variant;
 begin
   FSafe.ReadLock;
   try
-   try
-   Result :=FJson.GetDef(StringToUtf8(aKey),aDefault);
-   if VarIsEmpty(Result) or VarIsNull(Result) then
-    Result := aDefault;
-   except
-    Result :=aDefault;
-   end;
+    // GetDef is a lookup and a variant copy: it raises nothing a caller should not see.
+    Result := FJson.GetDef(StringToUtf8(aKey), aDefault);
+    if VarIsEmpty(Result) or VarIsNull(Result) then
+      Result := aDefault;
   finally
    FSafe.ReadUnlock;
   end;

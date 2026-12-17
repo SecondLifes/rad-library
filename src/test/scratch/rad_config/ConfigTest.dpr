@@ -245,6 +245,32 @@ begin
   end;
 end;
 
+{ Yanlis tipte deger varsayilana duser; yalniz donusum hatasi yakalanir (EVariantError, ESynVariant). }
+procedure YanlisTip;
+var
+  LAyar: TConfigGenel;
+begin
+  Writeln;
+  Writeln('=== Yanlis tipte deger ===');
+  DosyaSil;
+  LAyar := TConfigGenel.Create;
+  try
+    LAyar.SetV('s', 'abc');
+    LAyar.SetV('buyuk', Int64($7FFFFFFFFF));
+    LAyar.SetJson('o', '{"a":1}');
+    Chk(LAyar.Get('s', 5) = 5, '32 metin -> Integer varsayilan');
+    Chk(LAyar.Get('s', Int64(6)) = 6, '33 metin -> Int64 varsayilan');
+    Chk(LAyar.Get('s', 1.5) = 1.5, '34 metin -> Double varsayilan');
+    Chk(LAyar.Get('s', True), '35 metin -> Boolean varsayilan');
+    Chk(LAyar.GetDateTime('s', 2.0) = 2.0, '36 metin -> TDateTime varsayilan');
+    Chk(LAyar.Get('buyuk', 7) = 7, '37 tasan Int64 -> Integer varsayilan');
+    Chk(LAyar.Get('o', 8) = 8, '38 nesne -> Integer varsayilan (ESynVariant)');
+    Chk(not LAyar.Get('o', False), '39 nesne -> Boolean varsayilan (ESynVariant)');
+  finally
+    LAyar.Free;
+  end;
+end;
+
 begin
   GOk := 0;
   GFail := 0;
@@ -256,6 +282,7 @@ begin
     BozukDosya;
     BicimVeHedef;
     BozukSonrasiKayit;
+    YanlisTip;
   except
     on E: Exception do
     begin

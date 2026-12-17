@@ -1,6 +1,6 @@
 Embarcadero Delphi for Win32 compiler version 37.0
 Copyright (c) 1983,2026 Embarcadero Technologies, Inc.
-219056 lines, 0.48 seconds, 4109348 bytes code, 201928 bytes data.
+219056 lines, 0.53 seconds, 4109348 bytes code, 201928 bytes data.
   Fixture : rad
   -------------------------------------------------
      Fixture : rad.cache

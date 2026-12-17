@@ -106,8 +106,8 @@ E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.date.pas(
 E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.date.pas(752) Warning: W1057 Implicit string cast from 'string' to 'mormot.core.search.TTimeZoneID'
 E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.date.pas(768) Warning: W1057 Implicit string cast from 'string' to 'mormot.core.search.TTimeZoneID'
 E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\test\unit\rad.date.Tests.pas(198) Hint: H2077 Value assigned to 'LSonuc' never used
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.eventbus.pas(807) Hint: H2077 Value assigned to 'TChannelBus.TAsyncEventQueue.TryDequeue' never used
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\test\unit\rad.eventbus.Tests.pas(1061) Warning: W1002 Symbol 'GetMemoryManagerState' is specific to a platform
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.eventbus.pas(806) Hint: H2077 Value assigned to 'TChannelBus.TAsyncEventQueue.TryDequeue' never used
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\test\unit\rad.eventbus.Tests.pas(1067) Warning: W1002 Symbol 'GetMemoryManagerState' is specific to a platform
 E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.permission.pas(70) Hint: H2445 Inline function 'StringToUtf8' has not been expanded because its unit 'mormot.core.unicode' is specified in USES statement of IMPLEMENTATION section and current function is inline function or being inline function
 E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.thread.pas(377) Hint: H2443 Inline function 'TSynLog.Add' has not been expanded because unit 'mormot.core.rtti' is not specified in USES list
 E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.thread.pas(424) Hint: H2443 Inline function 'TSynLog.Add' has not been expanded because unit 'mormot.core.rtti' is not specified in USES list
@@ -128,14 +128,14 @@ E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.thread.pa
 E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.thread.pas(779) Warning: W1057 Implicit string cast from 'string' to 'UTF8String'
 E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.worker.pas(468) Hint: H2443 Inline function 'TSynLog.Add' has not been expanded because unit 'mormot.core.rtti' is not specified in USES list
 E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.worker.pas(635) Hint: H2443 Inline function 'TSynLog.Add' has not been expanded because unit 'mormot.core.rtti' is not specified in USES list
-228784 lines, 0.72 seconds, 6808160 bytes code, 763572 bytes data.
+233134 lines, 0.75 seconds, 10042328 bytes code, 771224 bytes data.
 DUnitX - [RunCoreUnitTests.exe] - Starting Tests.
 
-............................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................
+..........................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................
 
-Tests Found   : 286
+Tests Found   : 293
 Tests Ignored : 0
-Tests Passed  : 286
+Tests Passed  : 293
 Tests Leaked  : 0
 Tests Failed  : 0
 Tests Errored : 0
@@ -144,7 +144,7 @@ An unexpected memory leak has occurred. The unexpected small block leaks are:
 
 1 - 12 bytes: TObject x 1
 13 - 20 bytes: TCountdownEvent x 1
-21 - 28 bytes: TCmdsTestleri.CalistirVeGuvenliCalistir$ActRec x 1, TChannelBusTestleri.DispatchSirasindaUnsubscribeCakismaOlusturmaz$ActRec x 1, TLightweightEvent x 1, UnicodeString x 1
+21 - 28 bytes: TChannelBusTestleri.DispatchSirasindaUnsubscribeCakismaOlusturmaz$ActRec x 1, TLightweightEvent x 1, TCmdsTestleri.CalistirVeGuvenliCalistir$ActRec x 1, UnicodeString x 1
 29 - 36 bytes: UnicodeString x 1
 37 - 44 bytes: TCmds x 1
 45 - 52 bytes: TDictionary<System.string,rad.cmd.TCmd> x 1
@@ -259,8 +259,8 @@ E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.date.pas(
 E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.date.pas(752) Warning: W1057 Implicit string cast from 'string' to 'mormot.core.search.TTimeZoneID'
 E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.date.pas(768) Warning: W1057 Implicit string cast from 'string' to 'mormot.core.search.TTimeZoneID'
 E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\test\unit\rad.date.Tests.pas(198) Hint: H2077 Value assigned to 'LSonuc' never used
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.eventbus.pas(807) Hint: H2077 Value assigned to 'TChannelBus.TAsyncEventQueue.TryDequeue' never used
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\test\unit\rad.eventbus.Tests.pas(1061) Warning: W1002 Symbol 'GetMemoryManagerState' is specific to a platform
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.eventbus.pas(806) Hint: H2077 Value assigned to 'TChannelBus.TAsyncEventQueue.TryDequeue' never used
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\test\unit\rad.eventbus.Tests.pas(1067) Warning: W1002 Symbol 'GetMemoryManagerState' is specific to a platform
 E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.permission.pas(70) Hint: H2445 Inline function 'StringToUtf8' has not been expanded because its unit 'mormot.core.unicode' is specified in USES statement of IMPLEMENTATION section and current function is inline function or being inline function
 E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.thread.pas(377) Hint: H2443 Inline function 'TSynLog.Add' has not been expanded because unit 'mormot.core.rtti' is not specified in USES list
 E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.thread.pas(424) Hint: H2443 Inline function 'TSynLog.Add' has not been expanded because unit 'mormot.core.rtti' is not specified in USES list
@@ -281,14 +281,14 @@ E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.thread.pa
 E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.thread.pas(779) Warning: W1057 Implicit string cast from 'string' to 'UTF8String'
 E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.worker.pas(468) Hint: H2443 Inline function 'TSynLog.Add' has not been expanded because unit 'mormot.core.rtti' is not specified in USES list
 E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.worker.pas(635) Hint: H2443 Inline function 'TSynLog.Add' has not been expanded because unit 'mormot.core.rtti' is not specified in USES list
-230352 lines, 1.84 seconds, 9781316 bytes code, 1487592 bytes data.
+234702 lines, 1.86 seconds, 14679152 bytes code, 1930184 bytes data.
 DUnitX - [RunCoreUnitTests.exe] - Starting Tests.
 
-............................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................
+..........................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................
 
-Tests Found   : 286
+Tests Found   : 293
 Tests Ignored : 0
-Tests Passed  : 286
+Tests Passed  : 293
 Tests Leaked  : 0
 Tests Failed  : 0
 Tests Errored : 0
@@ -297,7 +297,7 @@ An unexpected memory leak has occurred. The unexpected small block leaks are:
 
 9 - 24 bytes: TObject x 1
 25 - 40 bytes: TCountdownEvent x 1, TLightweightEvent x 1, UnicodeString x 2
-41 - 56 bytes: TCmdsTestleri.CalistirVeGuvenliCalistir$ActRec x 1, TChannelBusTestleri.DispatchSirasindaUnsubscribeCakismaOlusturmaz$ActRec x 1
+41 - 56 bytes: TChannelBusTestleri.DispatchSirasindaUnsubscribeCakismaOlusturmaz$ActRec x 1, TCmdsTestleri.CalistirVeGuvenliCalistir$ActRec x 1
 57 - 72 bytes: TCmds x 1, Unknown x 1
 89 - 104 bytes: TDictionary<System.string,rad.cmd.TCmd> x 1
 105 - 120 bytes: Unknown x 1

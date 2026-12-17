@@ -794,8 +794,9 @@ begin
   if AComponent is TRadAppStorage then
   begin
     // The storage may go first at shutdown (a data module freed before a form): save into it while
-    // it still exists, as closing the form would have done.
-    if FRestored and not FSaved and not (csDestroying in ComponentState) then
+    // it still exists, as closing the form would have done. Only into the one this store uses: any
+    // storage owned by the same form also notifies here. Default is cleared after this notice.
+    if (AComponent = Storage) and FRestored and not FSaved and not (csDestroying in ComponentState) then
       try
         SaveTo(TRadAppStorage(AComponent));
       except

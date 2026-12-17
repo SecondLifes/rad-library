@@ -64,6 +64,8 @@ type
     [Test]
     procedure StorageFreedFirst_SavesFormsStillOpen;
     [Test]
+    procedure OtherStorageFreed_IsNotSavedInto;
+    [Test]
     procedure ActionList_ShortcutsRoundTripThroughTheStore;
     [Test]
     procedure Values_DeclaredType_IsWhatComesBack;
@@ -673,6 +675,31 @@ begin
     Assert.AreEqual(1, LDm.CreateCalls);
   finally
     LDm.Free;
+  end;
+end;
+
+procedure TRadFormStateVclTests.OtherStorageFreed_IsNotSavedInto;
+var
+  LForm: TFormA;
+  LOther: TRadAppStorage;
+  LOtherRoot: string;
+begin
+  // A storage the store does not use, owned by the same form: its going reaches the store through
+  // the owner. It used to be saved into, and the close then skipped the real storage as saved.
+  LOtherRoot := TPath.Combine(TPath.GetTempPath, 'radfsunrelated_' + TGuid.NewGuid.ToString);
+  try
+    LForm := NewChangedFormA;
+    LOther := TRadAppStorage.Create(LForm);
+    LOther.Folder := LOtherRoot;
+    LOther.User := TEST_USER;
+    LOther.Free;
+    Assert.IsFalse(TDirectory.Exists(LOtherRoot), 'saved into a storage the store does not use');
+    LForm.Free;
+    Assert.AreEqual(Int64(222), LoadDocFile(StateFile('TFormA')).O['props'].O['Edit1'].I['Width'],
+      'closing the form still saves into its own storage');
+  finally
+    if TDirectory.Exists(LOtherRoot) then
+      TDirectory.Delete(LOtherRoot, True);
   end;
 end;
 

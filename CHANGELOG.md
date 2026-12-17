@@ -47,6 +47,35 @@ that break something else in the kit.
   görevle çalışıyordu (RLC-07, testte 20 turun 20'sinde). Wait artık önce kuyruğu işliyor.
 - `TRadPermission` `psDfm` kipinde `Edit` ve `Show` ile alandan okuyup DFM'deki tanımları eziyordu. Artık yalnız
   `psDatabase` iken alandan tazeliyor.
+- `rad.searchexpr` arama kutusu yalnız PostgreSQL'de çalışan SQL üretiyordu (`ILIKE`, `cast(... as text)`). Artık
+  `IRadSqlFilter.GetDialect`'e göre MSSQL, MySQL ve Firebird biçimini yazıyor.
+- Script paket yöneticisi sıralı/filtreli grid'de yanlış kaydı düzenliyordu: görünür satır indeksi veri indeksi gibi
+  kullanılıyordu (`Controller` → `DataController.FocusedRecordIndex`).
+- `TRadDbFilter` BETWEEN: tarih alanında üst sınıra bir sonraki günün kayıtları da giriyordu; üst sınırı boş
+  NOT BETWEEN tersine dönüyordu. Yeni test: `src/test/unit/rad.db.filter.Tests.pas`.
+- KP (`rad.scripting.kp`) olay/zaman görevleri ana bağlantıyı başka iş parçacığından paylaşıyordu ve `Msg` worker
+  iş parçacığında pencere açıp asılıyordu. Her görev artık kendi bağlantısını açar, `Msg` loga yazar.
+- `TRadCustomFieldsFrame.Rebuild` yükleme hatasında grupları iki kez serbest bırakıyordu.
+- `TRadCustomFieldStore.SaveLayout` silme ile eklemeyi ayrı yapıyordu; ekleme patlayınca kullanıcının düzeni
+  kayboluyordu. İkisi artık tek transaction'da.
+- `TRadTask` `Before` içinde iptal edilince `OnCancel` ve `OnFinally` çalışmıyordu; böyle bir alt görev `WhenAll`'u
+  sonsuza dek bekletiyordu.
+- `TRADDesktopView` fare basılıyken Delete'e izin veriyordu; bırakış serbest bırakılmış öğeyi okuyordu.
+- `TRadPropertiesStore` aynı formdaki ilgisiz bir `TRadAppStorage` serbest kalınca ona kayıt yapıyor, sonra asıl
+  depoya kaydetmiyordu.
+- `TRadConfig`: okunamayan dosyadan sonra bir daha kaydetmiyordu (`fsoDisableSaveIfNeeded` kalkmıyordu); kayıt artık
+  geçici dosya + atomik değiştirme ile yazılıyor; getter'lardaki çıplak `except`'ler `EVariantError`/`ESynVariant`'a
+  daraltıldı ve loglanıyor.
+- `TChannelBus`: `SubscriberCount` ve `RunInterceptors` kanal/abone değişirken serbest bırakılmış belleği okuyordu.
+- e-Belge: UTF-8 olmayan HTTP hata sayfası `EEncodingError` ile durumu `Uncertain` yapıyordu (artık HTTP durumu
+  korunuyor); `TUblInvoice.Clear` dört isteğe bağlı para birimi kodunu sıfırlamıyordu.
+- Raporlar: bir veri kümesinin hatası sonrakilerin denetimlerini kapalı bırakıyordu; `TMenuBinder` öğesi silinince
+  popup silinmiş nesneyi çağırıyordu; dışa aktarma diyaloğu iş çalışmadan hedef dosyayı siliyordu.
+- `Entegre.Banka` IBAN ve işlem kimliklerini 30 karakterde kesiyordu.
+- `Help.uni.pas` ve `rad.utils.pas`'taki bozuk (U+FFFD) Türkçe yorumlar git geçmişinden kurtarıldı; kullanılmayan
+  `mormot.ui.controls` `rad.utils`'ten çıkarıldı; BOM'suz 11 prob dosyası UTF-8 BOM'a çevrildi.
+- Testler: `rad.date.Tests` çekirdek koşucuya eklendi (hiç çalışmıyordu); `[TestCase]` → `[NamedTestCase]` (yerel
+  DUnitX); `EsZamanliSetDataGetDataHataVermez` testindeki serbest bırakılmış göreve yazma düzeltildi.
 
 - **Removed `tools/register.bat`.** Kits are no longer registered: a folder under the hub's `kits_root` with
   `AGENTS.md` and `settings.json` is a kit. `local-machine-registry.md` updated to match.

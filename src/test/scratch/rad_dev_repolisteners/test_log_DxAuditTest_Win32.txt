@@ -1,6 +1,6 @@
 Embarcadero Delphi for Win32 compiler version 37.0
 Copyright (c) 1983,2026 Embarcadero Technologies, Inc.
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.permission.pas(70) Hint: H2445 Inline function 'StringToUtf8' has not been expanded because its unit 'mormot.core.unicode' is specified in USES statement of IMPLEMENTATION section and current function is inline function or being inline function
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.permission.pas(90) Hint: H2445 Inline function 'StringToUtf8' has not been expanded because its unit 'mormot.core.unicode' is specified in USES statement of IMPLEMENTATION section and current function is inline function or being inline function
 E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\help.vcl.pas(708) Hint: H2077 Value assigned to 'LGorunurdu' never used
 E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\component\Permission.Edit.pas(277) Hint: H2443 Inline function 'MessageDlg' has not been expanded because unit 'System.UITypes' is not specified in USES list
 E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\component\Permission.Edit.pas(444) Hint: H2164 Variable 'v' is declared but never used in 'TPermission_Edit.LoadJson'
@@ -169,7 +169,7 @@ DxAuditTest.dpr(122) Hint: H2443 Inline function 'TcxCustomDataController.GetLoc
 DxAuditTest.dpr(122) Hint: H2443 Inline function 'TcxCustomDataController.GetLockCount' has not been expanded because unit 'cxCustomData' is not specified in USES list
 DxAuditTest.dpr(320) Hint: H2443 Inline function 'TcxCustomGridView.GetIsPattern' has not been expanded because unit 'cxCustomData' is not specified in USES list
 DxAuditTest.dpr(321) Hint: H2443 Inline function 'TcxCustomGridView.GetIsPattern' has not been expanded because unit 'cxCustomData' is not specified in USES list
-236998 lines, 1.05 seconds, 18966716 bytes code, 999300 bytes data.
+237031 lines, 1.08 seconds, 18966928 bytes code, 999308 bytes data.
 
 === #2 TPermission_Edit.Fix kilit dengesi ===
   [OK]   P01 agac iki dugumle yuklendi

@@ -10,7 +10,7 @@ E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\Help.DB.pas(4
 E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\Help.DB.pas(401) Warning: W1057 Implicit string cast from 'string' to 'UTF8String'
 E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\Help.DB.pas(826) Warning: W1035 Return value of function 'TDataSetHelper._LoadValueALL' might be undefined
 E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\Help.DB.pas(989) Hint: H2164 Variable 's' is declared but never used in 'TDataSetHelper._Values'
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.permission.pas(70) Hint: H2445 Inline function 'StringToUtf8' has not been expanded because its unit 'mormot.core.unicode' is specified in USES statement of IMPLEMENTATION section and current function is inline function or being inline function
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.permission.pas(90) Hint: H2445 Inline function 'StringToUtf8' has not been expanded because its unit 'mormot.core.unicode' is specified in USES statement of IMPLEMENTATION section and current function is inline function or being inline function
 E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.thread.pas(377) Hint: H2443 Inline function 'TSynLog.Add' has not been expanded because unit 'mormot.core.rtti' is not specified in USES list
 E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.thread.pas(424) Hint: H2443 Inline function 'TSynLog.Add' has not been expanded because unit 'mormot.core.rtti' is not specified in USES list
 E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.thread.pas(430) Hint: H2443 Inline function 'TSynLog.Add' has not been expanded because unit 'mormot.core.rtti' is not specified in USES list
@@ -58,7 +58,7 @@ E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\component\rad.db.p
 E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\component\rad.db.pas(1621) Warning: W1057 Implicit string cast from 'string' to 'UTF8String'
 E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\component\rad.db.pas(1635) Warning: W1057 Implicit string cast from 'UTF8String' to 'string'
 E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\component\rad.db.pas(2378) Warning: W1057 Implicit string cast from 'UTF8String' to 'string'
-242975 lines, 0.70 seconds, 10158800 bytes code, 2700040 bytes data.
+243008 lines, 0.70 seconds, 10159196 bytes code, 2700040 bytes data.
 DUnitX - [RunUnitOfWorkTests.exe] - Starting Tests.
 
 ....................

@@ -10,26 +10,27 @@ E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\Help.DB.pas(4
 E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\Help.DB.pas(401) Warning: W1057 Implicit string cast from 'string' to 'UTF8String'
 E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\Help.DB.pas(826) Warning: W1035 Return value of function 'TDataSetHelper._LoadValueALL' might be undefined
 E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\Help.DB.pas(989) Hint: H2164 Variable 's' is declared but never used in 'TDataSetHelper._Values'
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.permission.pas(70) Hint: H2445 Inline function 'StringToUtf8' has not been expanded because its unit 'mormot.core.unicode' is specified in USES statement of IMPLEMENTATION section and current function is inline function or being inline function
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.thread.pas(374) Hint: H2443 Inline function 'TSynLog.Add' has not been expanded because unit 'mormot.core.rtti' is not specified in USES list
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.thread.pas(421) Hint: H2443 Inline function 'TSynLog.Add' has not been expanded because unit 'mormot.core.rtti' is not specified in USES list
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.thread.pas(427) Hint: H2443 Inline function 'TSynLog.Add' has not been expanded because unit 'mormot.core.rtti' is not specified in USES list
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.thread.pas(437) Hint: H2443 Inline function 'TSynLog.Add' has not been expanded because unit 'mormot.core.rtti' is not specified in USES list
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.thread.pas(503) Hint: H2443 Inline function 'TSynLog.Add' has not been expanded because unit 'mormot.core.rtti' is not specified in USES list
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.thread.pas(508) Hint: H2443 Inline function 'TSynLog.Add' has not been expanded because unit 'mormot.core.rtti' is not specified in USES list
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.thread.pas(513) Hint: H2443 Inline function 'TSynLog.Add' has not been expanded because unit 'mormot.core.rtti' is not specified in USES list
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.thread.pas(524) Hint: H2443 Inline function 'TSynLog.Add' has not been expanded because unit 'mormot.core.rtti' is not specified in USES list
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.thread.pas(529) Hint: H2443 Inline function 'TSynLog.Add' has not been expanded because unit 'mormot.core.rtti' is not specified in USES list
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.thread.pas(536) Hint: H2443 Inline function 'TSynLog.Add' has not been expanded because unit 'mormot.core.rtti' is not specified in USES list
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.thread.pas(573) Hint: H2443 Inline function 'TSynLog.Add' has not been expanded because unit 'mormot.core.rtti' is not specified in USES list
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.thread.pas(559) Hint: H2164 Variable 'Msg' is declared but never used in 'TRadTask.Start'
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.thread.pas(591) Hint: H2443 Inline function 'TSynLog.Add' has not been expanded because unit 'mormot.core.rtti' is not specified in USES list
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.thread.pas(610) Hint: H2443 Inline function 'TSynLog.Add' has not been expanded because unit 'mormot.core.rtti' is not specified in USES list
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.thread.pas(736) Warning: W1057 Implicit string cast from 'string' to 'UTF8String'
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.thread.pas(747) Warning: W1057 Implicit string cast from 'string' to 'UTF8String'
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\component\rad.db.pas(346) Hint: H2269 Overriding virtual method 'TRadFilterItem.GetDisplayName' has lower visibility (strict private) than base class 'TCollectionItem' (protected)
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\component\rad.db.pas(585) Hint: H2269 Overriding virtual method 'TRadQuery.ApplyUpdates' has lower visibility (protected) than base class 'TUniQuery' (public)
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\component\rad.db.pas(586) Hint: H2269 Overriding virtual method 'TRadQuery.Post' has lower visibility (protected) than base class 'TUniQuery' (public)
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.permission.pas(90) Hint: H2445 Inline function 'StringToUtf8' has not been expanded because its unit 'mormot.core.unicode' is specified in USES statement of IMPLEMENTATION section and current function is inline function or being inline function
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.thread.pas(377) Hint: H2443 Inline function 'TSynLog.Add' has not been expanded because unit 'mormot.core.rtti' is not specified in USES list
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.thread.pas(424) Hint: H2443 Inline function 'TSynLog.Add' has not been expanded because unit 'mormot.core.rtti' is not specified in USES list
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.thread.pas(430) Hint: H2443 Inline function 'TSynLog.Add' has not been expanded because unit 'mormot.core.rtti' is not specified in USES list
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.thread.pas(440) Hint: H2443 Inline function 'TSynLog.Add' has not been expanded because unit 'mormot.core.rtti' is not specified in USES list
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.thread.pas(476) Hint: H2443 Inline function 'TSynLog.Add' has not been expanded because unit 'mormot.core.rtti' is not specified in USES list
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.thread.pas(522) Hint: H2443 Inline function 'TSynLog.Add' has not been expanded because unit 'mormot.core.rtti' is not specified in USES list
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.thread.pas(527) Hint: H2443 Inline function 'TSynLog.Add' has not been expanded because unit 'mormot.core.rtti' is not specified in USES list
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.thread.pas(532) Hint: H2443 Inline function 'TSynLog.Add' has not been expanded because unit 'mormot.core.rtti' is not specified in USES list
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.thread.pas(543) Hint: H2443 Inline function 'TSynLog.Add' has not been expanded because unit 'mormot.core.rtti' is not specified in USES list
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.thread.pas(548) Hint: H2443 Inline function 'TSynLog.Add' has not been expanded because unit 'mormot.core.rtti' is not specified in USES list
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.thread.pas(555) Hint: H2443 Inline function 'TSynLog.Add' has not been expanded because unit 'mormot.core.rtti' is not specified in USES list
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.thread.pas(596) Hint: H2443 Inline function 'TSynLog.Add' has not been expanded because unit 'mormot.core.rtti' is not specified in USES list
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.thread.pas(581) Hint: H2164 Variable 'Msg' is declared but never used in 'TRadTask.Start'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.thread.pas(615) Hint: H2443 Inline function 'TSynLog.Add' has not been expanded because unit 'mormot.core.rtti' is not specified in USES list
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.thread.pas(634) Hint: H2443 Inline function 'TSynLog.Add' has not been expanded because unit 'mormot.core.rtti' is not specified in USES list
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.thread.pas(768) Warning: W1057 Implicit string cast from 'string' to 'UTF8String'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.thread.pas(779) Warning: W1057 Implicit string cast from 'string' to 'UTF8String'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\component\rad.db.pas(367) Hint: H2269 Overriding virtual method 'TRadFilterItem.GetDisplayName' has lower visibility (strict private) than base class 'TCollectionItem' (protected)
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\component\rad.db.pas(620) Hint: H2269 Overriding virtual method 'TRadQuery.ApplyUpdates' has lower visibility (protected) than base class 'TUniQuery' (public)
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\component\rad.db.pas(621) Hint: H2269 Overriding virtual method 'TRadQuery.Post' has lower visibility (protected) than base class 'TUniQuery' (public)
 E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.date.pas(725) Warning: W1057 Implicit string cast from 'string' to 'mormot.core.search.TTimeZoneID'
 E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.date.pas(733) Warning: W1057 Implicit string cast from 'string' to 'mormot.core.search.TTimeZoneID'
 E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.date.pas(741) Warning: W1057 Implicit string cast from 'string' to 'mormot.core.search.TTimeZoneID'
@@ -50,77 +51,93 @@ E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\help.uni.pas(
 E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\help.uni.pas(1004) Hint: H2164 Variable 'LOrderDir' is declared but never used in 'TDADataSetyHelper._GetFastID'
 E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\help.uni.pas(1004) Hint: H2164 Variable 'LSQL' is declared but never used in 'TDADataSetyHelper._GetFastID'
 E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\Help.uni.pas(1201) Warning: W1035 Return value of function 'TDADataSetyHelper._Transaction' might be undefined
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\component\rad.db.pas(1276) Warning: W1057 Implicit string cast from 'string' to 'UTF8String'
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\component\rad.db.pas(1276) Warning: W1057 Implicit string cast from 'UTF8String' to 'string'
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\component\rad.db.pas(1309) Hint: H2077 Value assigned to 'TRadConnection.TableExists' never used
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\component\rad.db.pas(1372) Warning: W1057 Implicit string cast from 'string' to 'UTF8String'
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\component\rad.db.pas(1375) Warning: W1057 Implicit string cast from 'string' to 'UTF8String'
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\component\rad.db.pas(1389) Warning: W1057 Implicit string cast from 'UTF8String' to 'string'
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\component\rad.db.pas(2087) Warning: W1057 Implicit string cast from 'UTF8String' to 'string'
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.pas(704) Warning: W1057 Implicit string cast from 'string' to 'UTF8String'
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.pas(704) Warning: W1057 Implicit string cast from 'UTF8String' to 'string'
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.pas(886) Warning: W1057 Implicit string cast from 'string' to 'UTF8String'
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.pas(886) Warning: W1057 Implicit string cast from 'UTF8String' to 'string'
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.pas(894) Warning: W1057 Implicit string cast from 'string' to 'UTF8String'
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.pas(894) Warning: W1057 Implicit string cast from 'UTF8String' to 'string'
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.pas(904) Warning: W1057 Implicit string cast from 'string' to 'UTF8String'
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.pas(904) Warning: W1057 Implicit string cast from 'UTF8String' to 'string'
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.pas(1153) Warning: W1057 Implicit string cast from 'string' to 'UTF8String'
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.pas(1153) Warning: W1057 Implicit string cast from 'UTF8String' to 'string'
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.pas(1239) Warning: W1057 Implicit string cast from 'string' to 'UTF8String'
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.pas(1239) Warning: W1057 Implicit string cast from 'UTF8String' to 'string'
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.pas(1242) Warning: W1057 Implicit string cast from 'string' to 'UTF8String'
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.pas(1242) Warning: W1057 Implicit string cast from 'UTF8String' to 'string'
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.pas(1248) Warning: W1057 Implicit string cast from 'string' to 'UTF8String'
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.pas(1248) Warning: W1057 Implicit string cast from 'UTF8String' to 'string'
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.pas(1277) Warning: W1057 Implicit string cast from 'UTF8String' to 'string'
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.pas(1296) Warning: W1057 Implicit string cast from 'UTF8String' to 'string'
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.pas(1388) Warning: W1057 Implicit string cast from 'string' to 'UTF8String'
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.pas(1388) Warning: W1057 Implicit string cast from 'UTF8String' to 'string'
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.pas(1389) Warning: W1057 Implicit string cast from 'string' to 'UTF8String'
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.pas(1389) Warning: W1057 Implicit string cast from 'UTF8String' to 'string'
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.pas(1410) Warning: W1057 Implicit string cast from 'string' to 'UTF8String'
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.pas(1410) Warning: W1057 Implicit string cast from 'UTF8String' to 'string'
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.pas(1411) Warning: W1057 Implicit string cast from 'string' to 'UTF8String'
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.pas(1411) Warning: W1057 Implicit string cast from 'UTF8String' to 'string'
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.pas(1475) Warning: W1057 Implicit string cast from 'string' to 'UTF8String'
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.pas(1475) Warning: W1057 Implicit string cast from 'UTF8String' to 'string'
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.pas(1546) Warning: W1057 Implicit string cast from 'string' to 'UTF8String'
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.pas(1546) Warning: W1057 Implicit string cast from 'UTF8String' to 'string'
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.pas(1546) Warning: W1057 Implicit string cast from 'string' to 'UTF8String'
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.pas(1546) Warning: W1057 Implicit string cast from 'UTF8String' to 'string'
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.pas(1555) Warning: W1057 Implicit string cast from 'string' to 'UTF8String'
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.pas(1555) Warning: W1057 Implicit string cast from 'UTF8String' to 'string'
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.pas(1604) Warning: W1057 Implicit string cast from 'string' to 'UTF8String'
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.pas(1604) Warning: W1057 Implicit string cast from 'UTF8String' to 'string'
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.pas(1619) Warning: W1057 Implicit string cast from 'string' to 'UTF8String'
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.pas(1619) Warning: W1057 Implicit string cast from 'UTF8String' to 'string'
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.pas(1641) Warning: W1057 Implicit string cast from 'string' to 'UTF8String'
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.pas(1641) Warning: W1057 Implicit string cast from 'UTF8String' to 'string'
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.pas(1693) Warning: W1057 Implicit string cast from 'string' to 'UTF8String'
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.pas(1693) Warning: W1057 Implicit string cast from 'UTF8String' to 'string'
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.pas(1710) Warning: W1057 Implicit string cast from 'string' to 'UTF8String'
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.pas(1710) Warning: W1057 Implicit string cast from 'UTF8String' to 'string'
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.pas(1717) Warning: W1057 Implicit string cast from 'string' to 'UTF8String'
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.pas(1717) Warning: W1057 Implicit string cast from 'UTF8String' to 'string'
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.pas(1719) Warning: W1057 Implicit string cast from 'string' to 'UTF8String'
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.pas(1719) Warning: W1057 Implicit string cast from 'UTF8String' to 'string'
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.pas(1726) Warning: W1057 Implicit string cast from 'string' to 'UTF8String'
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.pas(1726) Warning: W1057 Implicit string cast from 'UTF8String' to 'string'
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.pas(1756) Warning: W1057 Implicit string cast from 'string' to 'UTF8String'
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.pas(1756) Warning: W1057 Implicit string cast from 'UTF8String' to 'string'
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.pas(2147) Warning: W1057 Implicit string cast from 'string' to 'UTF8String'
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.pas(2147) Warning: W1057 Implicit string cast from 'UTF8String' to 'string'
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.pas(143) Warning: W1057 Implicit string cast from 'UTF8String' to 'string'
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.pas(168) Warning: W1057 Implicit string cast from 'UTF8String' to 'string'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\component\rad.db.pas(1522) Warning: W1057 Implicit string cast from 'string' to 'UTF8String'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\component\rad.db.pas(1522) Warning: W1057 Implicit string cast from 'UTF8String' to 'string'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\component\rad.db.pas(1555) Hint: H2077 Value assigned to 'TRadConnection.TableExists' never used
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\component\rad.db.pas(1618) Warning: W1057 Implicit string cast from 'string' to 'UTF8String'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\component\rad.db.pas(1621) Warning: W1057 Implicit string cast from 'string' to 'UTF8String'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\component\rad.db.pas(1635) Warning: W1057 Implicit string cast from 'UTF8String' to 'string'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\component\rad.db.pas(2378) Warning: W1057 Implicit string cast from 'UTF8String' to 'string'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.fluent.inc(393) Warning: W1057 Implicit string cast from 'string' to 'UTF8String'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.fluent.inc(393) Warning: W1057 Implicit string cast from 'UTF8String' to 'string'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.fluent.inc(574) Warning: W1057 Implicit string cast from 'string' to 'UTF8String'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.fluent.inc(574) Warning: W1057 Implicit string cast from 'UTF8String' to 'string'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.fluent.inc(582) Warning: W1057 Implicit string cast from 'string' to 'UTF8String'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.fluent.inc(582) Warning: W1057 Implicit string cast from 'UTF8String' to 'string'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.fluent.inc(592) Warning: W1057 Implicit string cast from 'string' to 'UTF8String'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.fluent.inc(592) Warning: W1057 Implicit string cast from 'UTF8String' to 'string'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.fluent.inc(841) Warning: W1057 Implicit string cast from 'string' to 'UTF8String'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.fluent.inc(841) Warning: W1057 Implicit string cast from 'UTF8String' to 'string'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.fluent.inc(927) Warning: W1057 Implicit string cast from 'string' to 'UTF8String'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.fluent.inc(927) Warning: W1057 Implicit string cast from 'UTF8String' to 'string'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.fluent.inc(930) Warning: W1057 Implicit string cast from 'string' to 'UTF8String'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.fluent.inc(930) Warning: W1057 Implicit string cast from 'UTF8String' to 'string'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.fluent.inc(936) Warning: W1057 Implicit string cast from 'string' to 'UTF8String'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.fluent.inc(936) Warning: W1057 Implicit string cast from 'UTF8String' to 'string'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.fluent.inc(965) Warning: W1057 Implicit string cast from 'UTF8String' to 'string'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.fluent.inc(984) Warning: W1057 Implicit string cast from 'UTF8String' to 'string'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.fluent.inc(1076) Warning: W1057 Implicit string cast from 'string' to 'UTF8String'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.fluent.inc(1076) Warning: W1057 Implicit string cast from 'UTF8String' to 'string'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.fluent.inc(1077) Warning: W1057 Implicit string cast from 'string' to 'UTF8String'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.fluent.inc(1077) Warning: W1057 Implicit string cast from 'UTF8String' to 'string'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.fluent.inc(1098) Warning: W1057 Implicit string cast from 'string' to 'UTF8String'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.fluent.inc(1098) Warning: W1057 Implicit string cast from 'UTF8String' to 'string'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.fluent.inc(1099) Warning: W1057 Implicit string cast from 'string' to 'UTF8String'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.fluent.inc(1099) Warning: W1057 Implicit string cast from 'UTF8String' to 'string'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.fluent.inc(1163) Warning: W1057 Implicit string cast from 'string' to 'UTF8String'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.fluent.inc(1163) Warning: W1057 Implicit string cast from 'UTF8String' to 'string'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.fluent.inc(1234) Warning: W1057 Implicit string cast from 'string' to 'UTF8String'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.fluent.inc(1234) Warning: W1057 Implicit string cast from 'UTF8String' to 'string'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.fluent.inc(1234) Warning: W1057 Implicit string cast from 'string' to 'UTF8String'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.fluent.inc(1234) Warning: W1057 Implicit string cast from 'UTF8String' to 'string'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.fluent.inc(1243) Warning: W1057 Implicit string cast from 'string' to 'UTF8String'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.fluent.inc(1243) Warning: W1057 Implicit string cast from 'UTF8String' to 'string'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.fluent.inc(1292) Warning: W1057 Implicit string cast from 'string' to 'UTF8String'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.fluent.inc(1292) Warning: W1057 Implicit string cast from 'UTF8String' to 'string'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.fluent.inc(1307) Warning: W1057 Implicit string cast from 'string' to 'UTF8String'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.fluent.inc(1307) Warning: W1057 Implicit string cast from 'UTF8String' to 'string'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.fluent.inc(1329) Warning: W1057 Implicit string cast from 'string' to 'UTF8String'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.fluent.inc(1329) Warning: W1057 Implicit string cast from 'UTF8String' to 'string'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.fluent.inc(1381) Warning: W1057 Implicit string cast from 'string' to 'UTF8String'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.fluent.inc(1381) Warning: W1057 Implicit string cast from 'UTF8String' to 'string'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.fluent.inc(1398) Warning: W1057 Implicit string cast from 'string' to 'UTF8String'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.fluent.inc(1398) Warning: W1057 Implicit string cast from 'UTF8String' to 'string'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.fluent.inc(1405) Warning: W1057 Implicit string cast from 'string' to 'UTF8String'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.fluent.inc(1405) Warning: W1057 Implicit string cast from 'UTF8String' to 'string'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.fluent.inc(1407) Warning: W1057 Implicit string cast from 'string' to 'UTF8String'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.fluent.inc(1407) Warning: W1057 Implicit string cast from 'UTF8String' to 'string'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.fluent.inc(1414) Warning: W1057 Implicit string cast from 'string' to 'UTF8String'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.fluent.inc(1414) Warning: W1057 Implicit string cast from 'UTF8String' to 'string'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.fluent.inc(1444) Warning: W1057 Implicit string cast from 'string' to 'UTF8String'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.fluent.inc(1444) Warning: W1057 Implicit string cast from 'UTF8String' to 'string'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.fluent.inc(1835) Warning: W1057 Implicit string cast from 'string' to 'UTF8String'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.fluent.inc(1835) Warning: W1057 Implicit string cast from 'UTF8String' to 'string'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.pas(494) Warning: W1057 Implicit string cast from 'string' to 'UTF8String'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.pas(494) Warning: W1057 Implicit string cast from 'UTF8String' to 'string'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.pas(496) Warning: W1057 Implicit string cast from 'string' to 'UTF8String'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.pas(496) Warning: W1057 Implicit string cast from 'UTF8String' to 'string'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.pas(519) Warning: W1057 Implicit string cast from 'string' to 'UTF8String'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.pas(519) Warning: W1057 Implicit string cast from 'UTF8String' to 'string'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.pas(520) Warning: W1057 Implicit string cast from 'string' to 'UTF8String'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.pas(520) Warning: W1057 Implicit string cast from 'UTF8String' to 'string'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.pas(548) Warning: W1057 Implicit string cast from 'string' to 'UTF8String'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.pas(548) Warning: W1057 Implicit string cast from 'UTF8String' to 'string'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.pas(550) Warning: W1057 Implicit string cast from 'string' to 'UTF8String'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.pas(550) Warning: W1057 Implicit string cast from 'UTF8String' to 'string'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.pas(601) Warning: W1057 Implicit string cast from 'string' to 'UTF8String'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.utils.pas(601) Warning: W1057 Implicit string cast from 'UTF8String' to 'string'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.pas(150) Warning: W1057 Implicit string cast from 'UTF8String' to 'string'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.pas(175) Warning: W1057 Implicit string cast from 'UTF8String' to 'string'
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.formstate.core.pas(204) Hint: H2443 Inline function 'TRttiCustomList.RegisterClass' has not been expanded because unit 'mormot.core.os' is not specified in USES list
 E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\component\rad.rtl.pas(214) Hint: H2164 Variable 'sc' is declared but never used in 'TRadActionList.LoadFromJson'
 E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\component\rad.rtl.pas(251) Hint: H2443 Inline function 'TTextWriter.Add' has not been expanded because unit 'mormot.core.text' is not specified in USES list
 E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\component\rad.rtl.pas(263) Hint: H2443 Inline function 'TTextWriter.AddComma' has not been expanded because unit 'mormot.core.text' is not specified in USES list
 E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\component\rad.rtl.pas(265) Hint: H2443 Inline function 'TTextWriter.AddFieldName' has not been expanded because unit 'mormot.core.text' is not specified in USES list
 E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\component\rad.rtl.pas(268) Hint: H2443 Inline function 'TTextWriter.Add' has not been expanded because unit 'mormot.core.text' is not specified in USES list
 E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\component\rad.rtl.pas(67) Hint: H2219 Private symbol 'GetActions' declared but never used
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\help.Dev.pas(832) Warning: W1035 Return value of function 'TcxCustomGridTableViewhelper._EditMode' might be undefined
-235077 lines, 2.02 seconds, 26025200 bytes code, 3057064 bytes data.
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\help.Dev.pas(883) Warning: W1035 Return value of function 'TcxCustomGridTableViewhelper._EditMode' might be undefined
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\Help.vcl.pas(708) Hint: H2077 Value assigned to 'LGorunurdu' never used
+237236 lines, 2.06 seconds, 26251148 bytes code, 3077656 bytes data.
 
 === ButtonEdit: Properties / Assign / container ===
   [OK]   ButtonEdit edit/DB edit Properties sinifi Rad

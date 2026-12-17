@@ -10,7 +10,7 @@ E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\Help.DB.pas(4
 E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\Help.DB.pas(401) Warning: W1057 Implicit string cast from 'string' to 'UTF8String'
 E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\Help.DB.pas(826) Warning: W1035 Return value of function 'TDataSetHelper._LoadValueALL' might be undefined
 E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\Help.DB.pas(989) Hint: H2164 Variable 's' is declared but never used in 'TDataSetHelper._Values'
-E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.permission.pas(70) Hint: H2445 Inline function 'StringToUtf8' has not been expanded because its unit 'mormot.core.unicode' is specified in USES statement of IMPLEMENTATION section and current function is inline function or being inline function
+E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.permission.pas(90) Hint: H2445 Inline function 'StringToUtf8' has not been expanded because its unit 'mormot.core.unicode' is specified in USES statement of IMPLEMENTATION section and current function is inline function or being inline function
 E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.thread.pas(377) Hint: H2443 Inline function 'TSynLog.Add' has not been expanded because unit 'mormot.core.rtti' is not specified in USES list
 E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.thread.pas(424) Hint: H2443 Inline function 'TSynLog.Add' has not been expanded because unit 'mormot.core.rtti' is not specified in USES list
 E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\rad.thread.pas(430) Hint: H2443 Inline function 'TSynLog.Add' has not been expanded because unit 'mormot.core.rtti' is not specified in USES list
@@ -137,7 +137,7 @@ E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\component\rad.rtl.
 E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\component\rad.rtl.pas(67) Hint: H2219 Private symbol 'GetActions' declared but never used
 E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\help.Dev.pas(883) Warning: W1035 Return value of function 'TcxCustomGridTableViewhelper._EditMode' might be undefined
 E:\system\dev\AI\AI-Spec-Kits-Maker\spec-kits\rad-library\src\core\Help.vcl.pas(708) Hint: H2077 Value assigned to 'LGorunurdu' never used
-235635 lines, 1.09 seconds, 17665516 bytes code, 997180 bytes data.
+235668 lines, 1.03 seconds, 17665520 bytes code, 997180 bytes data.
 
 === ButtonEdit: Properties / Assign / container ===
   [OK]   ButtonEdit edit/DB edit Properties sinifi Rad

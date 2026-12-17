@@ -37,6 +37,14 @@ that break something else in the kit.
 
 ### Fixed
 
+- Masaüstü görünüm diyaloğunda iki açılır kutu aynı `TabOrder`'ı taşıyordu; Tab tuşu "İkon"u atlayıp en sona
+  bırakıyordu.
+- Arama listesi (`TRadSearchPopup`) ekranın sağ kenarına yakın kutuda monitörün dışına taşıyordu; artık yatayda da
+  çalışma alanında kalıyor.
+- Kısayol düzenleyicideki İngilizce başlıklar Türkçeleşti: "Name" → "Komut", "Key" → "Kısayol", "Reset" → "Geri al".
+- Silindi: `src/test/RunTests.dpr`, `src/test/RunTests.dproj`, `src/test/RunTests.res`, `src/test/run_tests.bat`,
+  `src/test/build_run_log.txt`, `src/test/dunitx-results.xml`, `src/test/test_results.xml`. Koşucu 37 eksik DUnitX
+  yoluna bağlıydı ve derlenmiyordu; testlerinin hepsi `src/test/scratch` altındaki koşucularda.
 - `IPermission.IsExists`, `Get` ve `Add(..., False)` verilmiş bir yetkiyi hiç bulmuyor ve silmiyordu. Ad, mORMot'un
   tipsiz `FindHashed` parametresine RawUtf8'e çevrilmeden gidiyordu. Yeni test: `src/test/unit/rad.permission.Tests.pas`
   (çekirdek koşucusunda).

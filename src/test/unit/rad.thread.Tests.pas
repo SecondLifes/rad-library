@@ -1273,12 +1273,17 @@ var
   BittiOlay: TEvent;
   Yardimcilar: array[0..YardimciSayisi - 1] of TThread;
   HataOldu: Boolean;
-  i: Integer;
+  i, Kalan: Integer;
+  YardimcilarBitti: TEvent;
 begin
   // FData artık FDataLock ile korunuyor — eşzamanlı SetData/GetData sırasında
   // AV/hata OLMAMALI (bkz. project_no_more_tdynarrayhashed.md'deki benzer geçmiş).
+  // Görev yardımcılar bitene kadar bekler: bitince kendini serbest bırakır, yardımcı hâlâ
+  // SetData çağırıyorsa serbest nesneye yazardı (Win64'te ara sıra düştü).
   BittiOlay := YeniOlay;
+  YardimcilarBitti := YeniOlay;
   HataOldu := False;
+  Kalan := YardimciSayisi;
   try
     var Gorev := TRadTask.Create(procedure(t: TRadTask)
         var k: Integer;
@@ -1288,6 +1293,7 @@ begin
             t.SetData('k' + IntToStr(k mod 10), k);
             t.GetData('k' + IntToStr(k mod 10), 0);
           end;
+          YardimcilarBitti.WaitFor(8000);
         end)
       .Named('DataEsZamanliTesti')
       .OnFinally(procedure(t: TRadTask) begin BittiOlay.SetEvent; end);
@@ -1306,6 +1312,8 @@ begin
           except
             HataOldu := True;
           end;
+          if TInterlocked.Decrement(Kalan) = 0 then
+            YardimcilarBitti.SetEvent;
         end);
       Yardimcilar[i].FreeOnTerminate := False;
       Yardimcilar[i].Start;
@@ -1321,6 +1329,7 @@ begin
     end;
     Assert.IsFalse(HataOldu, 'Eşzamanlı SetData/GetData sırasında hata/AV oluştu');
   finally
+    YardimcilarBitti.Free;
     BittiOlay.Free;
   end;
 end;

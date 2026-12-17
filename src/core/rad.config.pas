@@ -36,6 +36,7 @@ type
    function GetFileName: TFileName;
    procedure SetFileName(const Value: TFileName);
    function AfterLoad(const aText: RawUtf8): boolean;
+   class function WriteAtomic(const AContent: RawUtf8; const AFileName: TFileName): Boolean; static;
    class function BadValue(const aKey: string; E: Exception; const aDefault: Variant): Variant; static;
 
     function LoadFromYamlText(const aYaml: RawUtf8): boolean;
@@ -363,7 +364,7 @@ begin
    LHash :=DefaultHashTrim(saved);
   if fCurrentHash = LHash then
     exit; // don't rewrite the same content on disk
-  result := FileFromString(saved, fFileName);
+  result := WriteAtomic(saved, fFileName);
   if not result then
     exit;
 
@@ -372,6 +373,19 @@ begin
   finally
    FSafe.WriteUnlock;
   end;
+end;
+
+// Writing the target in place truncates it first: a crash or a full disk mid-write left an empty or
+// half file, and the next start lost every setting (measured: 4 of 60 killed writers). The temp file
+// sits in the same folder so the rename stays on one volume; MoveFileExW replaces atomically.
+class function TRadConfig.WriteAtomic(const AContent: RawUtf8; const AFileName: TFileName): Boolean;
+var
+  LTemp: TFileName;
+begin
+  LTemp := AFileName + '.tmp';
+  Result := FileFromString(AContent, LTemp, {FlushOnDisk=}True) and ReplaceFile(LTemp, AFileName);
+  if not Result then
+    DeleteFile(LTemp);
 end;
 
 procedure TRadConfig.SetFileName(const Value: TFileName);

@@ -5,6 +5,7 @@
 { TRadConfig sondasi: Get overload'lari, alt nesne omru, kayit/yukleme, bozuk dosya. }
 
 uses
+  Winapi.Windows,
   System.SysUtils,
   System.Classes,
   System.IOUtils,
@@ -30,6 +31,18 @@ type
     property Depo: TDepoOptions read FDepo write FDepo;
   end;
 
+  { Kayit surerken dosyayi okur; bos ya da yarim icerik gorurse sayar. Okuma tum paylasim
+    bayraklariyla acilir: kaydin yeniden adlandirmasini engellemesin. }
+  TYirtikOkur = class(TThread)
+  private
+    FYol: string;
+  protected
+    procedure Execute; override;
+  public
+    Okuma, Yirtik: Integer;
+    constructor Create(const AYol: string);
+  end;
+
 var
   GOk, GFail: Integer;
   GFile: string;
@@ -44,6 +57,41 @@ destructor TDepoOptions.Destroy;
 begin
   Inc(Freed);
   inherited;
+end;
+
+constructor TYirtikOkur.Create(const AYol: string);
+begin
+  FYol := AYol;
+  inherited Create(False);
+end;
+
+procedure TYirtikOkur.Execute;
+var
+  LH: THandle;
+  LBuf: TBytes;
+  LOkunan: DWORD;
+  LBoy: Integer;
+begin
+  SetLength(LBuf, 4 * 1024 * 1024);
+  while not Terminated do
+  begin
+    LH := CreateFile(PChar(FYol), GENERIC_READ, FILE_SHARE_READ or FILE_SHARE_WRITE or FILE_SHARE_DELETE,
+      nil, OPEN_EXISTING, 0, 0);
+    if LH = INVALID_HANDLE_VALUE then
+      Continue;
+    try
+      if not ReadFile(LH, LBuf[0], Length(LBuf), LOkunan, nil) then
+        Continue;
+    finally
+      CloseHandle(LH);
+    end;
+    Inc(Okuma);
+    LBoy := LOkunan;
+    while (LBoy > 0) and (LBuf[LBoy - 1] <= 32) do
+      Dec(LBoy);
+    if (LBoy = 0) or (LBuf[LBoy - 1] <> Ord('}')) then
+      Inc(Yirtik);
+  end;
 end;
 
 procedure Chk(ADogru: Boolean; const AMesaj: string);
@@ -271,7 +319,137 @@ begin
   end;
 end;
 
+{ RLC-12: kayit dosyayi kesip yeniden yaziyordu; arada cokme ya da okuma bos/yarim dosya gorur.
+  Gecici dosyaya yazip yerine tasimak bunu kapatir: okur hep eski ya da yeni tam dosyayi gorur. }
+procedure AtomikKayit;
+var
+  LAyar: TConfigGenel;
+  LOkur: TYirtikOkur;
+  LYuk: string;
+  I, LBasarili: Integer;
 begin
+  Writeln;
+  Writeln('=== Atomik kayit ===');
+  DosyaSil;
+  LYuk := StringOfChar('x', 512 * 1024);
+  LAyar := TConfigGenel.Create;
+  try
+    LAyar.SetV('yuk', LYuk);
+    Chk(LAyar.SaveIfNeeded, '40 ilk kayit');
+    LBasarili := 0;
+    LOkur := TYirtikOkur.Create(GFile);
+    try
+      for I := 1 to 200 do
+      begin
+        LAyar.SetV('i', Int64(I));
+        if LAyar.SaveIfNeeded then
+          Inc(LBasarili);
+      end;
+    finally
+      LOkur.Terminate;
+      LOkur.WaitFor;
+      Writeln(Format('  okuma=%d yirtik=%d kayit=%d/200', [LOkur.Okuma, LOkur.Yirtik, LBasarili]));
+      Chk(LOkur.Okuma > 0, '41 okur dosyayi okudu');
+      Chk(LOkur.Yirtik = 0, '42 okur hic bos ya da yarim dosya gormedi');
+      LOkur.Free;
+    end;
+    LAyar.SetV('i', Int64(1000));
+    Chk(LAyar.SaveIfNeeded, '43 okur yokken kayit basarili');
+    Chk(TFile.ReadAllText(GFile).Contains('1000'), '44 son deger dosyada');
+    Chk(Length(TDirectory.GetFiles(ExtractFilePath(GFile), ExtractFileName(GFile) + '*.tmp')) = 0,
+      '45 gecici dosya kalmadi');
+  finally
+    LAyar.Free;
+  end;
+end;
+
+{ /yaz <dosya>: oldurulene kadar buyuk bir ayari tekrar tekrar kaydeder (cokme sondasi). }
+procedure YazarDongusu(const AYol: string);
+var
+  LAyar: TConfigGenel;
+  I: Int64;
+begin
+  LAyar := TConfigGenel.Create;
+  try
+    LAyar.FileName := AYol;
+    LAyar.SetV('yuk', StringOfChar('y', 16 * 1024 * 1024));
+    I := 0;
+    while True do
+    begin
+      Inc(I);
+      LAyar.SetV('i', I);
+      LAyar.SaveIfNeeded;
+    end;
+  finally
+    LAyar.Free;
+  end;
+end;
+
+function TamJson(const AYol: string): Boolean;
+var
+  LBytes: TBytes;
+  LBoy: Integer;
+begin
+  LBytes := TFile.ReadAllBytes(AYol);
+  LBoy := Length(LBytes);
+  while (LBoy > 0) and (LBytes[LBoy - 1] <= 32) do
+    Dec(LBoy);
+  Result := (LBoy > 16 * 1024 * 1024) and (LBytes[LBoy - 1] = Ord('}'));
+end;
+
+{ RLC-12: yazan surec kayit ortasinda olurse dosya bos/yarim kalmamali (cokme, elektrik kesintisi). }
+procedure CokmeSonrasiDosya;
+const
+  TUR = 30;
+var
+  LYol, LKomut: string;
+  LSi: TStartupInfo;
+  LPi: TProcessInformation;
+  K, LYirtik, LVar: Integer;
+begin
+  Writeln;
+  Writeln('=== Kayit ortasinda olen surec ===');
+  LYol := ChangeFileExt(GFile, '.cokme.json');
+  LYirtik := 0;
+  LVar := 0;
+  for K := 1 to TUR do
+  begin
+    LKomut := Format('"%s" /yaz "%s"', [ParamStr(0), LYol]);
+    UniqueString(LKomut);
+    FillChar(LSi, SizeOf(LSi), 0);
+    LSi.cb := SizeOf(LSi);
+    if not CreateProcess(nil, PChar(LKomut), nil, nil, False, 0, nil, nil, LSi, LPi) then
+      RaiseLastOSError;
+    try
+      Sleep(600 + K * 37);
+      TerminateProcess(LPi.hProcess, 9);
+      WaitForSingleObject(LPi.hProcess, 10000);
+    finally
+      CloseHandle(LPi.hThread);
+      CloseHandle(LPi.hProcess);
+    end;
+    if TFile.Exists(LYol) then
+    begin
+      Inc(LVar);
+      if not TamJson(LYol) then
+        Inc(LYirtik);
+    end;
+  end;
+  Writeln(Format('  tur=%d dosya=%d yirtik=%d', [TUR, LVar, LYirtik]));
+  Chk(LVar > 0, '46 olen surec dosyayi en az bir kez yazmisti');
+  Chk(LYirtik = 0, '47 olen surecin dosyasi hic bos ya da yarim kalmadi');
+  if TFile.Exists(LYol) then
+    TFile.Delete(LYol);
+  for LKomut in TDirectory.GetFiles(ExtractFilePath(LYol), ExtractFileName(LYol) + '*') do
+    TFile.Delete(LKomut);
+end;
+
+begin
+  if ParamStr(1) = '/yaz' then
+  begin
+    YazarDongusu(ParamStr(2));
+    Exit;
+  end;
   GOk := 0;
   GFail := 0;
   GFile := ChangeFileExt(ParamStr(0), '.setting.json');
@@ -283,6 +461,8 @@ begin
     BicimVeHedef;
     BozukSonrasiKayit;
     YanlisTip;
+    AtomikKayit;
+    CokmeSonrasiDosya;
   except
     on E: Exception do
     begin

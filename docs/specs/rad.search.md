@@ -6,7 +6,9 @@ Durum: **1. aşama uygulandı** (2026-11-05): menü/komut araması, sık kullan�
 ## Kullanım
 
 Forma bir `TRADCommands` (`rad.commands`, bkz. `rad.commands.md`) ve bir `TRadSearchBox` bırakılır;
-kutunun `Edit` (bir `TcxTextEdit`), `Commands` ve `Images` özellikleri Object Inspector'dan bağlanır.
+kutunun `Edit` (bir `TcxTextEdit`) ya da `BarItem` (ribbon/araç çubuğu `TcxBarEditItem`), `Commands` ve
+`Images` özellikleri Object Inspector'dan bağlanır. `Edit` ile `BarItem` birbirini dışlar: biri atanınca öteki
+bırakılır ve olaylarını geri alır.
 Kodda yalnız sayaçlar kalır:
 
 ```pascal
@@ -61,6 +63,7 @@ Aynı puanda: çok kullanılan önce, sonra kısa başlık, sonra alfabetik. Atl
 | 6 | Önbellek: yalnız katlanmış başlık, kelime ve baş harf dizini (ilk aramada bir kez) | Birkaç yüz öğede tuş başına tarama ms altı; diske yazılan önbellek yetki ve şirket değişince bayat kalır |
 | 7 | DevExpress repository item yerine kutuya bağlanan denetleyici | Kaynaklar editöre değil motora aittir; yeni editör sınıfı gerektirmez, her `TcxCustomTextEdit` ile çalışır. 2026-11-05'ten beri denetleyici forma bırakılan bir bileşen (`Edit` özelliği); olaylar tasarım zamanında bağlanmaz |
 | 8 | Liste odak almayan, kendi çizen açılır pencere | Yazarken odak kutuda kalır; renkler kutunun skin'inden |
+| 9 | Ribbon'da kutu `TcxBarEditItem` olur (`BarItem`), kontrol kabındaki bir `TcxButtonEdit` değil | 2026-12-18 (ERPPlus): kap içindeki pencereli editör kendi yüksekliği, çerçevesi ve zeminiyle sekme alanına oturmuyordu; bar öğesini ribbon kendi öğesi gibi çizer. DevExpress de sekme alanı arama araç çubuğu için `TcxBarEditItem` önerir |
 
 ## Davranış
 
@@ -68,6 +71,13 @@ Aynı puanda: çok kullanılan önce, sonra kısa başlık, sonra alfabetik. Atl
 - Ok tuşları, PgUp/PgDn seçer; Enter ya da tık çalıştırır; Esc önce listeyi kapatır, sonra metni siler.
 - Çalıştırma `TThread.ForceQueue` ile, tuş olayı bittikten sonra yapılır.
 - Liste kutu odağı kaybedince (`OnExit`, `OnFocusChanged`) ve uygulama etkinliğini kaybedince kapanır.
+- **`BarItem` ile:** öğenin kendi olayları (`OnCurChange`, `OnKeyDown`, `OnEnter`, `OnExit`) bağlanır, iç
+  editörünkiler değil: iç editörü bar kontrolü her düzenlemede kurar, yok eder ve olaylarını kendisi değiştirir
+  (`cxBarEditItem`, `FSavedEditEvents`). Metin, odak, liste konumu ve skin o anki yerinde editörden
+  (`ActiveEdit`) okunur; düzenleme yokken `ActiveEdit` nil'dir. Araç çubuğu tuşu öğenin `OnKeyDown`'ından
+  sonra işler (`dxBar` `TdxBarWinControl.KeyDown`): kutu Enter'ı ve Esc'i kullandığında `Key := 0` yapar,
+  böylece araç çubuğu düzenlemeden çıkmaz. Esc sırası: listeyi kapat, metni sil, düzenlemeden çık.
+  `Odakla` öğenin görünür bağlantısını odaklar (`SetFocus(True)`).
 
 ## Açık işler
 

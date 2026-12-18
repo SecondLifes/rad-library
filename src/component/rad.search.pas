@@ -1,7 +1,8 @@
 ﻿unit rad.search;
 
 (* Entry unit of the search box (docs/specs/rad.search.md). Drop a TRadSearchBox on the form and set
-   Edit (a DevExpress text edit) and Commands (TRADCommands); other providers (cari, stok...) are
+   Edit (a DevExpress text edit) or BarItem (a ribbon/toolbar TcxBarEditItem) and Commands
+   (TRADCommands); other providers (cari, stok...) are
    added to Commands.Engine. The popup list is a self-painting window that never takes the focus:
    typing stays in the edit. Colours come from the edit's DevExpress skin. *)
 
@@ -22,6 +23,7 @@ uses
   cxLookAndFeelPainters,
   cxEdit,
   cxTextEdit,
+  cxBarEditItem,
   rad.search.match,
   rad.search.core,
   rad.commands;
@@ -110,12 +112,13 @@ type
     property OnPick: TRadSearchPickEvent read FOnPick write FOnPick;
   end;
 
-  /// <summary>Turns a DevExpress text edit into the search box of Commands. The edit's own event
-  /// handlers are kept and chained, and given back when Edit changes or the box is freed. Nothing is
-  /// hooked at design time.</summary>
+  /// <summary>Turns a DevExpress text edit, or a ribbon/toolbar edit item, into the search box of
+  /// Commands. The control's own event handlers are kept and chained, and given back when Edit/BarItem
+  /// changes or the box is freed. Nothing is hooked at design time.</summary>
   TRadSearchBox = class(TComponent)
   private
     FEdit: TcxCustomTextEdit;
+    FBarItem: TcxBarEditItem;
     FCommands: TRADCommands;
     FImages: TCustomImageList;
     FHooked: Boolean;
@@ -130,6 +133,7 @@ type
     FFrequentCount: Integer;
     FUpdating: Boolean;
     procedure SetEdit(AValue: TcxCustomTextEdit);
+    procedure SetBarItem(AValue: TcxBarEditItem);
     procedure SetCommands(AValue: TRADCommands);
     procedure SetImages(AValue: TCustomImageList);
     function IsFrequentCaptionStored: Boolean;
@@ -156,8 +160,15 @@ type
     procedure Odakla;
     /// <summary>True while the edit's events are routed through the box.</summary>
     property Hooked: Boolean read FHooked;
+    /// <summary>The edit the user types into: Edit, or the in-place editor of BarItem while it is being
+    /// edited (nil otherwise: a bar item has no editor of its own between edits).</summary>
+    function ActiveEdit: TcxCustomTextEdit;
   published
     property Edit: TcxCustomTextEdit read FEdit write SetEdit;
+    /// <summary>A ribbon/toolbar edit item used instead of Edit (setting one clears the other). The
+    /// ribbon paints it like its own items, so it fits the tab area; a TcxButtonEdit in a control
+    /// container keeps its own height and background.</summary>
+    property BarItem: TcxBarEditItem read FBarItem write SetBarItem;
     property Commands: TRADCommands read FCommands write SetCommands;
     /// <summary>Resolves the ImageIndex of the results (may be nil).</summary>
     property Images: TCustomImageList read FImages write SetImages;
@@ -170,7 +181,8 @@ implementation
 
 uses
   System.Math,
-  cxGraphics;
+  cxGraphics,
+  dxBar;
 
 type
   TcxEditAccess = class(TcxCustomEdit);
@@ -573,6 +585,12 @@ begin
     FHooked := False;
     FEdit := nil;
   end;
+  if AComponent = FBarItem then
+  begin
+    FPopup.HidePopup;
+    FHooked := False;
+    FBarItem := nil;
+  end;
   if AComponent = FCommands then
   begin
     FPopup.HidePopup;
@@ -589,6 +607,8 @@ procedure TRadSearchBox.SetEdit(AValue: TcxCustomTextEdit);
 begin
   if FEdit = AValue then
     Exit;
+  if Assigned(AValue) then
+    SetBarItem(nil);
   Unhook;
   if Assigned(FEdit) then
     FEdit.RemoveFreeNotification(Self);
@@ -598,6 +618,39 @@ begin
     FEdit.FreeNotification(Self);
     Hook;
   end;
+end;
+
+procedure TRadSearchBox.SetBarItem(AValue: TcxBarEditItem);
+begin
+  if FBarItem = AValue then
+    Exit;
+  if Assigned(AValue) then
+    SetEdit(nil);
+  Unhook;
+  if Assigned(FBarItem) then
+    FBarItem.RemoveFreeNotification(Self);
+  FBarItem := AValue;
+  if Assigned(FBarItem) then
+  begin
+    FBarItem.FreeNotification(Self);
+    Hook;
+  end;
+end;
+
+function TRadSearchBox.ActiveEdit: TcxCustomTextEdit;
+var
+  LLink: TdxBarItemLink;
+begin
+  if Assigned(FEdit) then
+    Exit(FEdit);
+  Result := nil;
+  if not Assigned(FBarItem) then
+    Exit;
+  // Bar öğesinin editörü yalnız düzenlenirken vardır; odaklı bağlantının kontrolünden alınır.
+  LLink := FBarItem.CurItemLink;
+  if Assigned(LLink) and (LLink.Control is TcxBarEditItemControl) and
+    (TcxBarEditItemControl(LLink.Control).Edit is TcxCustomTextEdit) then
+    Result := TcxCustomTextEdit(TcxBarEditItemControl(LLink.Control).Edit);
 end;
 
 procedure TRadSearchBox.SetCommands(AValue: TRADCommands);
@@ -639,8 +692,24 @@ end;
 
 procedure TRadSearchBox.Hook;
 begin
-  if FHooked or not Assigned(FEdit) or (ComponentState * [csDesigning, csLoading, csDestroying] <> []) then
+  if FHooked or not (Assigned(FEdit) or Assigned(FBarItem)) or
+    (ComponentState * [csDesigning, csLoading, csDestroying] <> []) then
     Exit;
+  if Assigned(FBarItem) then
+  begin
+    // Araç çubuğu tuşu öğenin OnKeyDown'ından sonra işler (dxBar TdxBarWinControl.KeyDown): Key := 0
+    // Enter/Esc'in editörden çıkmasını önler. Ok tuşlarına araç çubuğu dokunmaz.
+    FOldChange := FBarItem.OnCurChange;
+    FOldKeyDown := FBarItem.OnKeyDown;
+    FOldEnter := FBarItem.OnEnter;
+    FOldExit := FBarItem.OnExit;
+    FBarItem.OnCurChange := EditChange;
+    FBarItem.OnKeyDown := EditKeyDown;
+    FBarItem.OnEnter := EditEnter;
+    FBarItem.OnExit := EditExit;
+    FHooked := True;
+    Exit;
+  end;
   FPopup.Font.Assign(FEdit.Style.Font);
   FOldChange := TcxEditAccess(FEdit).Properties.OnChange;
   FOldKeyDown := FEdit.OnKeyDown;
@@ -661,6 +730,14 @@ begin
   if not FHooked then
     Exit;
   FHooked := False;
+  if Assigned(FBarItem) then
+  begin
+    FBarItem.OnCurChange := FOldChange;
+    FBarItem.OnKeyDown := FOldKeyDown;
+    FBarItem.OnEnter := FOldEnter;
+    FBarItem.OnExit := FOldExit;
+    Exit;
+  end;
   if not Assigned(FEdit) then
     Exit;
   TcxEditAccess(FEdit).Properties.OnChange := FOldChange;
@@ -671,7 +748,19 @@ begin
 end;
 
 procedure TRadSearchBox.Odakla;
+var
+  LEdit: TcxCustomTextEdit;
 begin
+  if Assigned(FBarItem) then
+  begin
+    // Görünür bir bağlantının editörünü açar; öğenin OnEnter'ı (EditEnter) listeyi gösterir.
+    FBarItem.SetFocus(True);
+    LEdit := ActiveEdit;
+    if Assigned(LEdit) then
+      LEdit.SelectAll;
+    Refresh;
+    Exit;
+  end;
   if not Assigned(FEdit) or not FEdit.CanFocus then
     Exit;
   FEdit.SetFocus;
@@ -686,29 +775,38 @@ end;
 
 procedure TRadSearchBox.Refresh;
 var
+  LEdit: TcxCustomTextEdit;
   LText: string;
   LAnchor: TRect;
 begin
-  if not Assigned(FEdit) or not Assigned(FCommands) or not FEdit.Focused then
+  LEdit := ActiveEdit;
+  if not Assigned(LEdit) or not Assigned(FCommands) or not LEdit.Focused or not Assigned(LEdit.Parent) then
     Exit;
-  LText := FEdit.EditingText;
+  LText := LEdit.EditingText;
   if Trim(LText) = '' then
     FPopup.Fill(Engine.Frequent(FFrequentCount), GroupCaption, FFrequentCaption)
   else
     FPopup.Fill(Engine.Search(LText), GroupCaption);
-  FPopup.Painter := FEdit.Style.LookAndFeel.Painter;
-  FPopup.PPI := FEdit.CurrentPPI;
-  LAnchor := FEdit.BoundsRect;
-  LAnchor.TopLeft := FEdit.Parent.ClientToScreen(LAnchor.TopLeft);
-  LAnchor.BottomRight := FEdit.Parent.ClientToScreen(LAnchor.BottomRight);
-  FPopup.ShowAt(LAnchor, MulDiv(380, FEdit.CurrentPPI, 96), GetAncestor(FEdit.Handle, GA_ROOT));
+  if Assigned(FBarItem) then
+    FPopup.Font.Assign(LEdit.Style.Font);  // bar editörü her odakta yeniden kurulur
+  FPopup.Painter := LEdit.Style.LookAndFeel.Painter;
+  FPopup.PPI := LEdit.CurrentPPI;
+  LAnchor := LEdit.BoundsRect;
+  LAnchor.TopLeft := LEdit.Parent.ClientToScreen(LAnchor.TopLeft);
+  LAnchor.BottomRight := LEdit.Parent.ClientToScreen(LAnchor.BottomRight);
+  FPopup.ShowAt(LAnchor, MulDiv(380, LEdit.CurrentPPI, 96), GetAncestor(LEdit.Handle, GA_ROOT));
 end;
 
 procedure TRadSearchBox.ClearText;
+var
+  LEdit: TcxCustomTextEdit;
 begin
+  LEdit := ActiveEdit;
+  if not Assigned(LEdit) then
+    Exit;
   FUpdating := True;
   try
-    FEdit.EditingText := '';
+    LEdit.EditingText := '';
   finally
     FUpdating := False;
   end;
@@ -777,7 +875,7 @@ begin
         FPopup.HidePopup;
         Key := 0;
       end
-      else if FEdit.EditingText <> '' then
+      else if (ActiveEdit <> nil) and (ActiveEdit.EditingText <> '') then
       begin
         ClearText;
         Key := 0;

@@ -1,12 +1,15 @@
 ﻿unit rad.commands.Tests;
 
 (* TRADCommands (rad.commands) and the designable TRadSearchBox (rad.search): sources from the
-   collection, freed lists, permission, shared usage counts, DFM streaming, edit hooking. *)
+   collection, freed lists, permission, shared usage counts, DFM streaming, edit hooking, ribbon/bar edit
+   item hooking (BarItem). *)
 
 interface
 
 uses
   DUnitX.TestFramework,
+  Winapi.Windows,
+  Winapi.Messages,
   System.SysUtils,
   System.Classes,
   System.Actions,
@@ -14,6 +17,8 @@ uses
   Vcl.Menus,
   Vcl.Forms,
   cxTextEdit,
+  dxBar,
+  cxBarEditItem,
   rad.desktop.commands,
   rad.commands,
   rad.search;
@@ -52,6 +57,9 @@ type
     [Test] procedure Streaming_SourcesSurviveDfm;
     [Test] procedure SearchBox_HooksAtRuntime_GivesEventsBack;
     [Test] procedure SearchBox_EditFreedFirst_NoError;
+    [Test] procedure SearchBox_BarItem_HooksAndGivesEventsBack;
+    [Test] procedure SearchBox_BarItemFreedFirst_NoError;
+    [Test] procedure SearchBox_BarItem_Odakla_FocusesInPlaceEdit;
   end;
 
 implementation
@@ -360,6 +368,100 @@ begin
   finally
     LBox.Free;
   end;
+end;
+
+procedure TCommandsTests.SearchBox_BarItem_HooksAndGivesEventsBack;
+var
+  LMan: TdxBarManager;
+  LItem: TcxBarEditItem;
+  LEdit: TcxTextEdit;
+  LBox: TRadSearchBox;
+begin
+  LMan := TdxBarManager.Create(FForm);
+  LItem := LMan.AddItem(TcxBarEditItem) as TcxBarEditItem;
+  LEdit := TcxTextEdit.Create(FForm);
+  LEdit.Parent := FForm;
+  LBox := TRadSearchBox.Create(FForm);
+  LBox.Commands := FCmds;
+  LBox.BarItem := LItem;
+  Assert.IsTrue(LBox.Hooked);
+  Assert.IsTrue(Assigned(LItem.OnKeyDown), 'key handling routed through the box');
+  Assert.IsTrue(Assigned(LItem.OnCurChange), 'text changes routed through the box');
+  LBox.BarItem := nil;
+  Assert.IsFalse(LBox.Hooked);
+  Assert.IsFalse(Assigned(LItem.OnKeyDown), 'the item gets its own (empty) handler back');
+  Assert.IsFalse(Assigned(LItem.OnCurChange));
+  // Edit ve BarItem birbirini dışlar: biri atanınca öteki bırakılır ve olaylarını geri alır.
+  LBox.Edit := LEdit;
+  LBox.BarItem := LItem;
+  Assert.IsNull(LBox.Edit, 'BarItem releases Edit');
+  Assert.IsFalse(Assigned(LEdit.OnKeyDown), 'the released edit gets its handler back');
+  Assert.IsTrue(Assigned(LItem.OnKeyDown));
+  LBox.Edit := LEdit;
+  Assert.IsNull(LBox.BarItem, 'Edit releases BarItem');
+  Assert.IsFalse(Assigned(LItem.OnKeyDown));
+end;
+
+procedure TCommandsTests.SearchBox_BarItemFreedFirst_NoError;
+var
+  LMan: TdxBarManager;
+  LItem: TcxBarEditItem;
+  LBox: TRadSearchBox;
+begin
+  LMan := TdxBarManager.Create(FForm);
+  LItem := LMan.AddItem(TcxBarEditItem) as TcxBarEditItem;
+  LBox := TRadSearchBox.Create(nil);
+  try
+    LBox.Commands := FCmds;
+    LBox.BarItem := LItem;
+    LItem.Free;
+    Assert.IsNull(LBox.BarItem);
+    Assert.IsFalse(LBox.Hooked);
+  finally
+    LBox.Free;
+  end;
+end;
+
+procedure TCommandsTests.SearchBox_BarItem_Odakla_FocusesInPlaceEdit;
+var
+  LKey: Word;
+  LMan: TdxBarManager;
+  LBar: TdxBar;
+  LItem: TcxBarEditItem;
+  LBox: TRadSearchBox;
+begin
+  LMan := TdxBarManager.Create(FForm);
+  LBar := LMan.AddToolBar;
+  LItem := LMan.AddItem(TcxBarEditItem) as TcxBarEditItem;
+  LItem.Width := 200;
+  LBar.ItemLinks.Add.Item := LItem;
+  LBar.Visible := True;
+  LBox := TRadSearchBox.Create(FForm);
+  LBox.Commands := FCmds;
+  LBox.BarItem := LItem;
+  FForm.Show;
+  Application.ProcessMessages;
+  Assert.IsNull(LBox.ActiveEdit, 'no in-place edit before focusing');
+  LBox.Odakla;
+  Application.ProcessMessages;
+  Assert.IsNotNull(LBox.ActiveEdit, 'Odakla opens the in-place edit of the bar item');
+  LBox.ActiveEdit.EditingText := 'kasa';
+  Assert.AreEqual('kasa', LBox.ActiveEdit.EditingText);
+  // Esc sırası: açık listeyi kapatır, sonra metni temizler (ikisinde de kutu tuşu yer, araç çubuğu
+  // düzenlemeden çıkmaz), sonra düzenlemeden çıkar. Açık kalan bar düzenlemesi form kapanırken genel bar
+  // durumunu askıda bırakır, bu yüzden test düzenlemeden çıkarak biter.
+  LKey := VK_ESCAPE;
+  LItem.OnKeyDown(LItem, LKey, []);
+  Assert.AreEqual(0, Integer(LKey), 'Esc with the list open: handled by the box');
+  Assert.AreEqual('kasa', LBox.ActiveEdit.EditingText, 'first Esc keeps the text');
+  LKey := VK_ESCAPE;
+  LItem.OnKeyDown(LItem, LKey, []);
+  Assert.AreEqual(0, Integer(LKey), 'Esc with text: handled by the box');
+  Assert.AreEqual('', LBox.ActiveEdit.EditingText, 'second Esc clears the text');
+  SendMessage(LBox.ActiveEdit.Handle, WM_KEYDOWN, VK_ESCAPE, 0);
+  Application.ProcessMessages;
+  Assert.IsNull(LBox.ActiveEdit, 'second Esc leaves the bar edit');
+  FForm.Hide;
 end;
 
 initialization

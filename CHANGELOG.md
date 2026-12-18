@@ -37,6 +37,15 @@ that break something else in the kit.
 
 - İlk `Doldur`'da bütün gruplar kapalı (önce kök gruplar ve masaüstü kökü açıktı).
 
+### Added — `TRadSearchBox.BarItem`: ribbon/araç çubuğu arama kutusu
+
+- `TRadSearchBox` artık bir `TcxBarEditItem`'a da bağlanır (`BarItem`, `Edit` ile birbirini dışlar). Ribbon sekme
+  alanındaki kontrol kabına konan `TcxButtonEdit` kendi yüksekliği ve zeminiyle oturmuyordu (ERPPlus, 2026-12-18).
+  Öğenin olayları bağlanır; metin ve konum o anki yerinde editörden (`ActiveEdit`) okunur; Enter/Esc kutuda
+  kullanıldığında araç çubuğu düzenlemeden çıkmaz. Ayrıntı: `docs/specs/rad.search.md` karar 9.
+- Test: `rad.commands.Tests` 3 yeni (bağlama/geri verme, öğe önce yok edilince, odak ve Esc sırası);
+  `RunDesktopVclTests` Win32 ve Win64 96/96.
+
 ### Changed — Breaking: `IPermission.Get` artık tahmin etmiyor
 
 - `Get(x, True)` listede olmayan her adı verilmiş sayıyordu, çünkü küme yalnız verilenleri tutar ve "reddedildi"

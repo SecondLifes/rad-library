@@ -303,13 +303,14 @@ end;
 
 - **Birim / paket:** `rad.search` (RadKon). Bu birim `TRadSearchHit`, `IRadSearchProvider`, `TRadSearchEngine` ve `TRadSearchMatch` tiplerini de dışa verir.
 - **Kurulum (DFM):**
-  1. Forma bir `TcxTextEdit` ve bir `TRadSearchBox` bırakın.
-  2. Kutunun `Edit`, `Commands` ve `Images` özelliklerini doldurun. Kod gerekmez.
+  1. Forma bir `TcxTextEdit` (ribbon ya da araç çubuğunda bir `TcxBarEditItem`) ve bir `TRadSearchBox` bırakın.
+  2. Kutunun `Edit` (ya da `BarItem`), `Commands` ve `Images` özelliklerini doldurun. Kod gerekmez.
   3. Kısayol tuşu için `SearchBox1.Odakla` çağırın. ERPPlus'ta Alt+Q kullanılır.
 
 | Yayımlanmış | Varsayılan | Ne yapar |
 |---|---|---|
 | `Edit: TcxCustomTextEdit` | nil | Kutu. Kendi olay işleyicileri korunur ve zincirlenir. |
+| `BarItem: TcxBarEditItem` | nil | Ribbon/araç çubuğundaki kutu, `Edit` yerine. Atanınca `Edit` boşalır (tersi de). |
 | `Commands: TRADCommands` | nil | Arama motoru ve sayaçlar buradan gelir. |
 | `Images` | nil | Sonuçlardaki ikonlar. |
 | `FrequentCaption` | 'Sık Kullanılanlar' | Kutu boşken açılan listenin başlığı. |
@@ -317,6 +318,8 @@ end;
 
 **Dikkat:**
 - Olaylara yalnız çalışma zamanında bağlanır; tasarım zamanında edit'e dokunmaz. `Edit := nil` ya da kutunun yok edilmesi edit'in kendi olaylarını geri verir.
+- Ribbon'da `TdxBarControlContainerItem` içine `TcxButtonEdit` koymayın: pencereli editör kendi yüksekliği ve zeminiyle sekme alanına oturmaz. `TcxBarEditItem` (`PropertiesClassName = 'TcxButtonEditProperties'`) kullanıp `BarItem`'a bağlayın. Öğenin `OnCurChange`, `OnKeyDown`, `OnEnter`, `OnExit` olayları kutuya geçer (eskileri zincirlenir); düğme olayı (`Properties.OnButtonClick`) sizde kalır, `Sender` o anki yerinde editördür.
+- `ActiveEdit` kullanıcının yazdığı editörü verir: `Edit`, ya da `BarItem` düzenlenirken onun yerinde editörü (yoksa nil).
 - Seçilen komut, tuş olayı bittikten sonra çalışır (`TThread.ForceQueue`).
 - Yeni bir kaynak `IRadSearchProvider` uygular: `Key`, `Caption`, `Search`, `Find`, `Execute`, `Invalidate`. Yetki filtresini kaynak kendisi uygular. Eklemek için `Commands.Engine.Add` kullanılır.
 - Eşleştirme Türkçe harfleri katlar (ş=s, İ/ı=i...) ve kelime başlarına, baş harflere (`yisf`) göre puanlar.

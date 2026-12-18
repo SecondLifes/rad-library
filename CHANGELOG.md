@@ -24,6 +24,19 @@ that break something else in the kit.
 
 ## [Unreleased]
 
+### Added — ağaçtaki masaüstüne sürükle-bırak
+
+- `TRadDeskMenuTree`: komut düğümü ve sayfa kısayolu ağacın masaüstü dalına bırakılınca masaüstüne kısayol olur.
+  Ağaç `OnDragOver`/`OnDragDrop`/`OnMoveTo`'yu zincirler; `OnMoveTo` cxTreeList'in bırakma sonrası düğüm
+  taşımasını iptal eder. Boş masaüstünün kökü de görünür.
+- `TRADDesktopView`: kısayol döşemesi sayfa dışına sürüklenince VCL sürüklemesine döner (`DoStartDrag`); görünüm
+  kendi döşemesini geri bırakınca yeni kısayol yapmaz.
+- `TRADCommandDragObject.CreateId` ve `IdIn(Commands)`: menü öğesi olmadan komut kimliği taşır.
+
+### Changed — menü ağacı kapalı açılır
+
+- İlk `Doldur`'da bütün gruplar kapalı (önce kök gruplar ve masaüstü kökü açıktı).
+
 ### Changed — Breaking: `IPermission.Get` artık tahmin etmiyor
 
 - `Get(x, True)` listede olmayan her adı verilmiş sayıyordu, çünkü küme yalnız verilenleri tutar ve "reddedildi"

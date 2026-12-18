@@ -192,7 +192,7 @@ bileşeni ve `TRadCommandSource`. Masaüstü komutlarını `TRADDesktopView.Comm
   Yaprak `TMenuItem.Click` ile çalışır, fare/klavye işlenişi bittikten sonra (`ForceQueue`); açılan
   form odağı ağaca geri kaptırmaz. Eylemli öğede uygulamanın `OnActionExecute` sayacı çalışır.
 - **Yeniden kurulum:** `Doldur` açık grupları ve seçili satırı başlık yoluyla korur. İlk kurulumda
-  kök gruplar açıktır.
+  bütün gruplar kapalıdır (kullanıcı kararı 2026-12-18; önce kök gruplar açıktı).
 - **Süzme:** `Suz(metin)` menü aramasının eşleştiricisini kullanır (`TRadSearchMatch`: Türkçe harf,
   baş harf). Grup adları yola sayılır: `kasa` Kasa grubunun bütün yapraklarını bırakır. Eşleşen
   yaprağın grupları açılır; boş metin süzmeden önceki açık/kapalı durumunu geri getirir.
@@ -253,7 +253,15 @@ bileşeni ve `TRadCommandSource`. Masaüstü komutlarını `TRADDesktopView.Comm
   satır satır ilk boş hücreye koyar (sabit hücreye koyup `PlaceGroup` ile diğerlerini itmek yerine); aynı komut
   ikinci kez eklenmez, var olan seçilir. Ağaç öğesi `GonderOgesi` (GeriDugmesi deseni); sayfada seçenek
   `OnSendToDesktop` atanınca görünür, ağaç atar.
-- **Testler:** `test/unit/rad.desktop.menutree.Tests.pas` (35), runner `RunMenuTreeTests`; yalnız
+- **Ağaçtaki masaüstüne sürükle-bırak (2026-12-18):** ağacın masaüstü dalı bırakma yeridir; ağaçtan ve sayfadan
+  gelen `TRADCommandDragObject` kabul edilir, `PlaceShortcut` ile konur. Sayfa döşemesi kendi sürüklemesindeyken
+  görünümün dışına çıkınca (yalnız `CanSendToDesktop`) `BeginDrag(True)` ile VCL sürüklemesine döner;
+  `DoStartDrag` `CreateId` nesnesini verir, görünüm kendi nesnesini geri kabul etmez.
+  - Doğrulandı (`cxTL.pas`): `TcxTreeListController.DragDrop` kaynak `TBaseDragControlObject`'in `Control`'ü ağacın
+    kendisiyse sürüklenen düğümleri bırakılan düğüme taşır (`DropTo` → `DoInternalMoveTo`). `OnMoveTo`'da
+    `Done := True` bunu durdurur; `DoInternalMoveTo` olayı taşımadan önce sorar.
+  - Boş masaüstünün kökü artık kaldırılmaz: bırakma yeri olmadan ilk kısayol sürüklenemezdi.
+- **Testler:** `test/unit/rad.desktop.menutree.Tests.pas` (37), runner `RunMenuTreeTests`; yalnız
   `rad.desktop` kullanır.
 
 ## Görünüm

@@ -11,6 +11,8 @@
    bunu da sayar. Ağaç menü öğelerine işaret eder ama sahiplenmez: serbest kalan öğenin düğümü
    silinir, MDI birleştirmesi gibi menü değişikliklerinden sonra Doldur yeniden çağrılır.
    Komut düğümü sürüklenebilir: TRADCommandDragObject taşır, TRADDesktopView bırakılınca kısayol yapar.
+   Ağaçtaki masaüstü dalı da bırakma yeridir: ağaçtan ya da Sayfa'dan sürüklenen komut masaüstüne kısayol olur.
+   Ağaç düğüm taşımaz (OnMoveTo); ilk kurulumda bütün gruplar kapalıdır.
    Masaustu verilirse kullanıcının masaüstü ilk kök düğüm olur (MasaustuBasligi): kutular ve klasörler
    alt düğüm, kısayol, dosya ve panolar yaprak; masaüstü değişince ağaç kendini yeniden kurar.
    Sayfa verilirse seçilen menü grubunun çocukları o görünümde döşeme olur (alt menü klasör, komut kısayol);
@@ -51,6 +53,9 @@ type
     FOldDragMode: TDragMode;
     FOldBeginDrag: TcxTreeListNodeChangingEvent;
     FOldStartDrag: TStartDragEvent;
+    FOldDragOver: TDragOverEvent;
+    FOldDragDrop: TDragDropEvent;
+    FOldMoveTo: TcxTreeListMoveToEvent;
     FDesktop: TRADDesktopView;
     FDesktopCaption: string;
     FDeskNodes: TDictionary<TcxTreeListNode, string>;
@@ -107,7 +112,6 @@ type
     function Nodes: TArray<TcxTreeListNode>;
     procedure SaveExpanded;
     procedure RestoreExpanded;
-    procedure ExpandTopLevel;
     procedure ShowAll;
     procedure ApplyView;
     procedure FocusKey(const AKey: string);
@@ -118,6 +122,12 @@ type
     procedure TreeKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
     procedure TreeBeginDrag(Sender: TcxCustomTreeList; ANode: TcxTreeListNode; var Allow: Boolean);
     procedure TreeStartDrag(Sender: TObject; var DragObject: TDragObject);
+    function DropId(Source: TObject): string;
+    function IsDeskTarget(X, Y: Integer): Boolean;
+    procedure TreeDragOver(Sender, Source: TObject; X, Y: Integer; State: TDragState; var Accept: Boolean);
+    procedure TreeDragDrop(Sender, Source: TObject; X, Y: Integer);
+    procedure TreeMoveTo(Sender: TcxCustomTreeList; AttachNode: TcxTreeListNode;
+      AttachMode: TcxTreeListNodeAttachMode; ANodes: TList; var IsCopy, Done: Boolean);
     class function KeyOf(ANode: TcxTreeListNode): string; static;
   protected
     procedure Notification(AComponent: TComponent; Operation: TOperation); override;
@@ -242,14 +252,19 @@ begin
   FOldKeyDown := FTree.OnKeyDown;
   FTree.OnDblClick := TreeDblClick;
   FTree.OnKeyDown := TreeKeyDown;
-  // Komut düğümü masaüstüne sürüklenir. Ağaç yabancı sürükleme nesnesini kendi üstüne kabul etmez
-  // (OnDragOver yok), yani düğümler ağaç içinde yer değiştirmez.
+  // Komut düğümü masaüstüne ya da ağacın masaüstü dalına sürüklenir; düğümler ağaç içinde yer değiştirmez.
   FOldDragMode := FTree.DragMode;
   FOldBeginDrag := FTree.OnBeginDragNode;
   FOldStartDrag := FTree.OnStartDrag;
+  FOldDragOver := FTree.OnDragOver;
+  FOldDragDrop := FTree.OnDragDrop;
+  FOldMoveTo := FTree.OnMoveTo;
   FTree.DragMode := dmAutomatic;
   FTree.OnBeginDragNode := TreeBeginDrag;
   FTree.OnStartDrag := TreeStartDrag;
+  FTree.OnDragOver := TreeDragOver;
+  FTree.OnDragDrop := TreeDragDrop;
+  FTree.OnMoveTo := TreeMoveTo;
   FOldFocused := FTree.OnFocusedNodeChanged;
   FTree.OnFocusedNodeChanged := TreeFocusedChanged;
   // Farenin yan tuşları WM_APPCOMMAND olarak gelir; VCL'de olayı yok.
@@ -273,6 +288,9 @@ begin
       FTree.DragMode := FOldDragMode;
       FTree.OnBeginDragNode := FOldBeginDrag;
       FTree.OnStartDrag := FOldStartDrag;
+      FTree.OnDragOver := FOldDragOver;
+      FTree.OnDragDrop := FOldDragDrop;
+      FTree.OnMoveTo := FOldMoveTo;
       FTree.OnFocusedNodeChanged := FOldFocused;
       // Bizden sonra kanca takan olduysa zinciri kırmamak için dokunulmaz.
       if TMethod(FTree.WindowProc).Data = Self then
@@ -288,6 +306,9 @@ begin
   FOldKeyDown := nil;
   FOldBeginDrag := nil;
   FOldStartDrag := nil;
+  FOldDragOver := nil;
+  FOldDragDrop := nil;
+  FOldMoveTo := nil;
   FOldFocused := nil;
   FOldTreeProc := nil;
   FFilled := False;
@@ -443,18 +464,6 @@ begin
       LNode.Expanded := FExpanded.Contains(KeyOf(LNode));
 end;
 
-procedure TRadDeskMenuTree.ExpandTopLevel;
-var
-  LNode: TcxTreeListNode;
-begin
-  LNode := FTree.Root.getFirstChild;
-  while Assigned(LNode) do
-  begin
-    LNode.Expanded := True;
-    LNode := LNode.getNextSibling;
-  end;
-end;
-
 procedure TRadDeskMenuTree.ShowAll;
 var
   LNode: TcxTreeListNode;
@@ -525,9 +534,8 @@ begin
     FTree.FullExpand;
   end
   else if FFilled then
-    RestoreExpanded
-  else
-    ExpandTopLevel;
+    RestoreExpanded;
+  // İlk kurulumda hepsi kapalı: yeni düğüm kapalı doğar.
 end;
 
 procedure TRadDeskMenuTree.FocusKey(const AKey: string);
@@ -592,6 +600,52 @@ begin
   Allow := CanDrag(ANode);
   if Allow and Assigned(FOldBeginDrag) then
     FOldBeginDrag(Sender, ANode, Allow);
+end;
+
+function TRadDeskMenuTree.DropId(Source: TObject): string;
+begin
+  Result := '';
+  if (Source is TRADCommandDragObject) and Assigned(FDesktop) and not FDesktop.Locked then
+    Result := TRADCommandDragObject(Source).IdIn(FDesktop.Commands);
+end;
+
+function TRadDeskMenuTree.IsDeskTarget(X, Y: Integer): Boolean;
+var
+  LNode: TcxTreeListNode;
+begin
+  LNode := FTree.GetNodeAt(X, Y);
+  Result := Assigned(LNode) and FDeskNodes.ContainsKey(LNode);
+end;
+
+procedure TRadDeskMenuTree.TreeDragOver(Sender, Source: TObject; X, Y: Integer; State: TDragState;
+  var Accept: Boolean);
+begin
+  Accept := (DropId(Source) <> '') and IsDeskTarget(X, Y);
+  if not Accept and Assigned(FOldDragOver) then
+  begin
+    Accept := True;
+    FOldDragOver(Sender, Source, X, Y, State, Accept);
+  end;
+end;
+
+procedure TRadDeskMenuTree.TreeDragDrop(Sender, Source: TObject; X, Y: Integer);
+var
+  LId: string;
+begin
+  LId := DropId(Source);
+  if (LId <> '') and IsDeskTarget(X, Y) then
+    FDesktop.PlaceShortcut(LId)
+  else if Assigned(FOldDragDrop) then
+    FOldDragDrop(Sender, Source, X, Y);
+end;
+
+// Ağaç menüyü gösterir: bırakma sonrası cxTreeList'in düğüm taşıması hep iptal.
+procedure TRadDeskMenuTree.TreeMoveTo(Sender: TcxCustomTreeList; AttachNode: TcxTreeListNode;
+  AttachMode: TcxTreeListNodeAttachMode; ANodes: TList; var IsCopy, Done: Boolean);
+begin
+  if Assigned(FOldMoveTo) then
+    FOldMoveTo(Sender, AttachNode, AttachMode, ANodes, IsCopy, Done);
+  Done := True;
 end;
 
 procedure TRadDeskMenuTree.TreeStartDrag(Sender: TObject; var DragObject: TDragObject);
@@ -681,8 +735,6 @@ begin
 end;
 
 procedure TRadDeskMenuTree.SetDesktop(AValue: TRADDesktopView);
-var
-  LRoot: TcxTreeListNode;
 begin
   if AValue = FDesktop then
     Exit;
@@ -699,13 +751,8 @@ begin
     FDesktop.AddLayoutListener(DesktopChanged);
     FDesktop.OnBack := BackClick;
   end;
-  if not FFilled or (csDestroying in ComponentState) then
-    Exit;
-  Doldur;
-  // Doldur açık düğümleri önceki ağaçtan geri getirir; yeni bağlanan masaüstü orada yoktu, açık başlasın.
-  LRoot := FTree.Root.getFirstChild;
-  if Assigned(LRoot) and FDeskNodes.ContainsKey(LRoot) then
-    LRoot.Expanded := True;
+  if FFilled and not (csDestroying in ComponentState) then
+    Doldur;
 end;
 
 procedure TRadDeskMenuTree.SetPage(AValue: TRADDesktopView);
@@ -1194,8 +1241,7 @@ begin
       if LNode.Count = 0 then
         DropDeskNode(LNode);
     end;
-  if LRoot.Count = 0 then
-    DropDeskNode(LRoot);
+  // Boş masaüstünün kökü de kalır: ağaçtan masaüstüne sürüklemenin bırakma yeri odur.
 end;
 
 procedure TRadDeskMenuTree.AddDeskItems(AParent: TcxTreeListNode; AGroup: TRadDeskGroup);

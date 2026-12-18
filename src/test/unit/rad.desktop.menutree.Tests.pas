@@ -48,6 +48,7 @@ type
     function Bul(const ACaption: string): TcxTreeListNode;
     function Kokler: string;
     function MasaustuGrubu(const ATarget: string): TRadDeskGroup;
+    function Nokta(ANode: TcxTreeListNode): TPoint;
   public
     [Setup]
     procedure Setup;
@@ -56,7 +57,7 @@ type
     [Test]
     procedure Doldur_GizliAyiracVeBosGrupAtlanir;
     [Test]
-    procedure Doldur_IlkSeferdeKokGruplarAcik;
+    procedure Doldur_IlkSeferdeHepsiKapali;
     [Test]
     procedure Suz_BasHarfVeTurkceHarf;
     [Test]
@@ -123,6 +124,10 @@ type
     procedure Gonder_AgactanBosHucreye;
     [Test]
     procedure Gonder_SayfaKisayolundan;
+    [Test]
+    procedure Birak_AgactanMasaustuDalina;
+    [Test]
+    procedure Birak_SayfaDosemesiDisariSuruklenir;
   end;
 
 implementation
@@ -134,6 +139,9 @@ uses
   System.SysUtils,
   System.IOUtils,
   dxCore;
+
+type
+  TGorunumErisim = class(TRADDesktopView);
 
 { TMenuTreeTests }
 
@@ -261,12 +269,6 @@ begin
   Assert.IsFalse(Bul('Ayarlar').Enabled, 'pasif öğe pasif düğüm');
 end;
 
-procedure TMenuTreeTests.Doldur_IlkSeferdeKokGruplarAcik;
-begin
-  Assert.IsTrue(Bul('Finans').Expanded);
-  Assert.IsFalse(Bul('Tanımlar').Expanded);
-end;
-
 procedure TMenuTreeTests.Suz_BasHarfVeTurkceHarf;
 begin
   FAgac.Suz('YISF');
@@ -289,6 +291,7 @@ end;
 
 procedure TMenuTreeTests.Suz_BosMetinAcikGruplariGeriGetirir;
 begin
+  Bul('Finans').Expanded := True;
   FAgac.Suz('kasa');
   Assert.IsTrue(Bul('Tanımlar').Expanded);
   FAgac.Suz('  ');
@@ -383,7 +386,7 @@ begin
   // Tek başına kısayol doğrudan kökte, kutu klasör olur; yalnız widget'lı klasör görünmez.
   Assert.AreEqual('Yurt İçi Satış Faturası,Hızlı', Cocuklar(Bul('ERP Plus')));
   Assert.AreEqual('Kasa Kartı', Cocuklar(Bul('Hızlı')));
-  Assert.IsTrue(Bul('ERP Plus').Expanded, 'ilk kurulumda kök açık');
+  Assert.IsFalse(Bul('ERP Plus').Expanded, 'ilk kurulumda kök de kapalı');
 end;
 
 procedure TMenuTreeTests.Masaustu_YetkisizKisayolVeBosGrupGorunmez;
@@ -816,6 +819,111 @@ begin
   Assert.IsFalse(FSayfa.CanSendToDesktop(Doseme('miTanim')), 'klasör döşemesi gönderilmez');
   FAgac.Sayfa := nil;
   Assert.IsFalse(Assigned(FSayfa.OnSendToDesktop));
+end;
+
+function TMenuTreeTests.Nokta(ANode: TcxTreeListNode): TPoint;
+begin
+  FTree.SetBounds(0, 0, 300, 600);
+  FTree.HandleNeeded; // görünüm bilgisi pencere olmadan hesaplanmaz
+  ANode.MakeVisible;
+  Result := ANode.DisplayRect(False).CenterPoint;
+  Assert.AreSame(ANode, FTree.GetNodeAt(Result.X, Result.Y),
+    Format('%s düğümü %d,%d noktasında (%s)', [ANode.Texts[0], Result.X, Result.Y,
+    BoolToStr(FTree.HandleAllocated, True)]));
+end;
+
+procedure TMenuTreeTests.Doldur_IlkSeferdeHepsiKapali;
+var
+  LNode: TcxTreeListNode;
+begin
+  MasaustuKur;
+  LNode := FTree.Root.getFirstChild;
+  while Assigned(LNode) do
+  begin
+    Assert.IsFalse(LNode.Expanded, LNode.Texts[0] + ' kapalı başlar');
+    LNode := LNode.GetNext;
+  end;
+  Bul('Finans').Expanded := True;
+  FAgac.Doldur;
+  Assert.IsTrue(Bul('Finans').Expanded, 'yeniden doldurunca kullanıcının açtığı kalır');
+end;
+
+procedure TMenuTreeTests.Birak_AgactanMasaustuDalina;
+var
+  LDrag: TRADCommandDragObject;
+  LCari: TcxTreeListNode;
+  P: TPoint;
+  LKabul, LKopya, LBitti: Boolean;
+begin
+  MasaustuKur;
+  FAgac.ItemOf(Bul('Cari Kartı')).Name := 'miCari';
+  LCari := Bul('Cari Kartı');
+  LDrag := FAgac.DragObjectOf(LCari);
+  try
+    P := Nokta(Bul('Finans'));
+    FTree.OnDragOver(FTree, LDrag, P.X, P.Y, dsDragMove, LKabul);
+    Assert.IsFalse(LKabul, 'menü grubuna bırakılmaz');
+    P := Nokta(Bul('ERP Plus'));
+    FTree.OnDragOver(FTree, LDrag, P.X, P.Y, dsDragMove, LKabul);
+    Assert.IsTrue(LKabul, 'masaüstü kökü bırakma yeri');
+    FTree.OnDragDrop(FTree, LDrag, P.X, P.Y);
+  finally
+    LDrag.Free;
+  end;
+  Assert.IsNotNull(MasaustuGrubu('menu:miCari'), 'kısayol masaüstüne kondu');
+  // cxTreeList bırakmadan sonra sürüklenen düğümleri taşır (Controller.DragDrop); OnMoveTo bunu iptal eder.
+  LKopya := False;
+  LBitti := False;
+  FTree.OnMoveTo(FTree, Bul('ERP Plus'), tlamAddChild, nil, LKopya, LBitti);
+  Assert.IsTrue(LBitti, 'ağaç düğüm taşımaz');
+  Assert.AreEqual('Tanımlar', LCari.Parent.Texts[0]);
+  CheckSynchronize;
+  Assert.IsTrue(Pos('Cari Kartı', Cocuklar(Bul('ERP Plus'))) > 0, 'ağaçtaki masaüstü dalı yenilenir');
+end;
+
+procedure TMenuTreeTests.Birak_SayfaDosemesiDisariSuruklenir;
+var
+  LDrag: TRADCommandDragObject;
+  P: TPoint;
+  X, Y: Integer;
+  LKabul: Boolean;
+begin
+  SayfaKur;
+  Bul('Tanımlar').Focused := True;
+  // Kendi döşemesi geri bırakılırsa yeni kısayol olmaz.
+  LDrag := TRADCommandDragObject.CreateId(FSayfa, 'menu:miCari');
+  try
+    TGorunumErisim(FSayfa).DragOver(LDrag, 10, 10, dsDragMove, LKabul);
+    Assert.IsFalse(LKabul);
+    P := Nokta(Bul('ERP Plus'));
+    FTree.OnDragOver(FTree, LDrag, P.X, P.Y, dsDragMove, LKabul);
+    Assert.IsTrue(LKabul, 'sayfa döşemesi ağaçtaki masaüstüne bırakılır');
+    FTree.OnDragDrop(FTree, LDrag, P.X, P.Y);
+  finally
+    LDrag.Free;
+  end;
+  Assert.IsNotNull(MasaustuGrubu('menu:miCari'));
+  // Görünümden çıkan sürükleme VCL sürüklemesine döner. Basış odak ister: form görünür olmalı.
+  FForm.Show;
+  Y := 0;
+  while (FSayfa.Hint = '') and (Y < 300) do
+  begin
+    X := 0;
+    while (FSayfa.Hint = '') and (X < 400) do
+    begin
+      FSayfa.Perform(WM_MOUSEMOVE, 0, MakeLParam(X, Y));
+      Inc(X, 8);
+    end;
+    Inc(Y, 8);
+  end;
+  Dec(X, 8);
+  Dec(Y, 8);
+  FSayfa.Perform(WM_LBUTTONDOWN, MK_LBUTTON, MakeLParam(X, Y));
+  FSayfa.Perform(WM_MOUSEMOVE, MK_LBUTTON, MakeLParam(X + 20, Y));
+  Assert.IsFalse(FSayfa.Dragging, 'içeride kendi taşımasıdır');
+  FSayfa.Perform(WM_MOUSEMOVE, MK_LBUTTON, MakeLParam(FSayfa.Width + 20, Y));
+  Assert.IsTrue(FSayfa.Dragging, 'dışarı çıkınca VCL sürüklemesi');
+  CancelDrag;
 end;
 
 initialization

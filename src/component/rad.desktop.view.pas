@@ -178,6 +178,7 @@ type
     FOnOpenPage: TRadDeskItemEvent;
     FOnBack: TNotifyEvent;
     FOnSendToDesktop: TRadDeskItemEvent;
+    FDragOutId: string;
     FPageKey: string;
     FPageBase: TRadDeskLayout;
     FOnConfirm: TRadDeskConfirmEvent;
@@ -187,6 +188,7 @@ type
     procedure MergePage;
     procedure SavePage;
     function FreeCell(const ASize: TPoint): TPoint;
+    function DragOut(X, Y: Integer): Boolean;
     procedure FreeViewObjects;
     function Back: Boolean;
     function BackKey(AKey: Word; AShift: TShiftState): Boolean;
@@ -364,6 +366,7 @@ type
     /// <summary>A dropped menu item becomes a shortcut: in the group or folder under the point, else on
     /// the desktop itself.</summary>
     procedure DragDrop(Source: TObject; X, Y: Integer); override;
+    procedure DoStartDrag(var DragObject: TDragObject); override;
     /// <summary>Command id of a drag source the view takes; '' when it is not one or the view is Locked.</summary>
     function DroppedCommand(Source: TObject): string;
     /// <summary>Grid cell under a client point (scroll included).</summary>
@@ -2504,9 +2507,11 @@ end;
 function TRADDesktopView.DroppedCommand(Source: TObject): string;
 begin
   Result := '';
-  if FLocked or not Assigned(FCommands) or not (Source is TRADCommandDragObject) then
+  // A tile dragged out and back in is not a new shortcut.
+  if FLocked or not Assigned(FCommands) or not (Source is TRADCommandDragObject) or
+    (TRADCommandDragObject(Source).Control = Self) then
     Exit;
-  Result := FCommands.IdOf(TRADCommandDragObject(Source).Item);
+  Result := TRADCommandDragObject(Source).IdIn(FCommands);
 end;
 
 procedure TRADDesktopView.DragOver(Source: TObject; X, Y: Integer; State: TDragState; var Accept: Boolean);
@@ -2728,6 +2733,8 @@ begin
   if FPressed and (FDragMode = dmNone) and not FLocked and ((Abs(X - FPressPoint.X) > Mouse.DragThreshold) or
     (Abs(Y - FPressPoint.Y) > Mouse.DragThreshold)) then
     StartDrag;
+  if DragOut(X, Y) then
+    Exit;
   if FDragMode = dmLasso then
     UpdateLasso(Point(X, Y))
   else if FDragMode <> dmNone then
@@ -2770,6 +2777,26 @@ begin
   finally
     EndDrag;
   end;
+end;
+
+// A tile that can go to the desktop leaves the view as a VCL drag, so the menu tree's desktop node takes it.
+function TRADDesktopView.DragOut(X, Y: Integer): Boolean;
+begin
+  Result := (FDragMode = dmItem) and not ClientRect.Contains(Point(X, Y)) and CanSendToDesktop(FPress.Item);
+  if not Result then
+    Exit;
+  FDragOutId := FPress.Item.Target;
+  FPressed := False;
+  EndDrag;
+  BeginDrag(True);
+end;
+
+procedure TRADDesktopView.DoStartDrag(var DragObject: TDragObject);
+begin
+  inherited DoStartDrag(DragObject);
+  if not Assigned(DragObject) and (FDragOutId <> '') then
+    DragObject := TRADCommandDragObject.CreateId(Self, FDragOutId);
+  FDragOutId := '';
 end;
 
 procedure TRADDesktopView.EndDrag;

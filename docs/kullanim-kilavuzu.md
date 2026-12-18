@@ -70,7 +70,7 @@ end;
   - Sayaç değişince `OnUsageChange` tetiklenir; saklamayı orada yapın.
   - Sayacın anahtarı `TRADCommands.UsageKey(Id)` = `'cmd|' + Id`.
   - Uygulama her çalıştırmayı zaten kendisi sayıyorsa (`Application.OnActionExecute`), `CountUsage := False` yapın.
-- **Menü öğesinin kimliği:** `IdOf(MenuItem)` kaynaklardaki bir menünün komut öğesi için `'menu:ÖğeAdı'` döner. Grup, adsız öğe ya da kaynak olmayan menünün öğesi için `''` döner. Sürükleme nesnesi `TRADCommandDragObject` (`Item: TMenuItem`) menü ağacından masaüstüne bunu taşır.
+- **Menü öğesinin kimliği:** `IdOf(MenuItem)` kaynaklardaki bir menünün komut öğesi için `'menu:ÖğeAdı'` döner. Grup, adsız öğe ya da kaynak olmayan menünün öğesi için `''` döner. Sürükleme nesnesi `TRADCommandDragObject` menü ağacından masaüstüne bunu taşır: `Create(Kontrol, MenuItem)` ya da `CreateId(Kontrol, Kimlik)`; alan taraf `IdIn(Commands)` ile kimliği alır (`CreateId`'de `Item` nil).
 - **Yenileme:** Menü, yetki ya da şirket değişince `Invalidate` çağırın. Arama dizini sıfırlanır ve bağlı masaüstü yeniden çizilir.
 
 | Üye | Ne yapar |
@@ -122,16 +122,22 @@ Desktop1.RegisterWidget(TRadDeskFuncWidget.Create('ciro', 'Günlük ciro', dsWid
   - `Suz(Metin)` filtreler.
   - Çift tıklama ya da Enter, menü öğesinin `Click`'ini çalıştırır. Tek tıklama yalnız grubu açıp kapatır.
   - Adı olan, etkin bir komut düğümü masaüstüne sürüklenebilir. Bırakılan yer bir kutu ya da klasörse kısayol oraya eklenir, boş yerse tek başına bir kısayol olur. Grup düğümü sürüklenmez; düğümler ağaç içinde yer değiştirmez.
-  - `Bagla` ağacın `DragMode`'unu `dmAutomatic` yapar ve `OnBeginDragNode`/`OnStartDrag`'ı zincirler; `Coz` hepsini geri verir.
+  - **Ağaçtaki masaüstüne bırakma:** komut düğümü ya da `Sayfa`'daki bir kısayol (görünümden dışarı sürüklenince)
+    ağacın masaüstü dalına (kök ya da altındaki herhangi bir düğüm) bırakılabilir; kısayol masaüstünde ilk boş
+    hücreye konur (`PlaceShortcut`, zaten varsa eklenmez). Menü düğümüne bırakılmaz. Masaüstü boşken de kök görünür.
+  - `Bagla` ağacın `DragMode`'unu `dmAutomatic` yapar ve `OnBeginDragNode`/`OnStartDrag`/`OnDragOver`/`OnDragDrop`/
+    `OnMoveTo`'yu zincirler; `Coz` hepsini geri verir. `OnMoveTo` her zaman `Done := True` yapar: cxTreeList
+    bırakmadan sonra düğümleri taşımasın.
   - Kısayolun kimliği, görünümün `Commands`'ı üzerinden alınır. Ağacın menüsü `Commands.Sources`'ta değilse bırakma kabul edilmez.
   - **Masaüstü ağaçta:** `MenuAgaci(...).Masaustu := DesktopView1;` ve `MasaustuBasligi := 'ERP Plus';` (boşsa
     `Application.Title`). Masaüstü ilk kök düğüm olur. Kutular ve klasörler alt düğüm; kısayol, dosya ve pano
     yaprak. Sıra ekrandaki yerdir: satır, sonra sütun. Widget, eksik ya da yetkisiz kısayol ve içi boş kalan grup
-    görünmez; hiçbir şey kalmazsa kök de görünmez.
+    görünmez; kök boş masaüstünde de görünür (bırakma yeri).
   - Masaüstü düğümü çift tıklama/Enter ile görünümün `ExecuteItem`'ı üzerinden çalışır (yetki ve `OnExecute`
-    dahil). Sürüklenmez; ağaca bırakma da yoktur, kısayol masaüstüne bırakılarak eklenir.
+    dahil). Sürüklenmez.
   - Masaüstü değişince ve `LoadState`'te ağaç kendini yeniden kurar (`AddLayoutListener`, sıraya alınarak).
     Başlığı değiştirdikten sonra `Doldur` çağırın.
+  - İlk `Doldur`'da bütün gruplar kapalıdır; sonraki `Doldur`'lar kullanıcının açtıklarını korur.
   - **Tuzak:** aynı adlı iki klasörün açık/kapalı durumu birlikte hatırlanır (anahtar başlık yoludur).
   - **Menü sayfaları:** forma masaüstünün yanına (aynı `Parent`) ikinci bir `TRADDesktopView` koyun, `Commands`'ını
     verin ve `MenuAgaci(...).Sayfa := DesktopView2;` yapın. Ağaçta grup seçilince çocukları bu görünümde döşeme olur:

@@ -100,13 +100,18 @@ type
     property Items[AIndex: Integer]: TRADCommandSourceItem read GetItem; default;
   end;
 
-  /// <summary>A menu item dragged out of a control (the menu tree). TRADDesktopView turns it into a
-  /// shortcut through TRADCommands.IdOf. The VCL frees it when the drag ends.</summary>
+  /// <summary>A command dragged out of a control: a menu item (the menu tree) or a command id (a tile of a
+  /// menu page). TRADDesktopView and the menu tree turn it into a shortcut. The VCL frees it when the drag ends.</summary>
   TRADCommandDragObject = class(TDragControlObjectEx)
   private
     FItem: TMenuItem;
+    FId: string;
   public
     constructor Create(AControl: TControl; AItem: TMenuItem); reintroduce;
+    constructor CreateId(AControl: TControl; const AId: string);
+    /// <summary>The command id: the given one, else ACommands.IdOf(Item); '' when neither resolves.</summary>
+    function IdIn(ACommands: TRADCommands): string;
+    /// <summary>nil when created with CreateId.</summary>
     property Item: TMenuItem read FItem;
   end;
 
@@ -412,6 +417,19 @@ constructor TRADCommandDragObject.Create(AControl: TControl; AItem: TMenuItem);
 begin
   inherited Create(AControl);
   FItem := AItem;
+end;
+
+constructor TRADCommandDragObject.CreateId(AControl: TControl; const AId: string);
+begin
+  inherited Create(AControl);
+  FId := AId;
+end;
+
+function TRADCommandDragObject.IdIn(ACommands: TRADCommands): string;
+begin
+  Result := FId;
+  if (Result = '') and Assigned(ACommands) then
+    Result := ACommands.IdOf(FItem);
 end;
 
 { TRADCommandSourceItem }

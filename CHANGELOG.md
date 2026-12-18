@@ -24,6 +24,14 @@ that break something else in the kit.
 
 ## [Unreleased]
 
+### Fixed — pencere kancası kendi yok edilişinden sonra alanına dokunuyordu
+
+- `TWinControlHook.OncekiYordam` (Help.vcl): eski pencere yordamını çağırır, çağrı sürerken kanca yok edildiyse
+  False döner (`Destroy` yığındaki çağrı çerçevelerine bildirir, iç içe mesajlar dahil). `TRadFormTabLink.DoWndProc`
+  ve `TFormEventBridge.DoWndProc` bunu kullanır: form `CM_RELEASE`'te kendini ve sahibi olduğu kancayı serbest
+  bırakınca artık `FTabs`/`FControl` okunmuyor. Önce serbest belleği okuyordu; bellek işletim sistemine dönmüşse
+  erişim ihlali (ERPPlus YAP-169; test ERPPlus `formtabs.kanca.Tests`).
+
 ### Added — ağaçtaki masaüstüne sürükle-bırak
 
 - `TRadDeskMenuTree`: komut düğümü ve sayfa kısayolu ağacın masaüstü dalına bırakılınca masaüstüne kısayol olur.

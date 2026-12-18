@@ -177,7 +177,10 @@ end;
 
 procedure TRadFormTabLink.DoWndProc(var Msg: TMessage);
 begin
-  inherited DoWndProc(Msg);
+  { Form bu mesajda kendini serbest birakabilir (CM_RELEASE); baglanti da onunla gider ve alanlarina
+    dokunulmaz (YAP-169). }
+  if not OncekiYordam(Msg) then
+    Exit;
   if (FTabs = nil) or not FAttached then
     Exit;
   case Msg.Msg of

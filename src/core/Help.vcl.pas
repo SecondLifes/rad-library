@@ -108,12 +108,23 @@ type
   end;
 
   TWinControlHook = class(TComponent)
+  private type
+    // Eski yordam çağrısı sürerken kanca yok edilirse Destroy bu çerçevelere haber verir (iç içe mesajlar zincirlenir).
+    PCagriCercevesi = ^TCagriCercevesi;
+    TCagriCercevesi = record
+      Canli: Boolean;
+      Onceki: PCagriCercevesi;
+    end;
   private
     FControl: TWinControl;
     FOldProc: TWndMethod;
+    FCerceve: PCagriCercevesi;
   protected
     procedure Notification(AComponent: TComponent; Operation: TOperation); override;
     procedure DoWndProc(var Msg: TMessage); virtual;
+    /// <summary>Eski pencere yordamını çağırır. False: kanca bu çağrı sırasında yok edildi (ör. CM_RELEASE formu,
+    /// form da sahibi olduğu kancayı serbest bıraktı); çağıran Self'in hiçbir alanına dokunmadan çıkmalı.</summary>
+    function OncekiYordam(var Msg: TMessage): Boolean;
   public
     constructor Create(AControl: TWinControl); reintroduce;
     destructor Destroy; override;
@@ -1213,10 +1224,9 @@ end;
 
  procedure TFormEventBridge.DoWndProc(var Message: TMessage);
 begin
-  { FOldProc kontrolu ACIK olmali: Assigned testi yorumda birakilmisti ve
-    hook takilamadigi her durumda burada nil cagrilirdi. }
-  if Assigned(FOldProc) then
-    FOldProc(Message);
+  { Kopru bu mesajda yok edildiyse (CM_RELEASE) alanlarina dokunulmaz (YAP-169). }
+  if not OncekiYordam(Message) then
+    Exit;
 
   { GlobalFormFactory initialization'da YARATILMIYOR (asagida yorumda) ve
     hicbir yerde otomatik kurulmuyor. Nil kontrolu olmadan her mesajda
@@ -1433,7 +1443,15 @@ begin
 end;
 
 destructor TWinControlHook.Destroy;
+var
+  LCerceve: PCagriCercevesi;
 begin
+  LCerceve := FCerceve;
+  while LCerceve <> nil do
+  begin
+    LCerceve.Canli := False;
+    LCerceve := LCerceve.Onceki;
+  end;
   if Assigned(FControl) then
   begin
     FControl.WindowProc := FOldProc;
@@ -1444,10 +1462,28 @@ end;
 
 procedure TWinControlHook.DoWndProc(var Msg: TMessage);
 begin
+  OncekiYordam(Msg);
+end;
+
+function TWinControlHook.OncekiYordam(var Msg: TMessage): Boolean;
+var
+  LCerceve: TCagriCercevesi;
+begin
   { Destroy sirasinda WindowProc geri verilmeden bir mesaj gelirse, ya da
     hook hic takilamadiysa FOldProc nil olur. }
-  if Assigned(FOldProc) then
+  if not Assigned(FOldProc) then
+    Exit(True);
+  LCerceve.Canli := True;
+  LCerceve.Onceki := FCerceve;
+  FCerceve := @LCerceve;
+  try
     FOldProc(Msg);
+  finally
+    // Kanca yok edildiyse Self serbest: alanina yazilmaz (YAP-169).
+    if LCerceve.Canli then
+      FCerceve := LCerceve.Onceki;
+  end;
+  Result := LCerceve.Canli;
 end;
 
 procedure TWinControlHook.Notification(AComponent: TComponent; Operation: TOperation);

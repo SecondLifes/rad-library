@@ -83,6 +83,7 @@ type
     [TearDown] procedure TearDown; override;
     [Test] procedure LoadDefaults_CreatesOnlyMissing;
     [Test] procedure LoadDefaults_ParsesAtSeparator;
+    [Test] procedure LoadDefaults_AnahtarVerilinceYalnizOnu;
     [Test] procedure Report_List;
     [Test] procedure Export_FileNameFromTemplate;
     [Test] procedure Export_EventsInOrderAndCancel;
@@ -750,6 +751,20 @@ begin
   Assert.AreEqual(2, Length(L));
   Assert.AreEqual(RadReportDefaultDesign, L[0].Design, 'anahtar küçük harfe iner, varsayılan önce');
   Assert.AreEqual('Kasa Özeti', L[1].Design);
+end;
+
+procedure TRadReportsApiTests.LoadDefaults_AnahtarVerilinceYalnizOnu;
+var
+  LFolder: string;
+begin
+  if Skip then Exit;
+  LFolder := TPath.Combine(FTemp, 'tek_anahtar');
+  TDirectory.CreateDirectory(LFolder);
+  TFile.WriteAllBytes(TPath.Combine(LFolder, 'zz.a.fr3'), TemplateBytes);
+  TFile.WriteAllBytes(TPath.Combine(LFolder, 'zz.a@Ozet.fr3'), TemplateBytes);
+  TFile.WriteAllBytes(TPath.Combine(LFolder, 'zz.b.fr3'), TemplateBytes);
+  Assert.AreEqual(2, FReports.LoadDefaults(LFolder, 'ZZ.A'), 'büyük/küçük harf ayrımı yok, iki tasarım');
+  Assert.AreEqual(0, Length(FReports.Report('zz.b').List), 'başka anahtara dokunulmadı');
 end;
 
 procedure TRadReportsApiTests.Report_List;

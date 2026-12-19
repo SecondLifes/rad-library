@@ -192,8 +192,10 @@ type
     procedure Unshare(const AName: string);
     /// <summary>Klasördeki *.fr3 dosyalarından YALNIZ eksik tasarımları oluşturur. Dosya adı '<anahtar>.fr3' ya da
     /// '<anahtar>@<tasarım>.fr3' (tasarım verilmezse 'Varsayılan'). Var olana dokunmaz, otomatik çağrılmaz.
+    /// AKey verilirse yalnız o anahtarın dosyaları okunur (ilk kullanımda tek raporun varsayılanını yüklemek için:
+    /// bütün klasörü yüklemek, kullanıcının sildiği başka raporları geri getirirdi).
     /// Oluşturulan sayıyı döndürür.</summary>
-    function LoadDefaults(const AFolder: string): Integer;
+    function LoadDefaults(const AFolder: string; const AKey: string = ''): Integer;
     /// <summary>SMTP ayarları; parola yalnız bellekte durur, hiçbir yere yazılmaz.</summary>
     procedure SetupMail(const AHost: string; APort: Integer; const AUser, APassword, AFromAddress, AFromName: string);
     /// <summary>Bulut taşıyıcısının yayımlanmış özellikleri (dropbox, onedrive, boxcom, googledrive, gmail, yandexdisk,
@@ -474,7 +476,7 @@ type
     function Report(const AKey: string; const ADesign: string = ''): IRadReport;
     procedure Shared(ADataSet: TDataSet; const AName: string = '');
     procedure Unshare(const AName: string);
-    function LoadDefaults(const AFolder: string): Integer;
+    function LoadDefaults(const AFolder: string; const AKey: string = ''): Integer;
     procedure SetupMail(const AHost: string; APort: Integer; const AUser, APassword, AFromAddress, AFromName: string);
     procedure SetupCloud(const AProvider: string; const AProps: TArray<TPair<string, string>>);
     function GetLocalFolder: string;
@@ -1485,7 +1487,7 @@ begin
   FShared.Remove(AName);
 end;
 
-function TRadReportsService.LoadDefaults(const AFolder: string): Integer;
+function TRadReportsService.LoadDefaults(const AFolder: string; const AKey: string): Integer;
 var
   LFile, LBase, LKey, LDesign: string;
   LAt: Integer;
@@ -1509,7 +1511,8 @@ begin
       LKey := LowerCase(LBase);
       LDesign := RadReportDefaultDesign;
     end;
-    if (LKey = '') or (LDesign = '') or FRepo.Find(LKey, LDesign, LInfo) then
+    if (LKey = '') or (LDesign = '') or ((AKey <> '') and not SameText(LKey, AKey)) or
+      FRepo.Find(LKey, LDesign, LInfo) then
       Continue;
     LInfo := Default(TRadReportInfo);
     LInfo.Key := LKey;

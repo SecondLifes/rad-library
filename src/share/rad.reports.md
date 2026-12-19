@@ -21,6 +21,7 @@ Reports.Report('kasa.liste').Data(qry).Param('baslik', 'Kasa').FileName('kasa-{K
 Reports.Report('kasa.liste').Data(qry).AddToMenu(mnuRaporlar);        // formun sağ tık menüsüne
 Reports.Shared(qrySirket, 'sirket');                                  // her rapora giren sabit veri kümesi
 Reports.LoadDefaults('..\asset\rapor');                               // yalnız eksik tasarımları oluşturur (elle)
+Reports.LoadDefaults('..\asset\rapor', 'kasa.liste');                 // yalnız o anahtarın dosyaları (ilk kullanımda)
 ```
 
 - **İş nesnesi** (`Report(...)` her çağrıda yenisini verir): `Data`, `Param`, `FileName`, `OnFileName/OnBeforeExport/OnAfterExport`;

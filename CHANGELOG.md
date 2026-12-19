@@ -24,6 +24,12 @@ that break something else in the kit.
 
 ## [Unreleased]
 
+### Added — RadReports tek anahtarlık varsayılan
+
+- `IRadReports.LoadDefaults(klasör, anahtar)`: ikinci parametre verilince yalnız o anahtarın dosyaları (`<anahtar>.fr3`, `<anahtar>@<tasarım>.fr3`) yüklenir; boşsa eskisi gibi klasörün tamamı. ERPPlus ilk basışta yalnız o raporun varsayılanını yükler (`mdERP.Rapor`). Test: `LoadDefaults_AnahtarVerilinceYalnizOnu`.
+- `.agents/skills/fastreport-vcl/references/pitfalls.md` 11. madde: bantta `DataSet=""` bandı adı boş ilk köprüye bağlar (üç kopya aynı).
+
+
 ### Changed — FastReport VCL skill
 
 - Eklendi: `.agents/skills/fastreport-vcl/references/api.md`, `references/pitfalls.md`, `references/radreports.md`. FastReport VCL skill'i (`.agents/skills/fastreport-vcl/`) kurulu 2027.1.0 kaynağından yeniden yazıldı: kısa `SKILL.md` + `references/api.md` (kaynakta okunan üyeler, varsayılanlar), `references/pitfalls.md` (köprü önce şablon sonra, BCD → `Double`, sessiz çalıştırma, tasarımcı globali, script yetkisi), `references/radreports.md` (rad-library RadReports özeti). Eski sürümdeki FireDAC örneği ve kaldırılmış katman modeli çıkarıldı. Üç kopya aynı (ERPPlus, rad-library, delphi-library-expert; yalnız giriş paragrafı farklı).

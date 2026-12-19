@@ -161,6 +161,13 @@ type
     class function EditGetValue(AEdit: TcxCustomEdit): Variant; static;
     /// <summary>_EditGetValue degerini editore yazar; JSON'dan metin donen tarihi (yyyy-mm-dd...) TDate'e cevirir.</summary>
     class procedure EditSetValue(AEdit: TcxCustomEdit; const AValue: Variant); static;
+    /// <summary>AOwner'ın (ve sahip olduğu frame'lerin) TreeList / VerticalGrid gibi denetimlerinde yerleşik
+    /// navigator'ın fare izlemesini bitirir. Formun yok edilmesinden önce çağrılır (BeforeDestruction).
+    /// Neden: DevExpress 26.2.3 TcxCustomNavigatorSiteViewInfo fare üstünden geçince BeginMouseTracking ile izlemeye
+    /// girer, yok edilirken EndMouseTracking çağırmaz (cxInplaceContainer); fare navigator'ın üstündeyken form
+    /// kapanırsa izleme zamanlayıcısı serbest bırakılmış nesneyi çağırır (EAccessViolation, okuma 0x0000000C,
+    /// TcxNavigatorViewInfo.GetButtonCount). DevExpress düzeltince kaldırılır.</summary>
+    class procedure ReleaseNavigatorTracking(AOwner: TComponent); static;
 
 
   end;
@@ -239,7 +246,8 @@ var
 
 implementation
  uses
- Vcl.Forms, System.Variants, cxCheckComboBox, cxCalendar, cxGraphics, cxGeometry,cxFormats,
+ Vcl.Forms, System.Variants, cxCheckComboBox, cxCalendar, cxGraphics, cxGeometry,cxFormats, cxControls,
+ cxInplaceContainer,
 
  rad, rad.rtl,
  mormot.core.base,mormot.core.variants, mormot.core.text
@@ -633,6 +641,35 @@ begin
       AEdit.States[i] := cbsChecked
     else
       AEdit.States[i] := cbsUnchecked;
+  end;
+end;
+
+type
+  TcxEditingControlAccess = class(TcxEditingControl);
+  TcxExtEditingControlViewInfoAccess = class(TcxExtEditingControlViewInfo);
+
+class procedure TDev.ReleaseNavigatorTracking(AOwner: TComponent);
+var
+  I: Integer;
+  LInfo: TObject;
+  LSite: TcxCustomNavigatorSiteViewInfo;
+begin
+  if AOwner = nil then
+    Exit;
+  for I := 0 to AOwner.ComponentCount - 1 do
+  begin
+    if AOwner.Components[I] is TcxEditingControl then
+    begin
+      LInfo := TcxEditingControlAccess(AOwner.Components[I]).ViewInfo;
+      if LInfo is TcxExtEditingControlViewInfo then
+      begin
+        LSite := TcxExtEditingControlViewInfoAccess(LInfo).NavigatorSiteViewInfo;
+        if (LSite <> nil) and IsMouseTracking(LSite) then
+          EndMouseTracking(LSite);
+      end;
+    end;
+    if AOwner.Components[I].ComponentCount > 0 then
+      ReleaseNavigatorTracking(AOwner.Components[I]);
   end;
 end;
 

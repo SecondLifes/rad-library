@@ -19,6 +19,12 @@ type
     Stil_Password: TcxEditRepositoryTextItem;
     DefaultEditStyle: TcxDefaultEditStyleController;
     Stil_tel: TcxEditRepositoryMaskItem;
+    // Zaman damgası giriş formunda iki editördür, ikisi de aynı timestamptz alanına bağlı (ERPPlus ui-components.md
+    // 11, 14): erTarih tarihi değiştirir saati korur (SaveTime), erSaat saati değiştirir tarihi korur. erTarihSaat
+    // ikisi tek kutuda, dar yerler için.
+    erTarih: TcxEditRepositoryDateItem;
+    erSaat: TcxEditRepositoryTimeItem;
+    erTarihSaat: TcxEditRepositoryDateItem;
     stilDefault: TcxStyle;
     stilDanger: TcxStyle;
     stilPrimary: TcxStyle;

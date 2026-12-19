@@ -34,6 +34,19 @@ object dm_dev: Tdm_dev
     object Stil_tel: TcxEditRepositoryMaskItem
       Properties.EditMask = '!\(999\)999-9999;1;_'
     end
+    object erTarih: TcxEditRepositoryDateItem
+      Properties.DisplayFormat = 'dd.mm.yyyy'
+      Properties.EditFormat = 'dd.mm.yyyy'
+      Properties.ShowTime = False
+    end
+    object erSaat: TcxEditRepositoryTimeItem
+      Properties.TimeFormat = tfHourMin
+    end
+    object erTarihSaat: TcxEditRepositoryDateItem
+      Properties.DisplayFormat = 'dd.mm.yyyy hh:nn'
+      Properties.EditFormat = 'dd.mm.yyyy hh:nn'
+      Properties.Kind = ckDateTime
+    end
   end
   object StyleRepository: TcxStyleRepository
     Left = 648

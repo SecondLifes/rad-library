@@ -168,8 +168,18 @@ type
     /// kapanırsa izleme zamanlayıcısı serbest bırakılmış nesneyi çağırır (EAccessViolation, okuma 0x0000000C,
     /// TcxNavigatorViewInfo.GetButtonCount). DevExpress düzeltince kaldırılır.</summary>
     class procedure ReleaseNavigatorTracking(AOwner: TComponent); static;
-
-
+    /// <summary>APanel'i AYer'in altında açılan tek ortak popup'ta gösterir (DevExpress TdxCalloutPopup: skin ile
+    /// çizilir; dışarı tıklama, Esc ya da pencere değişince kapanır). Panel kapanınca eski Parent'ına, boyutuna ve
+    /// görünürlüğüne döner (dxCallOutPopup RestorePopupControlData, 26.2.3). Açık bir popup varsa önce o kapanır
+    /// (AKapaninca'sı çalışır). AKapaninca her kapanışta bir kez çağrılır. ERPPlus ui-components.md 30: popup
+    /// editörü olmayan her popup bu çağrıdan geçer; bileşen değişirse yalnız burası değişir.</summary>
+    class procedure PopupGoster(APanel, AYer: TWinControl; const AKapaninca: TProc = nil); static;
+    /// <summary>Açık popup'ı kapatır; açık değilse bir şey yapmaz.</summary>
+    class procedure PopupKapat; static;
+    /// <summary>Ortak popup şu an açık mı.</summary>
+    class function PopupAcik: Boolean; static;
+  private
+    class var FPopup: TComponent;
   end;
 
   TcxEditorRowHelp = class helper for TcxEditorRow
@@ -247,7 +257,7 @@ var
 implementation
  uses
  Vcl.Forms, System.Variants, cxCheckComboBox, cxCalendar, cxGraphics, cxGeometry,cxFormats, cxControls,
- cxInplaceContainer,
+ cxInplaceContainer, dxCallOutPopup,
 
  rad, rad.rtl,
  mormot.core.base,mormot.core.variants, mormot.core.text
@@ -257,6 +267,25 @@ implementation
   SAnahtarYok = 'Seçili kayıtlar okunamıyor: listenin anahtar alanı (KeyFieldNames) tanımlı değil.';
   SGridModeSecim = 'Seçili kayıtlar grid mode açıkken bu yolla okunamaz.';
   SCokluSecimKapali = 'Satır seçimi için görünümün çoklu seçimi (OptionsSelection.MultiSelect) açık olmalı.';
+
+type
+  /// Ortak popup'ın sahibi: TdxCalloutPopup.OnHide bir nesne yöntemi ister, kapanış işini (TProc) bu taşır.
+  TPopupSahibi = class(TComponent)
+  public
+    Popup: TdxCalloutPopup;
+    Kapaninca: TProc;
+    procedure Gizlendi(Sender: TObject);
+  end;
+
+procedure TPopupSahibi.Gizlendi(Sender: TObject);
+var
+  LIs: TProc;
+begin
+  LIs := Kapaninca;
+  Kapaninca := nil;   // tek sefer; sıradaki PopupGoster kendi işini koyar
+  if Assigned(LIs) then
+    LIs();
+end;
 
 type
   (* TcxCustomEdit.Properties PROTECTED'tir (cxEdit.pas) - her somut editor
@@ -1089,6 +1118,38 @@ begin
  Self.Name:=aName;
 end;
 
+class procedure TDev.PopupGoster(APanel, AYer: TWinControl; const AKapaninca: TProc);
+var
+  LSahip: TPopupSahibi;
+begin
+  if (APanel = nil) or (AYer = nil) then
+    Exit;
+  PopupKapat;
+  if FPopup = nil then
+  begin
+    LSahip := TPopupSahibi.Create(nil);
+    LSahip.Popup := TdxCalloutPopup.Create(LSahip);
+    LSahip.Popup.Alignment := cpaBottomLeft;   // yerin altında, sola hizalı (base.filtre arama alanları)
+    LSahip.Popup.OnHide := LSahip.Gizlendi;
+    FPopup := LSahip;
+  end;
+  LSahip := TPopupSahibi(FPopup);
+  LSahip.Kapaninca := AKapaninca;
+  LSahip.Popup.PopupControl := APanel;
+  LSahip.Popup.Popup(AYer);
+end;
+
+class procedure TDev.PopupKapat;
+begin
+  if PopupAcik then
+    TPopupSahibi(FPopup).Popup.Close;
+end;
+
+class function TDev.PopupAcik: Boolean;
+begin
+  Result := (FPopup <> nil) and TPopupSahibi(FPopup).Popup.IsVisible;
+end;
+
 initialization
   // rad.rtl stays free of DevExpress; this unit knows the editors. A host may set its own first.
   if not Assigned(RadCommitEditors) then
@@ -1096,6 +1157,7 @@ initialization
   if not Assigned(RadCancelEditors) then
     RadCancelEditors := CancelFocusedEditor;
 finalization
+  FreeAndNil(TDev.FPopup);
   RadCommitEditors := nil;
   RadCancelEditors := nil;
   // cxLookAndFeels bu birimden SONRA sonlanir (uses'ta), kok hala yasiyor.

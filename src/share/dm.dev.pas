@@ -49,7 +49,7 @@ type
 
 
 implementation
- uses rad,  mormot.core.base, mormot.core.data,mormot.core.variants,mormot.core.text;
+ uses rad,  mormot.core.base, mormot.core.data,mormot.core.variants,mormot.core.text, Vcl.Consts, cxEditConsts;
 {%CLASSGROUP 'Vcl.Controls.TControl'}
 
 {$R *.dfm}
@@ -121,5 +121,52 @@ end;
    HER numara bir istisnayla reddediliyordu (DxAuditTest T01). Eksik numarayi
    maskenin kendisi zaten reddediyor (T02 olcumu) - gercek bir dogrulama
    kaybolmadi. *)
+
+/// Navigatör ipuçları Türkçe. DFM'de kendi ipucu yazılmış düğme kendi metnini gösterir.
+procedure NavigatorTurkcelestir;
+begin
+  cxSetResourceString(@cxNavigatorHint_First, 'İlk kayıt');
+  cxSetResourceString(@cxNavigatorHint_Prior, 'Önceki kayıt');
+  cxSetResourceString(@cxNavigatorHint_PriorPage, 'Önceki sayfa');
+  cxSetResourceString(@cxNavigatorHint_Next, 'Sonraki kayıt');
+  cxSetResourceString(@cxNavigatorHint_NextPage, 'Sonraki sayfa');
+  cxSetResourceString(@cxNavigatorHint_Last, 'Son kayıt');
+  cxSetResourceString(@cxNavigatorHint_Insert, 'Araya kayıt ekle');
+  cxSetResourceString(@cxNavigatorHint_Append, 'Yeni kayıt');
+  cxSetResourceString(@cxNavigatorHint_Delete, 'Kaydı sil');
+  cxSetResourceString(@cxNavigatorHint_Edit, 'Düzenle');
+  cxSetResourceString(@cxNavigatorHint_Post, 'Kaydet');
+  cxSetResourceString(@cxNavigatorHint_Cancel, 'Vazgeç');
+  cxSetResourceString(@cxNavigatorHint_Refresh, 'Yenile');
+  cxSetResourceString(@cxNavigatorHint_SaveBookmark, 'Yer imi koy');
+  cxSetResourceString(@cxNavigatorHint_GotoBookmark, 'Yer imine git');
+  cxSetResourceString(@cxNavigatorHint_Filter, 'Süz');
+end;
+
+/// Mesaj kutusunun düğmeleri ve başlıkları Türkçe. Yalnız DevExpress'in dxMessageDlg'si okur
+/// (cxGetResourceString); VCL'in MessageDlg'si Vcl.Consts'u doğrudan okur ve İngilizce kalır (Delphi 37.0).
+procedure MesajTurkcelestir;
+begin
+  cxSetResourceString(@SMsgDlgYes, '&Evet');
+  cxSetResourceString(@SMsgDlgNo, '&Hayır');
+  cxSetResourceString(@SMsgDlgOK, 'Tamam');
+  cxSetResourceString(@SMsgDlgCancel, 'Vazgeç');
+  cxSetResourceString(@SMsgDlgAbort, '&Durdur');
+  cxSetResourceString(@SMsgDlgRetry, '&Yeniden Dene');
+  cxSetResourceString(@SMsgDlgIgnore, '&Yoksay');
+  cxSetResourceString(@SMsgDlgAll, '&Tümü');
+  cxSetResourceString(@SMsgDlgNoToAll, 'Tümüne H&ayır');
+  cxSetResourceString(@SMsgDlgYesToAll, 'Tümüne E&vet');
+  cxSetResourceString(@SMsgDlgHelp, '&Yardım');
+  cxSetResourceString(@SMsgDlgClose, '&Kapat');
+  cxSetResourceString(@SMsgDlgWarning, 'Uyarı');
+  cxSetResourceString(@SMsgDlgError, 'Hata');
+  cxSetResourceString(@SMsgDlgInformation, 'Bilgi');
+  cxSetResourceString(@SMsgDlgConfirm, 'Onay');
+end;
+
+initialization
+  NavigatorTurkcelestir;
+  MesajTurkcelestir;
 
 end.

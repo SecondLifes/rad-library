@@ -25,6 +25,8 @@ type
     erTarih: TcxEditRepositoryDateItem;
     erSaat: TcxEditRepositoryTimeItem;
     erTarihSaat: TcxEditRepositoryDateItem;
+    // Yüzde (iskonto, KDV, komisyon oranı): en çok 4 ondalık, sondaki sıfırlar gösterilmez. Yüzdenin şirket ayarı yok.
+    erYuzde: TcxEditRepositoryCurrencyItem;
     stilDefault: TcxStyle;
     stilDanger: TcxStyle;
     stilPrimary: TcxStyle;

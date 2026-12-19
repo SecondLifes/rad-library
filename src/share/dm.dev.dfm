@@ -47,6 +47,11 @@ object dm_dev: Tdm_dev
       Properties.EditFormat = 'dd.mm.yyyy hh:nn'
       Properties.Kind = ckDateTime
     end
+    object erYuzde: TcxEditRepositoryCurrencyItem
+      Properties.DecimalPlaces = 4
+      Properties.DisplayFormat = '0.####'
+      Properties.EditFormat = '0.####'
+    end
   end
   object StyleRepository: TcxStyleRepository
     Left = 648

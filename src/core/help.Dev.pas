@@ -1122,6 +1122,10 @@ class procedure TDev.PopupGoster(APanel, AYer: TWinControl; const AKapaninca: TP
 var
   LSahip: TPopupSahibi;
 begin
+  // TdxCalloutPopup.CanPopup penceresi olmayan yerde (gösterilmemiş sekmedeki denetim) sessizce açılmaz: penceresi
+  // olan ilk üst denetime bağlanır.
+  while (AYer <> nil) and not AYer.HandleAllocated do
+    AYer := AYer.Parent;
   if (APanel = nil) or (AYer = nil) then
     Exit;
   PopupKapat;

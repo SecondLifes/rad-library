@@ -18,6 +18,10 @@ type
     [Test] procedure NotBetween_DateTimeWholeDay_IsTheComplement;
     [Test] procedure Between_NullUpper_IsGreaterEqual;
     [Test] procedure NotBetween_NullUpper_IsLess;
+    [Test] procedure Integer_NonNumericText_Raises;
+    [Test] procedure Bcd_IsANumberLiteral;
+    [Test] procedure Boolean_IsTrueFalse;
+    [Test] procedure UnsupportedType_Raises;
   end;
 
 implementation
@@ -65,6 +69,28 @@ procedure TRadDbFilterTests.NotBetween_NullUpper_IsLess;
 begin
   // Outside [5, open end) is "below 5"; it used to become ">= 5", the opposite.
   Assert.AreEqual('n <5', TRadDbFilter.ToSql(ftInteger, foNotBetween, 'n', 5, Null));
+end;
+
+procedure TRadDbFilterTests.Integer_NonNumericText_Raises;
+begin
+  // The integer branch copied the text as it was: "1 or 1=1" reached the SQL.
+  Assert.WillRaiseAny(procedure begin TRadDbFilter.ToSql(ftInteger, foEqual, 'n', '1 or 1=1', Null); end);
+end;
+
+procedure TRadDbFilterTests.Bcd_IsANumberLiteral;
+begin
+  // A money column produced "tutar =" (an empty value), an SQL syntax error at run time.
+  Assert.AreEqual('tutar =12.5', TRadDbFilter.ToSql(ftFMTBcd, foEqual, 'tutar', 12.5, Null));
+end;
+
+procedure TRadDbFilterTests.Boolean_IsTrueFalse;
+begin
+  Assert.AreEqual('aktif =true', TRadDbFilter.ToSql(ftBoolean, foEqual, 'aktif', True, Null));
+end;
+
+procedure TRadDbFilterTests.UnsupportedType_Raises;
+begin
+  Assert.WillRaiseAny(procedure begin TRadDbFilter.ToSql(ftBlob, foEqual, 'b', 'x', Null); end);
 end;
 
 initialization

@@ -226,7 +226,7 @@ implementation
           if ADataType in [ftString,ftMemo,ftFixedChar,ftWideString,ftFixedWideChar,ftWideMemo] then
            begin
               Result:=QuotedStr(VarToStr(v1));
-           end else if ADataType in [ftDate,ftDateTime] then
+           end else if ADataType in [ftDate, ftDateTime, ftTimeStamp] then
            begin
                // Add days to the date, not to its day field: Day + 1 on the 31st raised EConvertError.
                var LTime := SQLTimeStampToDateTime(VarToSQLTimeStamp(v1)) + AInc;
@@ -234,13 +234,26 @@ implementation
                  Result := QuotedStr(FormatDateTime('yyyy-mm-dd', LTime, TFormatSettings.Invariant))
                else
                  Result := QuotedStr(FormatDateTime('yyyy-mm-dd hh:nn:ss', LTime, TFormatSettings.Invariant));
-           end else if ADataType in [ftSmallint, ftInteger, ftWord,ftLargeint] then
+           end else if ADataType in [ftSmallint, ftInteger, ftWord, ftLargeint, ftShortint, ftByte, ftLongWord] then
            begin
-               Result:=VarToStr(v1);
-           end else if ADataType in [TFieldType.ftSingle, TFieldType.ftFloat] then
+               // Sayıya çevrilemeyen değer istisna verir: metin olduğu gibi SQL'e girmez ("1 or 1=1").
+               Result:=IntToStr(Int64(VarAsType(v1, varInt64)));
+           end else if ADataType in [TFieldType.ftSingle, TFieldType.ftFloat, TFieldType.ftExtended] then
            begin
-               Result:=VarToStr(v1).Replace(',','.');
-           end;
+               Result:=FloatToStr(Double(VarAsType(v1, varDouble)), TFormatSettings.Invariant);
+           end else if ADataType in [ftCurrency, ftBCD, ftFMTBcd] then
+           begin
+               Result:=CurrToStr(Currency(VarAsType(v1, varCurrency)), TFormatSettings.Invariant);
+           end else if ADataType = ftBoolean then
+           begin
+               if Boolean(VarAsType(v1, varBoolean)) then Result:='true' else Result:='false';
+           end else if ADataType = ftGuid then
+           begin
+               Result:=QuotedStr(StringReplace(StringReplace(LowerCase(VarToStr(v1)), '{', '', []), '}', '', []));
+           end else
+               // Boş değer geçersiz SQL üretiyordu ("tutar ="): desteklenmeyen tip açıkça reddedilir.
+               raise EArgumentException.CreateFmt('FieldToSqlStr: %s alan tipi desteklenmiyor.',
+                 [FieldTypeNames[ADataType]]);
      end;
 
 

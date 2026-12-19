@@ -24,6 +24,16 @@ that break something else in the kit.
 
 ## [Unreleased]
 
+### Fixed — SQL literal üretimi (ERPPlus gece analizi radlib-core F-4, F-5)
+
+- `Help.DB.FieldToSqlStr`: tamsayı dalı değeri `VarAsType(varInt64)` ile sayıya çevirir (`'1 or 1=1'` artık SQL'e
+  girmez, istisna verir); `ftCurrency/ftBCD/ftFMTBcd`, `ftBoolean`, `ftGuid`, `ftTimeStamp` ve `ftExtended` literal
+  üretir; desteklenmeyen tip `EArgumentException` verir. Eskiden bu tipler boş metin dönüyor, `kolon =` gibi geçersiz
+  SQL çıkıyordu. Asıl yol yine `rad.sqlfilter` parametreleri.
+- `Help.uni.TUniMacroHelper._AddStr`: değer `QuotedStr` ile tırnaklanır (içteki tırnak ikilenir); `deprecated`, çünkü
+  değer SQL metnine girer. Çağıranı yok.
+- Testler: `rad.db.filter.Tests` 4 yeni (sayısal olmayan tamsayı, BCD, boolean, desteklenmeyen tip).
+
 ### Added — RadReports tek anahtarlık varsayılan
 
 - `IRadReports.LoadDefaults(klasör, anahtar)`: ikinci parametre verilince yalnız o anahtarın dosyaları (`<anahtar>.fr3`, `<anahtar>@<tasarım>.fr3`) yüklenir; boşsa eskisi gibi klasörün tamamı. ERPPlus ilk basışta yalnız o raporun varsayılanını yükler (`mdERP.Rapor`). Test: `LoadDefaults_AnahtarVerilinceYalnizOnu`.

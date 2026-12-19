@@ -38,7 +38,10 @@ type
 
   TUniMacroHelper = class helper for TUniMacros
      function _Add(const AMacroName:string; const AValue:string):TUniMacros;
+     /// <summary>Makroya tırnaklı metin koyar (içteki tırnak ikilenir). Değer SQL metnine girer: kullanıcı
+     /// değeri için parametre kullanılır.</summary>
      function _AddStr(const AMacroName:string; const AValue:string):TUniMacros;
+       deprecated 'Değeri makroyla değil parametreyle verin';
   end;
 
 {$REGION 'Uni Connection'}
@@ -1321,9 +1324,9 @@ var
 begin
  mc:=FindMacro(AMacroName);
  if mc =nil then
-   _Add(AMacroName,''''+AValue+'''')
+   _Add(AMacroName,QuotedStr(AValue))   // içteki tırnak ikilenir (SQL injection, gece analizi F-4)
  else
-  mc.Value:=''''+AValue+'''';
+  mc.Value:=QuotedStr(AValue);
   Result:=Self;
    //Result:=_Add(AMacroName,''''+AValue+'''');
 end;

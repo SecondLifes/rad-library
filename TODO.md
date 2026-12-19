@@ -7,7 +7,7 @@ Bekleyen bütün işler burada durur. Yeni bir bulgu ya da ertelenen düzeltme
 
 - Her maddenin sabit bir numarası var (`RAD-NN`). Kapanan maddenin numarası
   tekrar kullanılmaz; yeni madde en büyük numaradan devam eder
-  (sıradaki: **RAD-21**).
+  (sıradaki: **RAD-22**).
 - Kapanan madde listeden **ve** ayrıntısından silinir. Kalıcı kayıt
   `git log` + `CHANGELOG.md`'dir.
 - Bu liste yalnızca rad-library'ye ait işleri tutar. Bir tüketici projenin
@@ -27,6 +27,7 @@ Bekleyen bütün işler burada durur. Yeni bir bulgu ya da ertelenen düzeltme
 
 ### 🟡 Orta
 
+- [ ] **RAD-21** — RadReports para değerlerini rapora `Double` veriyor: `TfrxDBDataset.BCDToCurrency` varsayılanı False, BCD alan `AsFloat` ile geçer (FastReport 2027.1.0 `frxDBSet`). `True` yapmak 4 ondalıkta keser (`numeric(18,8)` kur bozulur). Karar gerekiyor: köprüde açmak, alan bazında seçmek ya da toplamları yalnız SQL'den almak. (`src/share/rad.reports.pas` `AddBridge`; ERPPlus `fastreport-vcl` skill pitfalls 6)
 - [ ] **RAD-03** — Dönüş değeri atanmayan fonksiyonlar ve ilklenmemiş değişken (W1035/W1036).
 - [ ] **RAD-04** — Örtük `string` ↔ `UTF8String` dönüşümleri (W1057).
 

@@ -24,6 +24,11 @@ that break something else in the kit.
 
 ## [Unreleased]
 
+### Changed — FastReport VCL skill
+
+- Eklendi: `.agents/skills/fastreport-vcl/references/api.md`, `references/pitfalls.md`, `references/radreports.md`. FastReport VCL skill'i (`.agents/skills/fastreport-vcl/`) kurulu 2027.1.0 kaynağından yeniden yazıldı: kısa `SKILL.md` + `references/api.md` (kaynakta okunan üyeler, varsayılanlar), `references/pitfalls.md` (köprü önce şablon sonra, BCD → `Double`, sessiz çalıştırma, tasarımcı globali, script yetkisi), `references/radreports.md` (rad-library RadReports özeti). Eski sürümdeki FireDAC örneği ve kaldırılmış katman modeli çıkarıldı. Üç kopya aynı (ERPPlus, rad-library, delphi-library-expert; yalnız giriş paragrafı farklı).
+- `src/share/rad.reports.md`: kurulu FastReport sürümü 2027.1.0. `TODO.md` RAD-21: RadReports `BCDToCurrency` kararı.
+
 ### Fixed — navigator fare izlemesi
 
 - `help.Dev` `TDev.ReleaseNavigatorTracking(AOwner)`: TreeList/VerticalGrid'in yerleşik navigator'ının fare izlemesini

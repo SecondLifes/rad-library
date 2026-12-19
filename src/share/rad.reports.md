@@ -1,7 +1,7 @@
 # RadReports (`rad-library/src/share/rad.reports` + `rad.reports.manage`)
 
 FastReport VCL tabanlı ortak rapor sistemi; bir bileşen gibi her programda kullanılır. Kurulu kaynak: FastReport
-2026.1.1 VCL Extended. Sahibiyle 2026-11-01'de netleşen sözleşme: **yetki, sahiplik, paylaşım, tür YOK**; iki arayüz,
+VCL 2027.1.0 (2026-12-19; sistem 2026.1.1 VCL Extended üzerinde yazıldı ve test edildi, 2027.1.0 ile testler henüz koşmadı). Sahibiyle 2026-11-01'de netleşen sözleşme: **yetki, sahiplik, paylaşım, tür YOK**; iki arayüz,
 tek giriş noktası; iş nesnesi; `Data(qry, 'ad')`; Ribbon yönetim formu; thread desteği şimdilik yok.
 
 ## Kullanım — bir birim yeter

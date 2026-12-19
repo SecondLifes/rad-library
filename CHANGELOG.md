@@ -24,6 +24,27 @@ that break something else in the kit.
 
 ## [Unreleased]
 
+### Fixed — navigator fare izlemesi
+
+- `help.Dev` `TDev.ReleaseNavigatorTracking(AOwner)`: TreeList/VerticalGrid'in yerleşik navigator'ının fare izlemesini
+  bitirir. DevExpress 26.2.3 `TcxCustomNavigatorSiteViewInfo` `MouseMove`'da `BeginMouseTracking` çağırır, yok edilirken
+  `EndMouseTracking` çağırmaz (`cxInplaceContainer`); fare navigator'ın üstündeyken form kapanınca izleme zamanlayıcısı
+  serbest bırakılmış nesneyi çağırıyordu (`EAccessViolation`, `TcxNavigatorViewInfo.GetButtonCount`). Uygulamaların
+  taban formu `BeforeDestruction`'da çağırır.
+
+### Added — stil kataloğu
+
+- `src/component/rad.stilkatalog.pas` (`TRadStilKatalogu`, RadKon paketinde): stil deposunun stillerine açıklama, grup
+  ve "değiştirilebilir" verir; stilin DFM'deki asıl durumunu (adlandırılmış renk dahil) `Loaded`'da tutar, kullanıcı
+  değerlerini (`TRadStilDegerleri`, '#RRGGBB') üstüne yazar ve `Boya` ile skin boyamasından sonra yeniden uygular.
+  `AdliRenk`/`AdliRenkBul`: adlandırılmış rengi aktif skin paletinden çözer.
+
+### Changed — dm.dev
+
+- `Tdm_dev.OnStillerBoyandi`: skin boyamasından sonra çağrılır. Adlandırılmış yazı rengi (`TextColorType = NamedColor`)
+  de boyanır. **Kaldırıldı:** `StilYaziRengi` ve `TStilYaziRengi` (açık/koyu zemin çiftleri); yerine DFM'de adlandırılmış
+  renk. Tek kullanıcı ERPPlus `md.erp` idi, aynı değişiklikte taşındı.
+
 ### Fixed — pencere kancası kendi yok edilişinden sonra alanına dokunuyordu
 
 - `TWinControlHook.OncekiYordam` (Help.vcl): eski pencere yordamını çağırır, çağrı sürerken kanca yok edildiyse

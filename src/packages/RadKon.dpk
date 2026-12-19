@@ -104,6 +104,7 @@ contains
   rad.search.core in '..\core\rad.search.core.pas',
   rad.search in '..\component\rad.search.pas',
   rad.svgimagelist in '..\component\rad.svgimagelist.pas',
+  rad.stilkatalog in '..\component\rad.stilkatalog.pas',
   rad.dev.customfields in '..\component\rad.dev.customfields.pas' {RadCustomFieldsFrame: TFrame},
   rad.dev.customfielddesigner in '..\component\rad.dev.customfielddesigner.pas' {RadCustomFieldDesigner},
   rad.ebelge.ubl in '..\core\rad.ebelge.ubl.pas',

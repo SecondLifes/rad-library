@@ -24,6 +24,20 @@ that break something else in the kit.
 
 ## [Unreleased]
 
+### Added — IDE toplu kaydetme paketi
+
+- Eklendi: `src/packages/RadIdeKaydet.dpk`, `RadIdeKaydet.dproj`, `RadIdeKaydet.res` (tasarım zamanı paketi) ve
+  `src/packages/Rad.Ide.TopluKaydet.pas` (Open Tools API). Tools menüsünün ilk öğesi **Listedeki birimleri IDE ile
+  kaydet**. Etkin projenin git kökündeki `analysis/ide-kaydet.txt` listesini okur (satır başına bir birim, `+` yalnız
+  bağlam için açık tutulur, `#` yorum). Önce bütün birimleri açar, sonra her birimi tasarımcıya kaydettirir
+  (`MarkModified` + `Save`) ve yalnız kendi açtıklarını ters sırayla kapatır.
+  Kaydetmediği durumlar şunlar: birim IDE'de açık ve kaydedilmemiş değişikliği varsa, ya da açılırken bir pencere
+  çıktıysa. Pencereyi bir WH_CBT kancası yakalar ve metnini rapora yazar. Atlanan birim kapanırken IDE dosyayı yazmışsa,
+  açmadan önceki baytlar geri yazılır. Rapor `analysis/ide-kaydet.rapor.txt` dosyasına ve Messages penceresine gider.
+  Doğrulama RAD Studio 37.0 (Delphi 13.2) `ToolsAPI.pas` ile yapıldı. Geçici bir ERPPlus kopyasında araç kaydı, elle
+  tasarımcı kaydıyla bayt bayt aynı çıktı (`doviz.kur.k`). Okuma hatalı form ve kaydedilmemiş değişikliği olan açık birim
+  atlandı, dosyalarına dokunulmadı.
+
 ### Fixed — SQL literal üretimi (ERPPlus gece analizi radlib-core F-4, F-5)
 
 - `Help.DB.FieldToSqlStr`: tamsayı dalı değeri `VarAsType(varInt64)` ile sayıya çevirir (`'1 or 1=1'` artık SQL'e

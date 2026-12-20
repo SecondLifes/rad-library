@@ -17,6 +17,7 @@ gereken özellikler ve olaylar, tuzaklar, ayrıntılı spesifikasyonun yeri.
 | `RadKonD` | Tasarım zamanı | Palet kaydı ("RadKon" sekmesi), özellik editörleri. IDE'ye kurulur, RadKon'u çeker. |
 | `RadScriptTms` | Çalışma zamanı | Script motoru (TMS Scripter). KP'ye yeter. |
 | `RadScriptTmsDesign` | Çalışma zamanı + IDE | Script tasarımcısı, IDE, paket yöneticisi, form özelleştirme oturumu. ERP'ye kurulur. |
+| `RadIdeKaydet` | Tasarım zamanı | IDE komutu **Tools > Listedeki birimleri IDE ile kaydet**: etkin projenin deposundaki `analysis/ide-kaydet.txt` listesindeki birimleri açar, tasarımcıya kaydettirir, raporu `analysis/ide-kaydet.rapor.txt`'ye ve Messages penceresine yazar. Hiçbir pakete bağlı değil (rtl, vcl, designide). |
 
 Bazı birimler hiçbir pakette değildir (`rad`, `rad.worker`, `rad.date`, `rad.searchexpr`, `help.*` ...).
 Bunları projeye kaynak olarak ekleyin; ilgili bölümde ayrıca yazıyor.

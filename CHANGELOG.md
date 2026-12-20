@@ -24,6 +24,11 @@ that break something else in the kit.
 
 ## [Unreleased]
 
+### Added — biçimli uyarı ve bilgi metni
+
+- `help.Dev`: `TDev.UyariMetni` (kalın, aktif skin'in Danger rengi, BBCode) ve `TDev.BilgiMetni` ("Başlık: değer",
+  başlık kalın). Değer `[NOPARSE]` içinde; layout öğesi başlığı, düğme ve mesaj kutusu bu biçimi çizer.
+
 ### Added — telefon, IBAN, VKN/TCKN
 
 - Eklendi: `src/core/rad.numara.pas` (VCL'siz): `TRadTelefon` (E.164 rakama çevirme, ulusal numaraya verilen ülke

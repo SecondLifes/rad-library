@@ -17,7 +17,7 @@ implementation
  ,rad.db, Permission.Edit
  ,Rad.Dev
  ,rad.tms.formtabs
- ,rad.desktop.view, rad.commands, rad.search, rad.svgimagelist, rad.stilkatalog
+ ,rad.desktop.view, rad.commands, rad.search, rad.svgimagelist, rad.stilkatalog, rad.dev.numara
 ,rad.ebelge
  //,Aksa.Collections,Aksa.BoundLabel
  //,Aksa.Vcl
@@ -86,6 +86,7 @@ initialization
   RegisterEditRepositoryItem(TRadLookupComboBoxRepository, 'Rad LookupComboBox');//   ayraç |
   RegisterEditRepositoryItem(TRadComboBoxRepositoryLite, 'Rad ComboBox Lite');
   RegisterEditRepositoryItem(TRadLookupComboBoxRepositoryLite, 'Rad LookupComboBox Lite');
+  RegisterEditRepositoryItem(TRadNumaraRepositoryItem, 'Rad Numara (telefon, IBAN, VKN)');
 
   //GetRegisteredEditProperties.Register(TAkComboBoxDBProperties, 'TcxEditRepositoryComboBoxDBItem');
   //FilterEditsController.Register(TAkComboBoxDBProperties, TcxFilterComboBoxHelper);

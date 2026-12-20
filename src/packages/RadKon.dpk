@@ -105,6 +105,8 @@ contains
   rad.search in '..\component\rad.search.pas',
   rad.svgimagelist in '..\component\rad.svgimagelist.pas',
   rad.stilkatalog in '..\component\rad.stilkatalog.pas',
+  rad.numara in '..\core\rad.numara.pas',
+  rad.dev.numara in '..\component\rad.dev.numara.pas',
   rad.dev.customfields in '..\component\rad.dev.customfields.pas' {RadCustomFieldsFrame: TFrame},
   rad.dev.customfielddesigner in '..\component\rad.dev.customfielddesigner.pas' {RadCustomFieldDesigner},
   rad.ebelge.ubl in '..\core\rad.ebelge.ubl.pas',

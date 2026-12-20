@@ -24,6 +24,16 @@ that break something else in the kit.
 
 ## [Unreleased]
 
+### Added — telefon, IBAN, VKN/TCKN
+
+- Eklendi: `src/core/rad.numara.pas` (VCL'siz): `TRadTelefon` (E.164 rakama çevirme, ulusal numaraya verilen ülke
+  kodu, gösterim), `TRadIban` (sade biçim, dörderli gösterim; geçerliliği veritabanındadır), `TRadVergiNo` (VKN GİB
+  ve TCKN kontrol haneleri), `TRadNumara.Rakamlar`.
+- Eklendi: `src/component/rad.dev.numara.pas`, RadKon paketinde: `TRadNumaraEditProperties` (odak dışında
+  `rad.numara` ile biçimli gösterir, saklanan değere dokunmaz) ve `TRadNumaraRepositoryItem` (`Rad.Register`'da
+  "Rad Numara"). Paketin IDE'de yeniden derlenip kurulması gerekir.
+- `Entegre.Banka`'nın IBAN temizliği `TRadIban.Sade`'yi kullanır.
+
 ### Added — IDE toplu kaydetme komutu
 
 - Eklendi: `src/packages/Rad.Ide.TopluKaydet.pas` (Open Tools API, `TRadTopluKaydet.Calistir`), RadKonD paketinde.

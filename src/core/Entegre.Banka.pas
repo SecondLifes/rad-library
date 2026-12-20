@@ -176,7 +176,7 @@ implementation
 
 uses
   System.StrUtils, System.DateUtils, System.Generics.Collections, mormot.core.base, mormot.core.unicode,
-  mormot.core.json;
+  mormot.core.json, rad.numara;
 
 resourcestring
   SSaglayiciYok = 'Kayıtlı sağlayıcı bulunamadı: %s';
@@ -431,7 +431,7 @@ procedure TBankTransaction.Fix;
   // boşluklu gösterim biçimini (32 karakter) ve 31-34 karakterlik yabancı IBAN'ları bozuyordu.
   function IbanSade(const AMetin: string): string;
   begin
-    Result := System.SysUtils.UpperCase(System.SysUtils.Trim(AMetin)).Replace(' ', '', [rfReplaceAll]);
+    Result := TRadIban.Sade(AMetin);
   end;
 
 begin

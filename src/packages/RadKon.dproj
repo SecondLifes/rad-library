@@ -251,6 +251,8 @@
         <DCCReference Include="..\component\rad.search.pas"/>
         <DCCReference Include="..\component\rad.svgimagelist.pas"/>
         <DCCReference Include="..\component\rad.stilkatalog.pas"/>
+        <DCCReference Include="..\core\rad.numara.pas"/>
+        <DCCReference Include="..\component\rad.dev.numara.pas"/>
         <DCCReference Include="..\component\rad.dev.customfields.pas">
             <Form>RadCustomFieldsFrame</Form>
             <DesignClass>TFrame</DesignClass>

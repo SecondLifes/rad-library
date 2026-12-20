@@ -52,6 +52,12 @@ object dm_dev: Tdm_dev
       Properties.DisplayFormat = '0.####'
       Properties.EditFormat = '0.####'
     end
+    object erYuzde100: TcxEditRepositoryCurrencyItem
+      Properties.DecimalPlaces = 4
+      Properties.DisplayFormat = '0.####'
+      Properties.EditFormat = '0.####'
+      Properties.MaxValue = 100.000000000000000000
+    end
   end
   object StyleRepository: TcxStyleRepository
     Left = 648

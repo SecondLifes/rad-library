@@ -67,6 +67,7 @@ contains
   Rad.Editor.FluentOptions in 'Rad.Editor.FluentOptions.pas' {RadFluentOptionsForm},
   Rad.Editor.FieldPairs in 'Rad.Editor.FieldPairs.pas' {RadFieldPairsEditorForm},
   Rad.Register in 'Rad.Register.pas',
+  Rad.Ide.TopluKaydet in 'Rad.Ide.TopluKaydet.pas',
   Rad.Editor in 'Rad.Editor.pas';
 
 end.

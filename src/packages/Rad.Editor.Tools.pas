@@ -14,6 +14,7 @@ uses
 resourcestring
   SRadMenuCaption = 'RadMenü';
   SRadFluentCaption = 'Seçili Komponenti Fluent''e Çevir';
+  SRadTopluKaydetCaption = 'Listedeki birimleri IDE ile kaydet';
   SRadFluentNoDesigner = 'Açık bir form tasarımcısı yok. Önce formu tasarım görünümünde açın.';
   SRadFluentNothing = 'Çevrilecek bileşen seçili değil. Form veya frame kökü çevrilemez: sınıfı IDE''ye yüklü değil.';
   SRadFluentSkipped = 'Atlandı (sınıfı IDE''ye yüklü değil): %s';

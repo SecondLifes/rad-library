@@ -1,17 +1,23 @@
 ﻿unit Rad.Ide.TopluKaydet;
 
-// Kullanım: IDE'de Tools > "Listedeki birimleri IDE ile kaydet". Liste, etkin projenin depo kökünde
+// Kullanım: IDE'de RadMenü > "Listedeki birimleri IDE ile kaydet" (Rad.Editor). Liste, etkin projenin depo kökünde
 // analysis\ide-kaydet.txt (satır başına bir birim yolu, "+" yalnız bağlam, "#" yorum); rapor yanında .rapor.txt.
 
 interface
 
-procedure Register;
+type
+  /// <summary>Listedeki birimleri IDE'nin form tasarımcısına kaydettirir.</summary>
+  TRadTopluKaydet = class abstract
+  public
+    /// <summary>Etkin projenin depo kökündeki listeyi işler, raporu yazar ve Messages penceresinde gösterir.</summary>
+    class procedure Calistir; static;
+  end;
 
 implementation
 
 uses
   Winapi.Windows, System.SysUtils, System.Classes, System.IOUtils, System.Generics.Collections,
-  Vcl.Controls, Vcl.Forms, Vcl.StdCtrls, Vcl.ActnList, Vcl.Menus,
+  Vcl.Controls, Vcl.Forms, Vcl.StdCtrls,
   ToolsAPI;
 
 const
@@ -19,8 +25,6 @@ const
   RaporDosyasi = 'analysis\ide-kaydet.rapor.txt';
   BaglamOneki = '+';
   YorumOneki = '#';
-  AraclarMenusu = 'ToolsMenu';
-  KomutBasligi = 'Listedeki birimleri IDE ile kaydet';
 
 type
   /// <summary>Listedeki bir birim ve komut boyunca durumu.</summary>
@@ -74,18 +78,6 @@ type
     destructor Destroy; override;
     procedure Calistir;
     class function KokBul: string; static;
-  end;
-
-  /// <summary>Tools menüsündeki komut; paket yüklenince kurulur, kaldırılınca silinir.</summary>
-  TKomut = class(TComponent)
-  private
-    class var FKomut: TKomut;
-    FEylem: TAction;
-    FMenu: TMenuItem;
-    procedure EylemCalistir(Sender: TObject);
-  public
-    class procedure Kur; static;
-    class procedure Kaldir; static;
   end;
 
   TKontrolErisim = class(TControl);
@@ -493,32 +485,9 @@ begin
   end;
 end;
 
-{ TKomut }
+{ TRadTopluKaydet }
 
-class procedure TKomut.Kur;
-var
-  LServis: INTAServices;
-begin
-  FKomut := TKomut.Create(nil);
-  FKomut.FEylem := TAction.Create(FKomut);
-  FKomut.FEylem.Caption := KomutBasligi;
-  FKomut.FEylem.OnExecute := FKomut.EylemCalistir;
-  FKomut.FMenu := TMenuItem.Create(nil);
-  FKomut.FMenu.Action := FKomut.FEylem;
-  LServis := BorlandIDEServices as INTAServices;
-  // İlk alt öğe olarak: IDE açılışta Tools'un sonundaki kullanıcı araçlarını yeniden kurar, sona eklenen öğe silinir.
-  LServis.AddActionMenu(AraclarMenusu, FKomut.FEylem, FKomut.FMenu, False, True);
-end;
-
-class procedure TKomut.Kaldir;
-begin
-  if FKomut = nil then
-    Exit;
-  FKomut.FMenu.Free;
-  FreeAndNil(FKomut);
-end;
-
-procedure TKomut.EylemCalistir(Sender: TObject);
+class procedure TRadTopluKaydet.Calistir;
 var
   LIs: TTopluKaydet;
 begin
@@ -529,15 +498,5 @@ begin
     LIs.Free;
   end;
 end;
-
-procedure Register;
-begin
-  TKomut.Kur;
-end;
-
-initialization
-
-finalization
-  TKomut.Kaldir;
 
 end.

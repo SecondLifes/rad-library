@@ -24,11 +24,15 @@ that break something else in the kit.
 
 ## [Unreleased]
 
-### Added — IDE toplu kaydetme paketi
+### Added — IDE toplu kaydetme komutu
 
-- Eklendi: `src/packages/RadIdeKaydet.dpk`, `RadIdeKaydet.dproj`, `RadIdeKaydet.res` (tasarım zamanı paketi) ve
-  `src/packages/Rad.Ide.TopluKaydet.pas` (Open Tools API). Tools menüsünün ilk öğesi **Listedeki birimleri IDE ile
-  kaydet**. Etkin projenin git kökündeki `analysis/ide-kaydet.txt` listesini okur (satır başına bir birim, `+` yalnız
+- Eklendi: `src/packages/Rad.Ide.TopluKaydet.pas` (Open Tools API, `TRadTopluKaydet.Calistir`), RadKonD paketinde.
+  RadMenü'de **Listedeki birimleri IDE ile kaydet** (`Rad.Editor`). Sağ tık RadMenü'sünde görünmez, çünkü seçimle
+  çalışmaz.
+- Silindi: `src/packages/RadIdeKaydet.dpk`, `RadIdeKaydet.dproj`, `RadIdeKaydet.res`. Komut önce bu ayrı paketteydi
+  (e415d54) ve Tools menüsünün ilk öğesiydi; sahibin isteğiyle RadKonD'ye taşındı. Kurulu `RadIdeKaydet.bpl` IDE'den
+  kaldırılmalı. Aynı birim iki pakette olursa IDE ikincisini yüklemez.
+- Komutun davranışı: Etkin projenin git kökündeki `analysis/ide-kaydet.txt` listesini okur (satır başına bir birim, `+` yalnız
   bağlam için açık tutulur, `#` yorum). Önce bütün birimleri açar, sonra her birimi tasarımcıya kaydettirir
   (`MarkModified` + `Save`) ve yalnız kendi açtıklarını ters sırayla kapatır.
   Kaydetmediği durumlar şunlar: birim IDE'de açık ve kaydedilmemiş değişikliği varsa, ya da açılırken bir pencere

@@ -148,7 +148,8 @@ Vcl.Menus,
 DesignMenus,
 rad.utils,
 Rad.Editor.Tools,
-Rad.Editor.FluentOptions
+Rad.Editor.FluentOptions,
+Rad.Ide.TopluKaydet
 
 
 ;
@@ -156,11 +157,13 @@ Rad.Editor.FluentOptions
 type
   { RadMenu: the IDE main menu for design-time tools. It is not a component
     editor, so no registered editor is replaced. A new tool is one AddTool line
-    in Install plus its handler; the right-click RadMenu picks it up too. }
+    in Install plus its handler; the right-click RadMenu picks it up too, unless
+    its Tag is CMainMenuOnly (a tool that does not work on the selection). }
   TRadMenuTools = class(TRadToolMenu)
   strict private
     class var FInstance: TRadMenuTools;
     procedure FluentClick(Sender: TObject);
+    procedure TopluKaydetClick(Sender: TObject);
   public
     class procedure Install;
     class procedure Uninstall;
@@ -568,6 +571,7 @@ end;
 
 const
   CIdeToolsMenu = 'ToolsMenu';
+  CMainMenuOnly = 1;
   CPascalExt = '.pas';
 
 procedure AttachAfterToolsMenu(const AServices: INTAServices; AItem: TMenuItem);
@@ -695,6 +699,11 @@ begin
   ConvertToFluent(LDesigner, LList);
 end;
 
+procedure TRadMenuTools.TopluKaydetClick(Sender: TObject);
+begin
+  TRadTopluKaydet.Calistir;
+end;
+
 class procedure TRadMenuTools.Install;
 var
   LServices: INTAServices;
@@ -703,6 +712,7 @@ begin
     Exit;
   FInstance := TRadMenuTools.Create(nil);
   FInstance.AddTool(SRadFluentCaption, FInstance.FluentClick);
+  FInstance.AddTool(SRadTopluKaydetCaption, FInstance.TopluKaydetClick).Tag := CMainMenuOnly;
   AttachAfterToolsMenu(LServices, FInstance.Root);
 end;
 
@@ -720,7 +730,8 @@ begin
     Exit;
   { The handlers belong to FInstance, which outlives any selection editor. }
   for I := 0 to FInstance.Root.Count - 1 do
-    AItem.AddItem(FInstance.Root[I].Caption, 0, False, True, FInstance.Root[I].OnClick);
+    if FInstance.Root[I].Tag <> CMainMenuOnly then
+      AItem.AddItem(FInstance.Root[I].Caption, 0, False, True, FInstance.Root[I].OnClick);
 end;
 
 { TRadMenuSelectionEditor }

@@ -201,6 +201,7 @@
             <Form>RadFieldPairsEditorForm</Form>
         </DCCReference>
         <DCCReference Include="Rad.Register.pas"/>
+        <DCCReference Include="Rad.Ide.TopluKaydet.pas"/>
         <DCCReference Include="Rad.Editor.pas"/>
         <BuildConfiguration Include="Base">
             <Key>Base</Key>

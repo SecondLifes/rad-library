@@ -23,7 +23,7 @@ uses
   Vcl.ExtCtrls, Vcl.WinXPanels, dxNavBar, cxTextEdit, cxMaskEdit, cxButtonEdit,
   dxLayoutControl, dxBarBuiltInMenu, cxPC,help.vcl, Data.DB, DBAccess,
   Uni, System.Generics.Collections, System.Generics.Defaults,
-  dxNavBarCollns, dxNavBarBase, cxLabel, System.UITypes;
+  dxNavBarCollns, dxNavBarBase, cxLabel, System.UITypes, dxMessageDialog;
 
 type
   TF_Setting = class(TRadFormBase)
@@ -68,8 +68,13 @@ type
     procedure SayfaGeriYukle(ASayfa: TcxTabSheet);
   protected
     procedure DoCreate; override;
+    /// <summary>Kaydedilmemiş ayarla kapatılırken sorulan soru: mrYes kaydet ve kapat, mrNo değişikliği at ve
+    /// kapat, başka her cevap formda kal. Uygulama kendi penceresini ve test kancasını vermek için ezer.</summary>
+    function KapanisCevabi(const AMetin: string): TModalResult; virtual;
   public
     destructor Destroy; override;
+    /// <summary>Ayar veri kümesi düzenlemedeyse üç seçenekle sorar (KapanisCevabi); Kaydet düşerse form açık
+    /// kalır.</summary>
     function CloseQuery: Boolean; override;
   end;
 
@@ -83,7 +88,7 @@ resourcestring
   SNavGrupBasligi = 'Ayarlar';
   SSonucYok = 'Eşleşen ayar bulunamadı';
   SAramaIpucu = 'Ayar ara (Ctrl+F)';
-  SKaydedilmemis = 'Kaydedilmemiş değişiklikler var. Yine de kapatılsın mı?';
+  SKaydedilmemis = 'Kaydedilmemiş değişiklikler var. Kaydedilsin mi?';
 
 const
   ARAMA_BEKLEME_MS = 250;
@@ -214,14 +219,26 @@ begin
     and (dsAyar.DataSet.State in dsEditModes);
 end;
 
+function TF_Setting.KapanisCevabi(const AMetin: string): TModalResult;
+begin
+  Result := dxMessageDlg(AMetin, mtConfirmation, [mbYes, mbNo, mbCancel], 0);
+end;
+
 function TF_Setting.CloseQuery: Boolean;
 begin
   Result := inherited CloseQuery;
-  if Result and DegisiklikVarMi then
-  begin
-    Result := MessageDlg(SKaydedilmemis, mtConfirmation, [mbYes, mbNo], 0) = mrYes;
-    if Result then
+  if not Result or not DegisiklikVarMi then
+    Exit;
+  case KapanisCevabi(SKaydedilmemis) of
+    mrYes:
+      begin
+        dsAyar.DataSet.Post;   // kayıt reddedilirse istisna kapanışı durdurur
+        Result := not (dsAyar.DataSet.State in dsEditModes);
+      end;
+    mrNo:
       dsAyar.DataSet.Cancel;
+  else
+    Result := False;
   end;
 end;
 

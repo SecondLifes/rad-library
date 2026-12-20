@@ -24,6 +24,13 @@ that break something else in the kit.
 
 ## [Unreleased]
 
+### Fixed — sekme kapanınca odak açan forma döner
+
+- `rad.tms.formtabs`: etkin sekmenin formu kapanınca (ya da sekmeden çıkınca) odak, ondan önce etkin olan forma döner.
+  TMS etkin sekme silinince sıradakini seçer (`TOfficeTabCollection.Delete` -> `SelectNextSequentialTab`) ve sekme
+  çubuğu onun formunu öne getiriyordu: modal bir pencere kapanınca odak sekme çubuğunda yanındaki forma gidiyordu.
+  `TRadFormTabs` artık etkinleşme sırasını tutar; silme sessiz yapılır.
+
 ### Added — biçimli uyarı ve bilgi metni
 
 - `help.Dev`: `TDev.UyariMetni` (kalın, aktif skin'in Danger rengi, BBCode) ve `TDev.BilgiMetni` ("Başlık: değer",

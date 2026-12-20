@@ -39,6 +39,7 @@ type
     FAutoAttach: Boolean;
     FCloseQueue: TList<TForm>;
     FHideInactive: Boolean;
+    FHistory: TList<TForm>;   // etkinlesme sirasi, en son etkin olan sonda
     FLinks: TDictionary<Pointer, TRadFormTabLink>;
     FOnAcceptForm: TRadAcceptFormEvent;
     FSyncing: Integer;
@@ -47,6 +48,8 @@ type
     function CanHideOthers(AForm: TForm): Boolean;
     procedure HideOthers(AKeep: TForm);
     function HostForm: TCustomForm;
+    function LastActiveForm: TForm;
+    procedure Remember(AForm: TForm);
     procedure RemoveTab(AForm: TForm);
     procedure SelectTab(AItem: TOfficeTabCollectionItem);
     procedure SetAutoAttach(const Value: Boolean);
@@ -197,6 +200,7 @@ begin
   inherited Create(AOwner);
   FLinks := TDictionary<Pointer, TRadFormTabLink>.Create;
   FCloseQueue := TList<TForm>.Create;
+  FHistory := TList<TForm>.Create;
 end;
 
 destructor TRadFormTabs.Destroy;
@@ -214,6 +218,7 @@ begin
   end;
   FLinks.Free;
   FCloseQueue.Free;
+  FHistory.Free;
   inherited;
 end;
 
@@ -288,6 +293,7 @@ begin
       su an etkinlesmis gibi davranir: sekmesi secilir, HideInactive digerlerini gizler. }
     if Screen.ActiveForm = AForm then
     begin
+      Remember(AForm);
       SelectTab(Result);
       if CanHideOthers(AForm) then
         HideOthers(AForm);
@@ -297,15 +303,51 @@ begin
   end;
 end;
 
+procedure TRadFormTabs.Remember(AForm: TForm);
+begin
+  FHistory.Remove(AForm);
+  FHistory.Add(AForm);
+end;
+
+function TRadFormTabs.LastActiveForm: TForm;
+var
+  i: Integer;
+  LLink: TRadFormTabLink;
+begin
+  Result := nil;
+  for i := FHistory.Count - 1 downto 0 do
+    if FLinks.TryGetValue(Pointer(FHistory[i]), LLink) and LLink.Attached and
+       not (csDestroying in FHistory[i].ComponentState) and (TabOf(FHistory[i]) <> nil) then
+      Exit(FHistory[i]);
+end;
+
 procedure TRadFormTabs.RemoveTab(AForm: TForm);
 var
   LItem: TOfficeTabCollectionItem;
+  LWasActive: Boolean;
+  LNext: TForm;
 begin
+  FHistory.Remove(AForm);
   if csDestroying in ComponentState then
     Exit;
   LItem := TabOf(AForm);
-  if LItem <> nil then
+  if LItem = nil then
+    Exit;
+  LWasActive := LItem.Index = ActiveTabIndex;
+  { TMS etkin sekme silinince siradakini secer (SelectNextSequentialTab) ve formunu one getirirdi: odak, kapanan formu
+    acan forma degil sekme cubugunda yanindakine giderdi. Silme sessiz yapilir, odak en son etkin olan forma doner. }
+  Inc(FSyncing);
+  try
     AdvOfficeTabs.Delete(LItem.Index);
+  finally
+    Dec(FSyncing);
+  end;
+  if not LWasActive then
+    Exit;
+  LNext := LastActiveForm;
+  if LNext = nil then
+    LNext := FormOf(ActiveTabIndex);
+  ActivateForm(LNext);
 end;
 
 procedure TRadFormTabs.Detach(AForm: TForm);
@@ -361,6 +403,8 @@ begin
     Exit;
   Inc(FSyncing);   // Show/Hide/aktivasyon geri bildirimleri yok sayilir
   try
+    if TabOf(AForm) <> nil then
+      Remember(AForm);
     SelectTab(TabOf(AForm));
     if CanHideOthers(AForm) then
       HideOthers(AForm);
@@ -439,6 +483,7 @@ begin
     Exit;
   Inc(FSyncing);
   try
+    Remember(ALink.Form);
     SelectTab(TabOf(ALink.Form));
     if CanHideOthers(ALink.Form) then
       HideOthers(ALink.Form);

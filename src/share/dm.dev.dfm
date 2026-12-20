@@ -24,7 +24,7 @@ object dm_dev: Tdm_dev
     end
   end
   object EditRepository: TcxEditRepository
-    Left = 536
+    Left = 528
     Top = 104
     PixelsPerInch = 96
     object Stil_Password: TcxEditRepositoryTextItem
@@ -86,7 +86,7 @@ object dm_dev: Tdm_dev
     end
   end
   object DefaultEditStyle: TcxDefaultEditStyleController
-    Left = 632
+    Left = 608
     Top = 192
     PixelsPerInch = 96
   end

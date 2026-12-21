@@ -24,6 +24,11 @@ that break something else in the kit.
 
 ## [Unreleased]
 
+### Changed — modal pencere sekme almaz
+
+- `Help.vcl`: `TFormHelper._Modal` açtığı `TRadFormBase` formunda `ShowInTabs := False` yapar; sekme çubuğu modal
+  pencereye sekme açmaz (test kancası formu modal açmadığından işaret `fsModal`'a bırakılmaz).
+
 ### Fixed — sekme kapanınca odak açan forma döner
 
 - `rad.tms.formtabs`: etkin sekmenin formu kapanınca (ya da sekmeden çıkınca) odak, ondan önce etkin olan forma döner.

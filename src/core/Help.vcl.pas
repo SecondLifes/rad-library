@@ -733,6 +733,9 @@ begin
   try
     if Assigned(AOnCreate) then AOnCreate(LForm);
     LForm.Position:=APosition;
+    // Modal pencere sekme almaz; test kancasi formu modal acmadigindan isaret burada konur.
+    if LForm is TRadFormBase then
+      TRadFormBase(LForm).ShowInTabs := False;
     if Assigned(TRadModalKanca.Kanca) then
     begin
       LForm.Show;

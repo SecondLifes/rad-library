@@ -1,4 +1,4 @@
-<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+﻿<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
     <PropertyGroup>
         <ProjectGuid>{BDE6D76F-87C9-47E3-A2C6-F641ED573E41}</ProjectGuid>
         <MainSource>RadKon.dpk</MainSource>
@@ -90,7 +90,6 @@
         <SanitizedProjectName>RadKon</SanitizedProjectName>
         <VerInfo_Locale>1055</VerInfo_Locale>
         <VerInfo_Keys>CompanyName=;FileDescription=$(MSBuildProjectName);FileVersion=1.0.0.0;InternalName=;LegalCopyright=;LegalTrademarks=;OriginalFilename=;ProgramID=com.embarcadero.$(MSBuildProjectName);ProductName=$(MSBuildProjectName);ProductVersion=1.0.0.0;Comments=</VerInfo_Keys>
-        <DCC_UnitSearchPath>E:\system\dev\Delphi\src\git\synopse\mORMot2\src\core;E:\system\dev\Delphi\src\git\synopse\mORMot2\src\app;E:\system\dev\Delphi\src\git\synopse\mORMot2\src\crypt;E:\system\dev\Delphi\src\git\synopse\mORMot2\src\db;E:\system\dev\Delphi\src\git\synopse\mORMot2\src\lib;E:\system\dev\Delphi\src\git\synopse\mORMot2\src\ui;$(DCC_UnitSearchPath)</DCC_UnitSearchPath>
     </PropertyGroup>
     <PropertyGroup Condition="'$(Base_Android)'!=''">
         <DCC_CBuilderOutput>None</DCC_CBuilderOutput>
@@ -263,13 +262,6 @@
         <DCCReference Include="..\core\rad.ebelge.ubl.pas"/>
         <DCCReference Include="..\core\rad.ebelge.invoice.pas"/>
         <DCCReference Include="..\core\rad.ebelge.xsd.pas"/>
-        <DCCReference Include="..\vendor\restrequest4d\RESTRequest4D.pas"/>
-        <DCCReference Include="..\vendor\restrequest4d\RESTRequest4D.Request.Contract.pas"/>
-        <DCCReference Include="..\vendor\restrequest4d\RESTRequest4D.Request.Adapter.Contract.pas"/>
-        <DCCReference Include="..\vendor\restrequest4d\RESTRequest4D.Request.Client.pas"/>
-        <DCCReference Include="..\vendor\restrequest4d\RESTRequest4D.Response.Contract.pas"/>
-        <DCCReference Include="..\vendor\restrequest4d\RESTRequest4D.Response.Client.pas"/>
-        <DCCReference Include="..\vendor\restrequest4d\RESTRequest4D.Utils.pas"/>
         <DCCReference Include="..\core\rad.ebelge.core.pas"/>
         <DCCReference Include="..\core\rad.ebelge.edm.pas"/>
         <DCCReference Include="..\core\rad.ebelge.izibiz.pas"/>
@@ -297,21 +289,7 @@
                 <Excluded_Packages>
                     <Excluded_Packages Name="$(BDSBIN)\dcloffice2k370.bpl">Microsoft Office 2000 Sample Automation Server Wrapper Components</Excluded_Packages>
                     <Excluded_Packages Name="$(BDSBIN)\dclofficexp370.bpl">Microsoft Office XP Sample Automation Server Wrapper Components</Excluded_Packages>
-                    <Excluded_Packages Name="C:\01\FastReport\Lib\RS37\Win32\dclfsBDE37.bpl">File C:\01\FastReport\Lib\RS37\Win32\dclfsBDE37.bpl not found</Excluded_Packages>
-                    <Excluded_Packages Name="C:\01\FastReport\Lib\RS37\Win32\dclfqbBDE37.bpl">File C:\01\FastReport\Lib\RS37\Win32\dclfqbBDE37.bpl not found</Excluded_Packages>
-                    <Excluded_Packages Name="C:\01\FastReport\Lib\RS37\Win32\dclfrxBDE37.bpl">File C:\01\FastReport\Lib\RS37\Win32\dclfrxBDE37.bpl not found</Excluded_Packages>
-                    <Excluded_Packages Name="C:\01\FastReport\Lib\RS37\Win32\dclfsIBX37.bpl">File C:\01\FastReport\Lib\RS37\Win32\dclfsIBX37.bpl not found</Excluded_Packages>
-                    <Excluded_Packages Name="C:\01\FastReport\Lib\RS37\Win32\dclfqbIBX37.bpl">File C:\01\FastReport\Lib\RS37\Win32\dclfqbIBX37.bpl not found</Excluded_Packages>
-                    <Excluded_Packages Name="C:\01\FastReport\Lib\RS37\Win32\dclfrxIBX37.bpl">File C:\01\FastReport\Lib\RS37\Win32\dclfrxIBX37.bpl not found</Excluded_Packages>
-                    <Excluded_Packages Name="C:\01\FastReport\Lib\RS37\Win32\dclfrxIBO37.bpl">File C:\01\FastReport\Lib\RS37\Win32\dclfrxIBO37.bpl not found</Excluded_Packages>
-                    <Excluded_Packages Name="C:\01\FastReport\Lib\RS37\Win32\dclfqbFIB37.bpl">File C:\01\FastReport\Lib\RS37\Win32\dclfqbFIB37.bpl not found</Excluded_Packages>
-                    <Excluded_Packages Name="C:\01\FastReport\Lib\RS37\Win32\dclfrxFIB37.bpl">File C:\01\FastReport\Lib\RS37\Win32\dclfrxFIB37.bpl not found</Excluded_Packages>
-                    <Excluded_Packages Name="C:\01\FastReport\Lib\RS37\Win32\dclfsTee37.bpl">File C:\01\FastReport\Lib\RS37\Win32\dclfsTee37.bpl not found</Excluded_Packages>
-                    <Excluded_Packages Name="C:\01\FastReport\Lib\RS37\Win32\dclfrxTee37.bpl">File C:\01\FastReport\Lib\RS37\Win32\dclfrxTee37.bpl not found</Excluded_Packages>
-                    <Excluded_Packages Name="C:\01\FastReport\Lib\RS37\Win32\dclfcxpTee37.bpl">File C:\01\FastReport\Lib\RS37\Win32\dclfcxpTee37.bpl not found</Excluded_Packages>
-                    <Excluded_Packages Name="C:\01\FastReport\Lib\RS37\Win32\dclfcxc37.bpl">File C:\01\FastReport\Lib\RS37\Win32\dclfcxc37.bpl not found</Excluded_Packages>
-                    <Excluded_Packages Name="C:\01\FastReport\Lib\RS37\Win32\dclfrxReportConverters37.bpl">File C:\01\FastReport\Lib\RS37\Win32\dclfrxReportConverters37.bpl not found</Excluded_Packages>
-                    <Excluded_Packages Name="C:\01\FastReport\Lib\RS37\Win32\dclfrxReportConverterRave37.bpl">File C:\01\FastReport\Lib\RS37\Win32\dclfrxReportConverterRave37.bpl not found</Excluded_Packages>
+                    <Excluded_Packages Name="C:\01\DevExpress\Library\RS37\Win32\dcldxSkinsFluentDesignFormWizardRS37.bpl">ExpressSkins Fluent Design Form Wizard by Developer Express Inc.</Excluded_Packages>
                 </Excluded_Packages>
             </Delphi.Personality>
             <Deployment Version="5">

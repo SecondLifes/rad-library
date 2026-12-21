@@ -26,7 +26,8 @@ repository remain independent of this kit.
   "Licence GNU"; which GNU license (GPL or LGPL) is unverified. Committed on the owner's decision (2026-11-23)
   because `Entegre.Banka` uses it; confirm the license before distributing a binary built with it.
 
-- `src/vendor/restrequest4d/` — RESTRequest4Delphi, Copyright (c) 2018 HashLoad, MIT (`LICENSE` in that folder).
-  Seven units of the default Delphi client path, copied unchanged from upstream commit `6f42c43` (2026-11-02);
-  the Indy, Synapse, ICS, NetHTTP and FPC adapters are not copied. Used by the e-Belge HTTP transport
-  (`docs/specs/e-belge/faz4-provider.md` Section 3).
+## External dependencies linked into the packages
+
+- RESTRequest4Delphi, Copyright (c) 2018 HashLoad, MIT. No longer copied into `src/vendor/` (removed
+  2026-12-21); its units come from the IDE library path and are linked into `RadKon`, so a binary built with it
+  carries the MIT notice. Used by the e-Belge HTTP transport (`docs/specs/e-belge/faz4-provider.md` Section 3).

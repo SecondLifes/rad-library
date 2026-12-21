@@ -26,7 +26,8 @@ değişiklikler bu kit'ten bağımsızdır.
   "Licence GNU" yazıyor; hangi GNU lisansı (GPL mi LGPL mi) doğrulanmadı. `Entegre.Banka` kullandığı için sahibin
   kararıyla (2026-11-23) eklendi; bununla derlenen bir ikiliyi dağıtmadan önce lisansı doğrulayın.
 
-- `src/vendor/restrequest4d/` — RESTRequest4Delphi, Copyright (c) 2018 HashLoad, MIT (lisans aynı klasörde
-  `LICENSE`). Varsayılan Delphi istemci yolunun yedi birimi upstream `6f42c43` commit'inden (2026-11-02) değiştirilmeden
-  kopyalandı; Indy, Synapse, ICS, NetHTTP ve FPC adaptörleri kopyalanmadı. e-Belge HTTP taşıması kullanır
-  (`docs/specs/e-belge/faz4-provider.md` Bölüm 3).
+## Paketlere bağlanan dış bağımlılıklar
+
+- RESTRequest4Delphi, Copyright (c) 2018 HashLoad, MIT. Artık `src/vendor/` altına kopyalanmıyor (2026-12-21'de
+  kaldırıldı); birimleri IDE library path'inden gelir ve `RadKon`'a bağlanır, bu yüzden bununla derlenen ikili MIT
+  bildirimini taşır. e-Belge HTTP taşıması kullanır (`docs/specs/e-belge/faz4-provider.md` Bölüm 3).

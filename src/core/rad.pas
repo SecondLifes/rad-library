@@ -12,7 +12,7 @@ uses
   , JclBase, JclSysInfo
   , rad.core , rad.cache, rad.config
   , Dext.Types.UUID
-  ,Toast4D
+  //, Toast4D
   ;
 
 
@@ -227,22 +227,22 @@ end;
 
 class procedure Toast.Error(const ATitle, AMessage: string);
 begin
- TToast.Error(ATitle, AMessage);
+ //TToast.Error(ATitle, AMessage);
 end;
 
 class procedure Toast.Info(const ATitle, AMessage: string);
 begin
- TToast.Info(ATitle, AMessage);
+ //TToast.Info(ATitle, AMessage);
 end;
 
 class procedure Toast.Success(const ATitle, AMessage: string);
 begin
- TToast.Success(ATitle, AMessage);
+ //TToast.Success(ATitle, AMessage);
 end;
 
 class procedure Toast.Warning(const ATitle, AMessage: string);
 begin
- TToast.Warning(ATitle, AMessage);
+ //TToast.Warning(ATitle, AMessage);
 end;
 
 Initialization

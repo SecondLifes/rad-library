@@ -112,17 +112,12 @@ contains
   rad.ebelge.ubl in '..\core\rad.ebelge.ubl.pas',
   rad.ebelge.invoice in '..\core\rad.ebelge.invoice.pas',
   rad.ebelge.xsd in '..\core\rad.ebelge.xsd.pas',
-  RESTRequest4D in '..\vendor\restrequest4d\RESTRequest4D.pas',
-  RESTRequest4D.Request.Contract in '..\vendor\restrequest4d\RESTRequest4D.Request.Contract.pas',
-  RESTRequest4D.Request.Adapter.Contract in '..\vendor\restrequest4d\RESTRequest4D.Request.Adapter.Contract.pas',
-  RESTRequest4D.Request.Client in '..\vendor\restrequest4d\RESTRequest4D.Request.Client.pas',
-  RESTRequest4D.Response.Contract in '..\vendor\restrequest4d\RESTRequest4D.Response.Contract.pas',
-  RESTRequest4D.Response.Client in '..\vendor\restrequest4d\RESTRequest4D.Response.Client.pas',
-  RESTRequest4D.Utils in '..\vendor\restrequest4d\RESTRequest4D.Utils.pas',
   rad.ebelge.core in '..\core\rad.ebelge.core.pas',
   rad.ebelge.edm in '..\core\rad.ebelge.edm.pas',
   rad.ebelge.izibiz in '..\core\rad.ebelge.izibiz.pas',
   rad.ebelge in '..\component\rad.ebelge.pas';
 
 end.
+
+
 

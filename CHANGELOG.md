@@ -24,6 +24,18 @@ that break something else in the kit.
 
 ## [Unreleased]
 
+### Changed — RESTRequest4D dışarıdan gelir, Toast kapalı
+
+- `src/vendor/restrequest4d/` silindi (`LICENSE` ve yedi `RESTRequest4D*.pas`). Birimler artık IDE library
+  path'indeki RESTRequest4Delphi kaynağından gelir ve `RadKon`'a örtük girer (W1033); `contains`'ten çıkarıldı.
+  `ACKNOWLEDGMENTS` buna göre güncellendi (MIT bildirimi ikilide kalır).
+- `rad`: Toast4D bağımlılığı kapatıldı; `Toast.Error`, `Info`, `Success` ve `Warning` şimdilik hiçbir şey göstermez.
+
+### Fixed — RadKon derlenmiyordu (E2621)
+
+- `RadKon.dpk`/`.dproj`: DevExpress ve UniDAC VCL `requires` satırları geri eklendi. Onlarsız 342 DevExpress birimi
+  pakete örtük giriyor, export tablosu 65536 sınırını aşıyordu (`E2621`). Var olmayan göreli mORMot `ui` arama yolu
+  silindi. RadKon Win32/Win64; RadKonD Win32; RadScriptTms ve RadScriptTmsDesign Win32/Win64 derleniyor.
 ### 2026-12-23, RadReports: functions callable from a report design
 
 - `IRadReports.AddFunction(declaration, handler, category, description)` registers a host function for every report of the service (`OnUserFunction`, FastReport 2027.1.0); the designer lists it. First user: ERPPlus `Simge(kod)`, the currency's symbol. A design that calls it needs a program built with this version.

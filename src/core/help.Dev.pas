@@ -178,8 +178,16 @@ type
     class procedure PopupKapat; static;
     /// <summary>Ortak popup şu an açık mı.</summary>
     class function PopupAcik: Boolean; static;
+    /// <summary>Dikkat çeken uyarı satırı (bir kaydın neden salt okunur olduğu gibi): kalın, skin'in Danger rengi.
+    /// Layout öğesi başlığına yazılır (BBCode); renk yazıldığı anda skin'den okunur. Boş metin boş döner.
+    /// ERPPlus ui-components.md 32.</summary>
+    class function UyariMetni(const AMetin: string): string; static;
+    /// <summary>Bilgi satırı "Başlık: değer", başlık kalın (BBCode). Boş değer "-" gösterilir; değerdeki köşeli
+    /// parantez biçim etiketi sayılmaz.</summary>
+    class function BilgiMetni(const ABaslik, ADeger: string): string; static;
   private
     class var FPopup: TComponent;
+    class function AdliRenkMetni(AKind: TdxNamedColorKind): string; static;
   end;
 
   TcxEditorRowHelp = class helper for TcxEditorRow
@@ -1116,6 +1124,36 @@ function TcxEditorRowHelp._SetName(const aName: string): TcxEditorRow;
 begin
  Result:=Self;
  Self.Name:=aName;
+end;
+
+{ BBCode biçimli başlık (layout öğesi, düğme; DevExpress 26.2.3 layout başlığı biçimlendirmeyi her zaman uygular).
+  Değer NOPARSE içinde: kullanıcı verisindeki köşeli parantez biçim etiketi sayılmaz. }
+
+class function TDev.AdliRenkMetni(AKind: TdxNamedColorKind): string;
+var
+  LRgb: Integer;
+begin
+  LRgb := ColorToRGB(TdxAlphaColors.ToColor(
+    TdxColorData.Create(AKind).GetDisplayAlphaColor(RootLookAndFeel.Painter.ActiveColorPalette)));
+  Result := Format('#%.2X%.2X%.2X', [LRgb and $FF, (LRgb shr 8) and $FF, (LRgb shr 16) and $FF]);
+end;
+
+class function TDev.UyariMetni(const AMetin: string): string;
+begin
+  if AMetin = '' then
+    Exit('');
+  Result := '[B][COLOR=' + AdliRenkMetni(TdxNamedColorKind.Danger) + '][NOPARSE]' + AMetin +
+    '[/NOPARSE][/COLOR][/B]';
+end;
+
+class function TDev.BilgiMetni(const ABaslik, ADeger: string): string;
+const
+  Yok = '-';
+begin
+  if ADeger = '' then
+    Result := '[B]' + ABaslik + ':[/B] ' + Yok
+  else
+    Result := '[B]' + ABaslik + ':[/B] [NOPARSE]' + ADeger + '[/NOPARSE]';
 end;
 
 class procedure TDev.PopupGoster(APanel, AYer: TWinControl; const AKapaninca: TProc);

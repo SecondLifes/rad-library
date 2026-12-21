@@ -227,7 +227,7 @@ type
     yalnizca EN YAKIN helper gorunur, bos bir helper ileride ara katmandaki
     baska bir helper'i gizleyebilir. }
 
-  /// <summary>Test kancasi: atanmissa TFormHelper._Modal formu ShowModal ile acmaz; formu gosterip
+  /// <summary>Test kancasi: atanmissa TFormHelper._Modal / _ShowModal formu ShowModal ile acmaz; formu gosterip
   /// (Show) bu fonksiyona verir ve donen sonucu ModalResult sayar. Yalniz arayuz testleri atar
   /// (ERPPlus src/test/ERPUI); uygulamada daima nil'dir. ShowModal'i dogrudan cagiran kod kapsanmaz.</summary>
   TRadModalKanca = class abstract
@@ -251,6 +251,10 @@ type
 
    class function _Modal(const APosition:TPosition = TPosition.poScreenCenter; const AOnCreate:TProc<TCustomForm>=nil; const aOnClose:TProc<TCustomForm>=nil):TModalResult; overload;
    class function _Modal(const aOnClose:TProc<TCustomForm>; const AOnCreate:TProc<TCustomForm>=nil):TModalResult; overload;
+   /// <summary>Var olan formu modal gosterir; _Modal'in cekirdegi. Sekme almaz (ShowInTabs kapanir), test kancasi
+   /// atanmissa ShowModal yerine ona verilir. Formu serbest birakmaz: yaratip birakmayi da isteyen _Modal kullanir,
+   /// bu yalniz formu once kendisi kurmasi gereken yer icindir (akici kurulumlu liste formu).</summary>
+   function _ShowModal: TModalResult;
 
 
    /// <summary>
@@ -733,18 +737,7 @@ begin
   try
     if Assigned(AOnCreate) then AOnCreate(LForm);
     LForm.Position:=APosition;
-    // Modal pencere sekme almaz; test kancasi formu modal acmadigindan isaret burada konur.
-    if LForm is TRadFormBase then
-      TRadFormBase(LForm).ShowInTabs := False;
-    if Assigned(TRadModalKanca.Kanca) then
-    begin
-      LForm.Show;
-      Result := TRadModalKanca.Kanca(LForm);
-      LForm.ModalResult := Result;
-      LForm.Hide;
-    end
-    else
-      Result := LForm.ShowModal;
+    Result := LForm._ShowModal;
 
     // Form kapandıktan sonra ama yok edilmeden önce son bir işlem (örn: veri okuma)
     if Assigned(aOnClose) then aOnClose(LForm);
@@ -752,6 +745,22 @@ begin
   finally
     LForm.Free;
   end;
+end;
+
+function TFormHelper._ShowModal: TModalResult;
+begin
+  // Modal pencere sekme almaz; test kancasi formu modal acmadigindan isaret burada konur.
+  if Self is TRadFormBase then
+    TRadFormBase(Self).ShowInTabs := False;
+  if Assigned(TRadModalKanca.Kanca) then
+  begin
+    Show;
+    Result := TRadModalKanca.Kanca(Self);
+    ModalResult := Result;
+    Hide;
+  end
+  else
+    Result := ShowModal;
 end;
 
 class function TFormHelper._Modal(const aOnClose, AOnCreate: TProc<TCustomForm>): TModalResult;

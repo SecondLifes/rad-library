@@ -28,6 +28,8 @@ that break something else in the kit.
 
 - `Help.vcl`: `TFormHelper._Modal` açtığı `TRadFormBase` formunda `ShowInTabs := False` yapar; sekme çubuğu modal
   pencereye sekme açmaz (test kancası formu modal açmadığından işaret `fsModal`'a bırakılmaz).
+- `Help.vcl`: `TFormHelper._ShowModal`, `_Modal`'ın çekirdeği: var olan formu modal gösterir (sekmesiz, test
+  kancasından geçer), serbest bırakmaz. Önceden kurulması gereken form (akıcı kurulumlu liste) bunu kullanır.
 
 ### Fixed — sekme kapanınca odak açan forma döner
 

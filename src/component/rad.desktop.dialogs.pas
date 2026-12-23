@@ -230,6 +230,7 @@ procedure TRadDeskMenus.PrepareItem;
 var
   LItem: TRadDeskItem;
   LEdit: Boolean;
+  LSend: Integer;
 begin
   LItem := CurrentItem(Self);
   if not Assigned(LItem) then
@@ -242,6 +243,11 @@ begin
   miItemSize.Visible := LEdit;
   miItemLocation.Visible := LItem.Kind = dkFile;
   miItemSendDesk.Visible := View(Self).CanSendToDesktop(LItem);
+  LSend := Length(View(Self).SendTargets(LItem));
+  if LSend > 1 then
+    miItemSendDesk.Caption := Format('Seçilen %d öğeyi masaüstüne gönder', [LSend])
+  else
+    miItemSendDesk.Caption := 'Masaüstüne gönder';
   miItemAlign.Visible := LEdit and View(Self).IsSelected(LItem.Id) and (View(Self).SelectedIconCount > 1);
   if View(Self).IsSelected(LItem.Id) and (Length(View(Self).SelectedItems) > 1) then
     miItemRemove.Caption := Format('Se'#231'ilen %d '#246#287'eyi kald'#305'r', [Length(View(Self).SelectedItems)])
@@ -448,14 +454,8 @@ begin
 end;
 
 procedure TRadDeskMenus.miSizeClick(Sender: TObject);
-var
-  LItem: TRadDeskItem;
 begin
-  LItem := CurrentItem(Self);
-  if not Assigned(LItem) then
-    Exit;
-  LItem.Size := TRadDeskSize(TMenuItem(Sender).Tag);
-  View(Self).Changed;
+  View(Self).ResizeItems(View(Self).ActionItems(CurrentItem(Self)), TRadDeskSize(TMenuItem(Sender).Tag));
 end;
 
 procedure TRadDeskMenus.miItemRemoveClick(Sender: TObject);

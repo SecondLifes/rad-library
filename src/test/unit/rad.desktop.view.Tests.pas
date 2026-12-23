@@ -73,6 +73,9 @@ type
     procedure MenuShown(Sender: TObject; const AHit: TRadDeskHit; const AScreenPoint: TPoint;
       var AHandled: Boolean);
     procedure ViewChanged(Sender: TObject);
+    procedure MenuStop(Sender: TObject);
+    procedure SendAsked(Sender: TObject; AItem: TRadDeskItem);
+    procedure PrepareItemMenu(AMenus: TRadDeskMenus; const ATarget: string);
     procedure ConfirmYes(Sender: TObject; const AMessage: string; var AConfirmed: Boolean);
     procedure Seed;
     function TileOf(const ATarget: string): TRadDeskTileView;
@@ -89,6 +92,7 @@ type
     [Test] procedure Files_CaptionStateIconOpen;
     [Test] procedure DropFiles_FromExplorer_GroupDesktopLocked;
     [Test] procedure Menus_FileEntries_StreamFromDfm;
+    [Test] procedure Menus_ItemActsOnSelection;
     [Test] procedure Undo_RedoResetAndDepth;
     [Test] procedure Select_CtrlClickLassoEsc_DeleteMany;
     [Test] procedure Delete_WhileDragging_IsIgnored;
@@ -731,6 +735,58 @@ begin
     Assert.IsTrue(LMenus.pmGroup.Items.IndexOf(LMenus.miGroupFile) >= 0);
     Assert.AreEqual(5, LMenus.miAlignIcons.Count, 'top down, left right, separator, two for the selection');
     Assert.AreEqual(2, LMenus.miItemAlign.Count);
+  finally
+    LMenus.Free;
+  end;
+end;
+
+procedure TDesktopViewTests.MenuStop(Sender: TObject);
+begin
+  Abort;
+end;
+
+procedure TDesktopViewTests.SendAsked(Sender: TObject; AItem: TRadDeskItem);
+begin
+end;
+
+// Runs Popup up to the modal menu loop: the entries are prepared, nothing is shown.
+procedure TDesktopViewTests.PrepareItemMenu(AMenus: TRadDeskMenus; const ATarget: string);
+var
+  LHit: TRadDeskHit;
+begin
+  LHit := TRadDeskHit.None;
+  LHit.Kind := hkItem;
+  LHit.Group := TileOf(ATarget).Group;
+  LHit.Item := TileOf(ATarget).Item;
+  AMenus.pmItem.OnPopup := MenuStop;
+  try
+    AMenus.Popup(FView, LHit, Point(0, 0));
+  except
+    on EAbort do
+      ;
+  end;
+end;
+
+procedure TDesktopViewTests.Menus_ItemActsOnSelection;
+var
+  LMenus: TRadDeskMenus;
+begin
+  FView.OnSendToDesktop := SendAsked;
+  LMenus := TRadDeskMenus.Create(nil);
+  try
+    FView.SelectItems(['a1', 'a2']);
+    PrepareItemMenu(LMenus, 't:Fatura');
+    Assert.AreEqual('Seçilen 2 öğeyi masaüstüne gönder', LMenus.miItemSendDesk.Caption);
+    LMenus.miSizeWide.Click;
+    Assert.IsTrue(TileOf('t:Fatura').Item.Size = dsWide);
+    Assert.IsTrue(TileOf('t:Irsaliye').Item.Size = dsWide, 'the whole selection is resized');
+    Assert.IsTrue(TileOf('t:Kasa').Item.Size = dsSmall, 'the rest is not');
+    Assert.AreEqual(1, FChanges, 'one change, one undo step');
+    PrepareItemMenu(LMenus, 't:Kasa');
+    Assert.AreEqual('Masaüstüne gönder', LMenus.miItemSendDesk.Caption, 'outside the selection: one tile');
+    LMenus.miSizeLarge.Click;
+    Assert.IsTrue(TileOf('t:Kasa').Item.Size = dsLarge);
+    Assert.IsTrue(TileOf('t:Fatura').Item.Size = dsWide);
   finally
     LMenus.Free;
   end;

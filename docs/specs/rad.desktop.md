@@ -261,7 +261,11 @@ bileşeni ve `TRadCommandSource`. Masaüstü komutlarını `TRADDesktopView.Comm
     kendisiyse sürüklenen düğümleri bırakılan düğüme taşır (`DropTo` → `DoInternalMoveTo`). `OnMoveTo`'da
     `Done := True` bunu durdurur; `DoInternalMoveTo` olayı taşımadan önce sorar.
   - Boş masaüstünün kökü artık kaldırılmaz: bırakma yeri olmadan ilk kısayol sürüklenemezdi.
-- **Testler:** `test/unit/rad.desktop.menutree.Tests.pas` (37), runner `RunMenuTreeTests`; yalnız
+- **Çoklu seçim (2026-12-22):** menü girişi `ActionItems(Öğe)` üzerinde çalışır: öğe seçiliyse seçimin tamamı.
+  "Masaüstüne gönder", ağaca sürükleme ve "Boyut" bunu kullanır. `OnSendToDesktop` imzası değişmedi, bir kez çağrılır;
+  işleyici `SendTargets(AItem)` okur. `PlaceShortcuts` toplu ekler, `Changed` bir kez çalışır (tek geri alma adımı,
+  tek kayıt). `TRADCommandDragObject.CreateIds`/`IdsIn` birden çok kimlik taşır.
+- **Testler:** `test/unit/rad.desktop.menutree.Tests.pas` (41), runner `RunMenuTreeTests`; yalnız
   `rad.desktop` kullanır.
 
 ## Görünüm

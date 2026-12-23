@@ -629,12 +629,9 @@ begin
 end;
 
 procedure TRadDeskMenuTree.TreeDragDrop(Sender, Source: TObject; X, Y: Integer);
-var
-  LId: string;
 begin
-  LId := DropId(Source);
-  if (LId <> '') and IsDeskTarget(X, Y) then
-    FDesktop.PlaceShortcut(LId)
+  if (DropId(Source) <> '') and IsDeskTarget(X, Y) then
+    FDesktop.PlaceShortcuts(TRADCommandDragObject(Source).IdsIn(FDesktop.Commands))
   else if Assigned(FOldDragDrop) then
     FOldDragDrop(Sender, Source, X, Y);
 end;
@@ -1041,11 +1038,11 @@ begin
   MasaustuneGonder;
 end;
 
-// Sayfadaki kısayolun "Masaüstüne gönder"i: hedefi zaten komut kimliği.
+// Sayfadaki kısayolun "Masaüstüne gönder"i: seçimin parçasıysa seçilen kısayolların hepsi gider.
 procedure TRadDeskMenuTree.PageSend(Sender: TObject; AItem: TRadDeskItem);
 begin
-  if Assigned(FDesktop) then
-    FDesktop.PlaceShortcut(AItem.Target);
+  if Assigned(FDesktop) and Assigned(FPage) then
+    FDesktop.PlaceShortcuts(FPage.SendTargets(AItem));
 end;
 
 procedure TRadDeskMenuTree.BindButton(var AField: TcxButton; AValue: TcxButton);

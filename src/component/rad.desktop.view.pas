@@ -178,7 +178,7 @@ type
     FOnOpenPage: TRadDeskItemEvent;
     FOnBack: TNotifyEvent;
     FOnSendToDesktop: TRadDeskItemEvent;
-    FDragOutId: string;
+    FDragOutIds: TArray<string>;
     FPageKey: string;
     FPageBase: TRadDeskLayout;
     FOnConfirm: TRadDeskConfirmEvent;
@@ -188,6 +188,7 @@ type
     procedure MergePage;
     procedure SavePage;
     function FreeCell(const ASize: TPoint): TPoint;
+    function FindShortcut(const AId: string): TRadDeskItem;
     function DragOut(X, Y: Integer): Boolean;
     procedure FreeViewObjects;
     function Back: Boolean;
@@ -383,9 +384,15 @@ type
     /// <summary>Puts a command on the desktop in the first free cell. False when Locked or already there
     /// (the existing tile gets selected).</summary>
     function PlaceShortcut(const AId: string): Boolean;
+    /// <summary>PlaceShortcut for several commands as one change (one undo step). Returns how many were added;
+    /// when all of them are there already, those tiles get selected.</summary>
+    function PlaceShortcuts(const AIds: TArray<string>): Integer;
     /// <summary>A shortcut tile that OnSendToDesktop can take ("Masaüstüne gönder" in its menu).</summary>
     function CanSendToDesktop(AItem: TRadDeskItem): Boolean;
+    /// <summary>Raises OnSendToDesktop once for AItem; the handler reads SendTargets for the whole selection.</summary>
     function SendToDesktop(AItem: TRadDeskItem): Boolean;
+    /// <summary>Command ids to send when the user acts on AItem: the shortcuts among ActionItems.</summary>
+    function SendTargets(AItem: TRadDeskItem): TArray<string>;
     /// <summary>Adds files, folders or programs by path; a double click opens them through the shell.</summary>
     procedure AddFiles(AGroup: TRadDeskGroup; const APaths: TArray<string>);
     procedure AddLooseFiles(const APaths: TArray<string>; const ACell: TPoint);
@@ -400,6 +407,8 @@ type
     function RemoveItem(AItem: TRadDeskItem): Boolean;
     /// <summary>Asks once for all of them, then removes them.</summary>
     function RemoveItems(const AItems: TArray<TRadDeskItem>): Boolean;
+    /// <summary>Gives all of them the size as one change.</summary>
+    procedure ResizeItems(const AItems: TArray<TRadDeskItem>; ASize: TRadDeskSize);
     /// <summary>Steps back through the last layout changes (moves, adds, removals, look, reset); Ctrl+Z.</summary>
     function Undo: Boolean;
     /// <summary>Steps forward again after Undo; Ctrl+Y.</summary>
@@ -411,6 +420,8 @@ type
     function IsSelected(const AItemId: string): Boolean;
     /// <summary>Selected items still on the desktop, in the order they were selected.</summary>
     function SelectedItems: TArray<TRadDeskItem>;
+    /// <summary>What a menu entry on AItem acts on: the selection when AItem is in it, else AItem alone.</summary>
+    function ActionItems(AItem: TRadDeskItem): TArray<TRadDeskItem>;
     procedure SelectItems(const AIds: TArray<string>);
     /// <summary>Every visible tile; Ctrl+A.</summary>
     procedure SelectAll;
@@ -504,7 +515,8 @@ type
     property OnOpenPage: TRadDeskItemEvent read FOnOpenPage write FOnOpenPage;
     /// <summary>Back asked by Backspace, Alt+Left, Alt+Up or the mouse back button; TRadDeskMenuTree sets it.</summary>
     property OnBack: TNotifyEvent read FOnBack write FOnBack;
-    /// <summary>"Masaüstüne gönder" on a shortcut tile; TRadDeskMenuTree sets it on its Sayfa.</summary>
+    /// <summary>"Masaüstüne gönder" on a shortcut tile; SendTargets(AItem) gives every selected one.
+    /// TRadDeskMenuTree sets it on its Sayfa.</summary>
     property OnSendToDesktop: TRadDeskItemEvent read FOnSendToDesktop write FOnSendToDesktop;
     property OnConfirm: TRadDeskConfirmEvent read FOnConfirm write FOnConfirm;
     /// <summary>Set AHandled to replace the built-in menus.</summary>
@@ -2522,13 +2534,10 @@ begin
 end;
 
 procedure TRADDesktopView.DragDrop(Source: TObject; X, Y: Integer);
-var
-  LId: string;
 begin
   inherited DragDrop(Source, X, Y);
-  LId := DroppedCommand(Source);
-  if LId <> '' then
-    DropTargets(dkShortcut, [LId], Point(X, Y));
+  if DroppedCommand(Source) <> '' then
+    DropTargets(dkShortcut, TRADCommandDragObject(Source).IdsIn(FCommands), Point(X, Y));
 end;
 
 procedure TRADDesktopView.DropFiles(const APaths: TArray<string>; const APoint: TPoint);
@@ -2785,7 +2794,7 @@ begin
   Result := (FDragMode = dmItem) and not ClientRect.Contains(Point(X, Y)) and CanSendToDesktop(FPress.Item);
   if not Result then
     Exit;
-  FDragOutId := FPress.Item.Target;
+  FDragOutIds := SendTargets(FPress.Item);
   FPressed := False;
   EndDrag;
   BeginDrag(True);
@@ -2794,9 +2803,9 @@ end;
 procedure TRADDesktopView.DoStartDrag(var DragObject: TDragObject);
 begin
   inherited DoStartDrag(DragObject);
-  if not Assigned(DragObject) and (FDragOutId <> '') then
-    DragObject := TRADCommandDragObject.CreateId(Self, FDragOutId);
-  FDragOutId := '';
+  if not Assigned(DragObject) and (Length(FDragOutIds) > 0) then
+    DragObject := TRADCommandDragObject.CreateIds(Self, FDragOutIds);
+  FDragOutIds := nil;
 end;
 
 procedure TRADDesktopView.EndDrag;
@@ -3302,23 +3311,49 @@ begin
 end;
 
 function TRADDesktopView.PlaceShortcut(const AId: string): Boolean;
+begin
+  Result := PlaceShortcuts([AId]) > 0;
+end;
+
+function TRADDesktopView.PlaceShortcuts(const AIds: TArray<string>): Integer;
+var
+  LId: string;
+  LItem: TRadDeskItem;
+  LThere: TArray<string>;
+begin
+  Result := 0;
+  if FLocked then
+    Exit;
+  for LId in AIds do
+  begin
+    if LId = '' then
+      Continue;
+    LItem := FindShortcut(LId);
+    if Assigned(LItem) then
+      LThere := LThere + [LItem.Id]
+    else
+    begin
+      NewIcon(dkShortcut, LId, FreeCell(Point(RAD_DESK_TILE_CELLS, RAD_DESK_TILE_CELLS)));
+      FArranged := False; // the next FreeCell must see the cells NewIcon settled
+      Inc(Result);
+    end;
+  end;
+  if Result > 0 then
+    Changed
+  else if Length(LThere) > 0 then
+    SelectItems(LThere);
+end;
+
+function TRADDesktopView.FindShortcut(const AId: string): TRadDeskItem;
 var
   LGroup: TRadDeskGroup;
   LItem: TRadDeskItem;
 begin
-  Result := False;
-  if FLocked or (AId = '') then
-    Exit;
   for LGroup in FLayout.Groups do
     for LItem in LGroup.Items do
       if (LItem.Kind = dkShortcut) and SameText(LItem.Target, AId) then
-      begin
-        SelectItems([LItem.Id]);
-        Exit;
-      end;
-  NewIcon(dkShortcut, AId, FreeCell(Point(RAD_DESK_TILE_CELLS, RAD_DESK_TILE_CELLS)));
-  Changed;
-  Result := True;
+        Exit(LItem);
+  Result := nil;
 end;
 
 function TRADDesktopView.FreeCell(const ASize: TPoint): TPoint;
@@ -3343,6 +3378,27 @@ begin
   Result := CanSendToDesktop(AItem);
   if Result then
     FOnSendToDesktop(Self, AItem);
+end;
+
+function TRADDesktopView.SendTargets(AItem: TRadDeskItem): TArray<string>;
+var
+  LItem: TRadDeskItem;
+begin
+  Result := nil;
+  for LItem in ActionItems(AItem) do
+    if CanSendToDesktop(LItem) then
+      Result := Result + [LItem.Target];
+end;
+
+procedure TRADDesktopView.ResizeItems(const AItems: TArray<TRadDeskItem>; ASize: TRadDeskSize);
+var
+  LItem: TRadDeskItem;
+begin
+  if Length(AItems) = 0 then
+    Exit;
+  for LItem in AItems do
+    LItem.Size := ASize;
+  Changed;
 end;
 
 procedure TRADDesktopView.AddShortcuts(AGroup: TRadDeskGroup; const AIds: TArray<string>);
@@ -3813,6 +3869,16 @@ begin
     if Assigned(LGroup) then
       Result := Result + [LGroup.Items[LIndex]];
   end;
+end;
+
+function TRADDesktopView.ActionItems(AItem: TRadDeskItem): TArray<TRadDeskItem>;
+begin
+  if not Assigned(AItem) then
+    Result := nil
+  else if IsSelected(AItem.Id) then
+    Result := SelectedItems
+  else
+    Result := [AItem];
 end;
 
 procedure TRADDesktopView.SelectItems(const AIds: TArray<string>);

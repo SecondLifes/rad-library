@@ -105,13 +105,17 @@ type
   TRADCommandDragObject = class(TDragControlObjectEx)
   private
     FItem: TMenuItem;
-    FId: string;
+    FIds: TArray<string>;
   public
     constructor Create(AControl: TControl; AItem: TMenuItem); reintroduce;
     constructor CreateId(AControl: TControl; const AId: string);
-    /// <summary>The command id: the given one, else ACommands.IdOf(Item); '' when neither resolves.</summary>
+    /// <summary>Several commands in one drag (the selected tiles of a menu page).</summary>
+    constructor CreateIds(AControl: TControl; const AIds: TArray<string>);
+    /// <summary>The command id: the first given one, else ACommands.IdOf(Item); '' when neither resolves.</summary>
     function IdIn(ACommands: TRADCommands): string;
-    /// <summary>nil when created with CreateId.</summary>
+    /// <summary>Every command id dragged; empty when none resolves.</summary>
+    function IdsIn(ACommands: TRADCommands): TArray<string>;
+    /// <summary>nil when created with CreateId or CreateIds.</summary>
     property Item: TMenuItem read FItem;
   end;
 
@@ -421,15 +425,35 @@ end;
 
 constructor TRADCommandDragObject.CreateId(AControl: TControl; const AId: string);
 begin
+  CreateIds(AControl, [AId]);
+end;
+
+constructor TRADCommandDragObject.CreateIds(AControl: TControl; const AIds: TArray<string>);
+begin
   inherited Create(AControl);
-  FId := AId;
+  FIds := Copy(AIds);
 end;
 
 function TRADCommandDragObject.IdIn(ACommands: TRADCommands): string;
 begin
-  Result := FId;
+  Result := '';
+  if Length(FIds) > 0 then
+    Result := FIds[0];
   if (Result = '') and Assigned(ACommands) then
     Result := ACommands.IdOf(FItem);
+end;
+
+function TRADCommandDragObject.IdsIn(ACommands: TRADCommands): TArray<string>;
+var
+  LId: string;
+begin
+  if Length(FIds) > 1 then
+    Exit(Copy(FIds));
+  LId := IdIn(ACommands);
+  if LId = '' then
+    Result := nil
+  else
+    Result := [LId];
 end;
 
 { TRADCommandSourceItem }

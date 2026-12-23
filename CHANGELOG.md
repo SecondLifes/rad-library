@@ -24,6 +24,13 @@ that break something else in the kit.
 
 ## [Unreleased]
 
+### Fixed — "Masaüstüne gönder" çoklu seçimde yalnız bir simge gönderiyordu
+
+- Menü sayfasında seçilen kısayolların hepsi gider; ağacın masaüstü dalına sürüklemek ve "Boyut" da artık seçimin
+  tamamına uygulanır. Hepsi tek "Geri al" adımıdır. Menü yazısı: "Seçilen N öğeyi masaüstüne gönder".
+- `TRADDesktopView`: `ActionItems`, `SendTargets`, `PlaceShortcuts`, `ResizeItems`. `TRADCommandDragObject`:
+  `CreateIds`, `IdsIn`. `OnSendToDesktop` imzası aynı; kendi işleyicisini yazan `SendTargets(Item)` okumalı.
+
 ### Changed — RESTRequest4D dışarıdan gelir, Toast kapalı
 
 - `src/vendor/restrequest4d/` silindi (`LICENSE` ve yedi `RESTRequest4D*.pas`). Birimler artık IDE library

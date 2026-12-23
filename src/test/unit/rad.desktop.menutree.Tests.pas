@@ -35,10 +35,14 @@ type
     FSayfa: TRADDesktopView;
     FStorage: TRadAppStorage;
     FRoot: string;
+    FSuruklenen: TDragObject;
     procedure Tikla(Sender: TObject);
     procedure Izin(Sender: TObject; const AId: string; var AAllowed: Boolean);
     procedure MasaustuKur;
     procedure SayfaKur;
+    procedure BankaliSayfaKur;
+    procedure SurukleYakala(Sender: TObject; var DragObject: TDragObject);
+    procedure SayfadanDisariSurukle;
     procedure Evet(Sender: TObject; const AMessage: string; var AConfirmed: Boolean);
     procedure SayfalarAcik(AAcik: Boolean);
     function Dosemeler: string;
@@ -125,9 +129,17 @@ type
     [Test]
     procedure Gonder_SayfaKisayolundan;
     [Test]
+    procedure Gonder_SecilenlerinHepsi;
+    [Test]
+    procedure Gonder_SecimDisindakiTekGider;
+    [Test]
+    procedure Gonder_SecimdekiKlasorVeVarOlanAtlanir;
+    [Test]
     procedure Birak_AgactanMasaustuDalina;
     [Test]
     procedure Birak_SayfaDosemesiDisariSuruklenir;
+    [Test]
+    procedure Birak_SecilenlerinHepsi;
   end;
 
 implementation
@@ -197,6 +209,7 @@ var
 begin
   FTik := 0;
   FYasak := '';
+  FSuruklenen := nil;
   FView := nil;
   FCmds := nil;
   FSayfa := nil;
@@ -821,6 +834,62 @@ begin
   Assert.IsFalse(Assigned(FSayfa.OnSendToDesktop));
 end;
 
+// Sayfada masaüstünde olmayan iki komut (Cari, Banka) ve olan bir komut (Kasa) bulunur.
+procedure TMenuTreeTests.BankaliSayfaKur;
+begin
+  Ekle(FAgac.ItemOf(Bul('Tanımlar')), 'Banka Kartı').Name := 'miBanka';
+  FAgac.Doldur;
+  SayfaKur;
+  FView.ClearUndo;
+  Bul('Tanımlar').Focused := True;
+end;
+
+procedure TMenuTreeTests.Gonder_SecilenlerinHepsi;
+var
+  LCari, LBanka: TRadDeskGroup;
+begin
+  BankaliSayfaKur;
+  FSayfa.SelectItems([Doseme('menu:miCari').Id, Doseme('menu:miBanka').Id]);
+  Assert.IsTrue(FSayfa.SendToDesktop(Doseme('menu:miCari')));
+  LCari := MasaustuGrubu('menu:miCari');
+  LBanka := MasaustuGrubu('menu:miBanka');
+  Assert.IsNotNull(LCari);
+  Assert.IsNotNull(LBanka, 'seçilenlerin hepsi gider');
+  Assert.IsTrue((Abs(LCari.Col - LBanka.Col) >= 2) or (Abs(LCari.Row - LBanka.Row) >= 2), 'üst üste binmez');
+  Assert.IsTrue(FView.Undo);
+  Assert.IsNull(MasaustuGrubu('menu:miCari'), 'tek geri al hepsini kaldırır');
+  Assert.IsNull(MasaustuGrubu('menu:miBanka'));
+  Assert.IsFalse(FView.CanUndo);
+end;
+
+procedure TMenuTreeTests.Gonder_SecimDisindakiTekGider;
+begin
+  BankaliSayfaKur;
+  FSayfa.SelectItems([Doseme('menu:miKasa').Id, Doseme('menu:miBanka').Id]);
+  FSayfa.SendToDesktop(Doseme('menu:miCari'));
+  Assert.IsNotNull(MasaustuGrubu('menu:miCari'));
+  Assert.IsNull(MasaustuGrubu('menu:miBanka'), 'seçim gönderilmez');
+end;
+
+procedure TMenuTreeTests.Gonder_SecimdekiKlasorVeVarOlanAtlanir;
+var
+  LGrup: Integer;
+begin
+  BankaliSayfaKur;
+  LGrup := FView.Layout.Groups.Count;
+  FSayfa.SelectAll;
+  FSayfa.SendToDesktop(Doseme('menu:miKasa'));
+  Assert.AreEqual(LGrup + 2, FView.Layout.Groups.Count, 'Kasa zaten masaüstünde');
+  FSayfa.SendToDesktop(Doseme('menu:miKasa'));
+  Assert.AreEqual(LGrup + 2, FView.Layout.Groups.Count, 'yeniden göndermek eklemez');
+  Assert.AreEqual(3, Integer(Length(FView.SelectedItems)), 'hepsi oradaysa hepsi seçilir');
+  Bul('Finans').Focused := True;
+  FView.Undo;
+  FSayfa.SelectAll;
+  FSayfa.SendToDesktop(Doseme('menu:miFatura'));
+  Assert.AreEqual(LGrup, FView.Layout.Groups.Count, 'klasör döşemesi atlanır');
+end;
+
 function TMenuTreeTests.Nokta(ANode: TcxTreeListNode): TPoint;
 begin
   FTree.SetBounds(0, 0, 300, 600);
@@ -885,7 +954,6 @@ procedure TMenuTreeTests.Birak_SayfaDosemesiDisariSuruklenir;
 var
   LDrag: TRADCommandDragObject;
   P: TPoint;
-  X, Y: Integer;
   LKabul: Boolean;
 begin
   SayfaKur;
@@ -903,8 +971,44 @@ begin
     LDrag.Free;
   end;
   Assert.IsNotNull(MasaustuGrubu('menu:miCari'));
-  // Görünümden çıkan sürükleme VCL sürüklemesine döner. Basış odak ister: form görünür olmalı.
+  SayfadanDisariSurukle;
+  CancelDrag;
+end;
+
+// Görünümün kendi kuracağı sürükleme nesnesini alır; dıştaki DoStartDrag dolu görünce yenisini yapmaz.
+procedure TMenuTreeTests.SurukleYakala(Sender: TObject; var DragObject: TDragObject);
+begin
+  TGorunumErisim(FSayfa).OnStartDrag := nil;
+  TGorunumErisim(FSayfa).DoStartDrag(DragObject);
+  FSuruklenen := DragObject;
+end;
+
+procedure TMenuTreeTests.Birak_SecilenlerinHepsi;
+var
+  P: TPoint;
+begin
+  BankaliSayfaKur;
+  FSayfa.SelectAll;
+  P := Nokta(Bul('ERP Plus'));
+  TGorunumErisim(FSayfa).OnStartDrag := SurukleYakala;
+  SayfadanDisariSurukle;
+  try
+    Assert.IsNotNull(FSuruklenen);
+    FTree.OnDragDrop(FTree, FSuruklenen, P.X, P.Y);
+  finally
+    CancelDrag;
+  end;
+  Assert.IsNotNull(MasaustuGrubu('menu:miCari'));
+  Assert.IsNotNull(MasaustuGrubu('menu:miBanka'), 'seçilenlerin hepsi bırakılır');
+end;
+
+// Görünümden çıkan sürükleme VCL sürüklemesine döner. Basış odak ister: form görünür olmalı.
+procedure TMenuTreeTests.SayfadanDisariSurukle;
+var
+  X, Y: Integer;
+begin
   FForm.Show;
+  X := 0;
   Y := 0;
   while (FSayfa.Hint = '') and (Y < 300) do
   begin
@@ -923,7 +1027,6 @@ begin
   Assert.IsFalse(FSayfa.Dragging, 'içeride kendi taşımasıdır');
   FSayfa.Perform(WM_MOUSEMOVE, MK_LBUTTON, MakeLParam(FSayfa.Width + 20, Y));
   Assert.IsTrue(FSayfa.Dragging, 'dışarı çıkınca VCL sürüklemesi');
-  CancelDrag;
 end;
 
 initialization

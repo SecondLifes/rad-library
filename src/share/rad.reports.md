@@ -29,7 +29,7 @@ Reports.LoadDefaults('..\asset\rapor', 'kasa.liste');                 // yalnız
   `List`, `Versions`, `Copy`, `Delete`, `SetDefault`, `Restore`, `DeleteOldVersions`, `ResetVersions`, `SyncToLocal`,
   `PushFromLocal`. Her iş nesnesinin **kendi `TfrxReport` motoru** vardır: iki formun işleri birbirine karışmaz
   (`TwoJobs_DoNotMix` testi). Export filtreleri, bulut taşıyıcıları ve tasarımcı ortaktır (durum taşımazlar).
-- **Servis**: `Report`, `Shared/Unshare`, `LoadDefaults`, `SetupMail`, `SetupCloud`, `LocalFolder`, varsayılan olaylar.
+- **Servis**: `Report`, `Shared/Unshare`, `AddFunction` (tasarımdan çağrılan host işlevi: `[Simge(<Liste."doviz">)]`), `LoadDefaults`, `SetupMail`, `SetupCloud`, `LocalFolder`, varsayılan olaylar.
 - `Export`/`Mail`/`Upload` birden çok tasarımda ad verilmezse `ERadReportDesignRequired` atar (menü çıkmaz);
   `Run`/`Preview`/`Print`/`Design` menü çıkarır.
 - `AddToMenu(AMenu)`: ● varsayılan / tasarımlar → Önizle; Yazdır; Dışa aktar ▸ (biçimler, kaydet diyaloğu); E-posta ile gönder

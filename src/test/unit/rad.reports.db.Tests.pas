@@ -93,6 +93,8 @@ type
     [Test] procedure Export_AllFormats;
     [Test] procedure Export_MissingParam_RaisesNoDialog;
     [Test] procedure TwoJobs_DoNotMix;
+    [Test] procedure AddFunction_CalledFromDesign;
+    [Test] procedure AddFunction_BadDeclaration_Raises;
     [Test] procedure Shared_UsedAndShadowed;
     [Test] procedure Data_NoName_Raises;
     [Test] procedure Local_SyncPushConflict;
@@ -894,6 +896,30 @@ begin
   // aynı iş nesnesi ikinci kez: veriler yerinde
   PA := JA.FileName('tekrar-{ana|musteri}').Export(rfPdf, FOut);
   Assert.AreEqual('tekrar-Ahmet_Yılmaz.pdf', ExtractFileName(PA));
+end;
+
+procedure TRadReportsApiTests.AddFunction_CalledFromDesign;
+var
+  LFolder, P: string;
+begin
+  if Skip then Exit;
+  LFolder := TPath.Combine(FTemp, 'islev');
+  TDirectory.CreateDirectory(LFolder);
+  TFile.WriteAllBytes(TPath.Combine(LFolder, 'zz.liste.fr3'), TemplateBytes('[Buyuk(<ana."musteri">)]'));
+  FReports.LoadDefaults(LFolder);
+  FReports.AddFunction('function Buyuk(Metin: Variant): String',
+    function(const AParams: Variant): Variant begin Result := 'eski' end);
+  FReports.AddFunction('function Buyuk(Metin: Variant): String',
+    function(const AParams: Variant): Variant begin Result := '₺' + VarToStr(AParams[0]) + '>' end);
+  P := FReports.Report('zz.liste').Data(FQ2, 'ana').Param('baslik', 'x').Export(rfCsv, FOut);
+  Assert.Contains(TFile.ReadAllText(P), '₺Mehmet>', 'aynı adla ikinci kayıt öncekinin yerine geçer');
+end;
+
+procedure TRadReportsApiTests.AddFunction_BadDeclaration_Raises;
+begin
+  if Skip then Exit;
+  Assert.WillRaise(procedure begin FReports.AddFunction('Buyuk(Metin)',
+    function(const AParams: Variant): Variant begin Result := '' end) end, ERadReport);
 end;
 
 procedure TRadReportsApiTests.Shared_UsedAndShadowed;

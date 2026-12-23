@@ -101,6 +101,9 @@ type
 
   TRadReportExportEvent = reference to procedure(var AInfo: TRadReportExportInfo);
 
+  /// <summary>Tasarımdan çağrılan host işlevi (IRadReports.AddFunction). AParams: parametreler, 0 tabanlı dizi.</summary>
+  TRadReportFunction = reference to function(const AParams: Variant): Variant;
+
   /// <summary>İş nesnesi: tek bir anahtar (ve isteğe bağlı tasarım) için veri, parametre ve komutlar.
   /// Zincir metotları Self döndürür. Komut bittiğinde veri köprüleri bırakılır; dataset'lere dokunulmaz.</summary>
   IRadReport = interface
@@ -190,6 +193,11 @@ type
     /// bırakılırsa köprü kendini koparır. İş nesnesinde aynı adla Data() verilirse o çağrıda gölgelenir.</summary>
     procedure Shared(ADataSet: TDataSet; const AName: string = '');
     procedure Unshare(const AName: string);
+    /// <summary>Servisin bütün raporlarında kullanılabilen işlev; tasarımcının işlev listesinde de görünür.
+    /// ADeclaration PascalScript bildirimidir: 'function Simge(Kod: Variant): String', tasarımda [Simge(<Liste."doviz">)].
+    /// Boş alan gelebilecek parametre Variant bildirilir. Aynı adla ikinci çağrı öncekinin yerine geçer.</summary>
+    procedure AddFunction(const ADeclaration: string; const AHandler: TRadReportFunction;
+      const ACategory: string = ''; const ADescription: string = '');
     /// <summary>Klasördeki *.fr3 dosyalarından YALNIZ eksik tasarımları oluşturur. Dosya adı '<anahtar>.fr3' ya da
     /// '<anahtar>@<tasarım>.fr3' (tasarım verilmezse 'Varsayılan'). Var olana dokunmaz, otomatik çağrılmaz.
     /// AKey verilirse yalnız o anahtarın dosyaları okunur (ilk kullanımda tek raporun varsayılanını yüklemek için:
@@ -392,7 +400,7 @@ implementation
 
 uses
   Winapi.Windows, System.IOUtils, System.Hash, System.JSON, System.TypInfo, System.StrUtils, System.UITypes,
-  Vcl.Forms, Vcl.Controls, Vcl.Dialogs, Dext.Types.UUID, rad.reports.manage;
+  System.RegularExpressions, Vcl.Forms, Vcl.Controls, Vcl.Dialogs, Dext.Types.UUID, rad.reports.manage;
 
 resourcestring
   SManageItem = 'Yönet…';
@@ -406,6 +414,7 @@ resourcestring
   SDesignPrefix = 'Tasarla: %s';
   SNotConnected = 'RadReports: servis kapanmış ya da bağlantı yok.';
   SDataSetNameRequired = 'Data(): veri kümesinin adı yok (AName verin ya da DataSet.Name doldurun).';
+  SFunctionInvalid = 'AddFunction(): bildirim ''function Ad(...): Tip'' biçiminde ve işleyici dolu olmalı (%s).';
   SNoDesign = '"%s" anahtarında "%s" tasarımı yok.';
   SNoDesigns = '"%s" anahtarında tasarım yok.';
   SDesignRequired = '"%s" anahtarında birden çok tasarım var; Report(anahtar, tasarım) ile tasarım adı verin.';
@@ -421,6 +430,12 @@ resourcestring
   SNewDesignPrompt = 'Yeni tasarımın adı';
 
 type
+  { Host işlevinin kaydı (IRadReports.AddFunction). }
+  TRadReportFunctionInfo = record
+    Name, Declaration, Category, Description: string;
+    Handler: TRadReportFunction;
+  end;
+
   TRadReportsService = class;
 
   TMailSettings = record
@@ -460,6 +475,7 @@ type
     FMail: TMailSettings;
     FCloud: TDictionary<string, TArray<TPair<string, string>>>;
     FJobs: TList<TRadReportJob>;
+    FFunctions: TList<TRadReportFunctionInfo>;
     FOnFileName, FOnBeforeExport, FOnAfterExport: TRadReportExportEvent;
     FDesigning: TRadReportJob;
     FShutdown: Boolean;
@@ -476,6 +492,8 @@ type
     function Report(const AKey: string; const ADesign: string = ''): IRadReport;
     procedure Shared(ADataSet: TDataSet; const AName: string = '');
     procedure Unshare(const AName: string);
+    procedure AddFunction(const ADeclaration: string; const AHandler: TRadReportFunction;
+      const ACategory: string = ''; const ADescription: string = '');
     function LoadDefaults(const AFolder: string; const AKey: string = ''): Integer;
     procedure SetupMail(const AHost: string; APort: Integer; const AUser, APassword, AFromAddress, AFromName: string);
     procedure SetupCloud(const AProvider: string; const AProps: TArray<TPair<string, string>>);
@@ -494,6 +512,7 @@ type
     property Local: TRadReportLocal read FLocal;
     property DM: TRadReportsDM read FDM;
     property SharedList: TSharedWatcher read FShared;
+    property Functions: TList<TRadReportFunctionInfo> read FFunctions;
     property Mail: TMailSettings read FMail;
     property Cloud: TDictionary<string, TArray<TPair<string, string>>> read FCloud;
     property Designing: TRadReportJob read FDesigning write FDesigning;
@@ -535,6 +554,7 @@ type
     FDesigningSha: string;
     FDesigningIsNew: Boolean;
     function Engine: TfrxReport;
+    function UserFunction(const AName: string; var AParams: Variant): Variant;
     procedure LoadTemplate(const AInfo: TRadReportInfo);
     procedure CreateBridges;
     procedure BindData;
@@ -1402,9 +1422,13 @@ begin
   FDM := TRadReportsDM.Create(nil);
   FDM.frxDesigner.OnSaveReport := DesignerSave;
   FDM.frxMailExport.ShowExportDialog := False;
+  // published değil, DFM'de yazılamaz (FastReport 2027.1.0). BOM olmadan Excel UTF-8 CSV'yi ANSI okur.
+  FDM.frxCSVExport.UTF8BOM := True;
+  FDM.frxTextExport.UTF8BOM := True;
   FShared := TSharedWatcher.Create(nil);
   FCloud := TDictionary<string, TArray<TPair<string, string>>>.Create;
   FJobs := TList<TRadReportJob>.Create;
+  FFunctions := TList<TRadReportFunctionInfo>.Create;
   GServices.Add(Self);
 end;
 
@@ -1413,12 +1437,34 @@ begin
   Shutdown;
   if GServices <> nil then
     GServices.Remove(Self);
+  FFunctions.Free;
   FJobs.Free;
   FCloud.Free;
   FShared.Free;
   FLocal.Free;
   FRepo.Free;
   inherited;
+end;
+
+procedure TRadReportsService.AddFunction(const ADeclaration: string; const AHandler: TRadReportFunction;
+  const ACategory, ADescription: string);
+var
+  LInfo: TRadReportFunctionInfo;
+  LMatch: TMatch;
+  I: Integer;
+begin
+  LMatch := TRegEx.Match(ADeclaration, '^\s*function\s+(\w+)', [roIgnoreCase]);
+  if not LMatch.Success or not Assigned(AHandler) then
+    raise ERadReport.CreateFmt(SFunctionInvalid, [ADeclaration]);
+  LInfo.Name := LMatch.Groups[1].Value;
+  LInfo.Declaration := ADeclaration;
+  LInfo.Category := ACategory;
+  LInfo.Description := ADescription;
+  LInfo.Handler := AHandler;
+  for I := FFunctions.Count - 1 downto 0 do
+    if SameText(FFunctions[I].Name, LInfo.Name) then
+      FFunctions.Delete(I);
+  FFunctions.Add(LInfo);
 end;
 
 procedure TRadReportsService.Shutdown;
@@ -1628,7 +1674,19 @@ begin
   FreeAndNil(FReport);
 end;
 
+function TRadReportJob.UserFunction(const AName: string; var AParams: Variant): Variant;
+var
+  LInfo: TRadReportFunctionInfo;
+begin
+  Result := Null;
+  for LInfo in FService.Functions do   // FastReport adı büyük harfle verir
+    if SameText(LInfo.Name, AName) then
+      Exit(LInfo.Handler(AParams));
+end;
+
 function TRadReportJob.Engine: TfrxReport;
+var
+  LInfo: TRadReportFunctionInfo;
 begin
   FService.CheckAlive;
   if FReport = nil then
@@ -1638,6 +1696,9 @@ begin
     FReport.EngineOptions.UseGlobalDataSetList := False;
     FReport.PreviewOptions.Buttons := [pbPrint, pbSave, pbExport, pbZoom, pbFind, pbOutline, pbPageSetup, pbTools,
       pbNavigator, pbExportQuick, pbCopy, pbSelection];
+    FReport.OnUserFunction := UserFunction;
+    for LInfo in FService.Functions do
+      FReport.AddFunction(LInfo.Declaration, LInfo.Category, LInfo.Description);
   end;
   Result := FReport;
 end;

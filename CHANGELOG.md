@@ -24,6 +24,11 @@ that break something else in the kit.
 
 ## [Unreleased]
 
+### 2026-12-23, RadReports: functions callable from a report design
+
+- `IRadReports.AddFunction(declaration, handler, category, description)` registers a host function for every report of the service (`OnUserFunction`, FastReport 2027.1.0); the designer lists it. First user: ERPPlus `Simge(kod)`, the currency's symbol. A design that calls it needs a program built with this version.
+- CSV and text exports are written as UTF-8 with BOM: the ANSI code page has no `₺`, which came out as `?`.
+
 ### Changed — modal pencere sekme almaz
 
 - `Help.vcl`: `TFormHelper._Modal` açtığı `TRadFormBase` formunda `ShowInTabs := False` yapar; sekme çubuğu modal

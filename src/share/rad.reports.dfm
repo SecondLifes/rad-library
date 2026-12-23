@@ -195,7 +195,7 @@ object RadReportsDM: TRadReportsDM
     DataOnly = False
     Separator = ';'
     OEMCodepage = False
-    UTF8 = False
+    UTF8 = True
     OpenAfterExport = False
     NoSysSymbols = True
     ForcedQuotes = False
@@ -269,7 +269,7 @@ object RadReportsDM: TRadReportsDM
     Frames = False
     EmptyLines = False
     OEMCodepage = False
-    UTF8 = False
+    UTF8 = True
     OpenAfterExport = False
     DeleteEmptyColumns = True
     Left = 200

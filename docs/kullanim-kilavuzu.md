@@ -14,7 +14,7 @@ gereken özellikler ve olaylar, tuzaklar, ayrıntılı spesifikasyonun yeri.
 | Paket | Tür | İçerik |
 |---|---|---|
 | `RadKon` | Çalışma zamanı | Çekirdek ve bileşenlerin çoğu. Hostlar bunu kullanır. |
-| `RadKonD` | Tasarım zamanı | Palet kaydı ("RadKon" sekmesi), özellik editörleri ve IDE'nin **RadMenü** menüsü. IDE'ye kurulur, RadKon'u çeker. RadMenü > **Listedeki birimleri IDE ile kaydet**: etkin projenin deposundaki `analysis/ide-kaydet.txt` listesindeki birimleri açar, tasarımcıya kaydettirir, raporu `analysis/ide-kaydet.rapor.txt`'ye ve Messages penceresine yazar (`Rad.Ide.TopluKaydet`). |
+| `RadKonD` | Tasarım zamanı | Palet kaydı ("RadKon" sekmesi), özellik editörleri ve IDE'nin **RadMenü** menüsü. IDE'ye kurulur, RadKon'u çeker. RadMenü > **Listedeki birimleri IDE ile kaydet**: etkin projenin deposundaki `analysis/ide-kaydet.txt` listesindeki birimleri (`src/ERP/Crm/md.crm` ya da `md.crm.pas`) açar, tasarımcıya kaydettirir, raporu `analysis/ide-kaydet.rapor.txt`'ye ve Messages penceresine yazar (`Rad.Ide.TopluKaydet`). |
 | `RadScriptTms` | Çalışma zamanı | Script motoru (TMS Scripter). KP'ye yeter. |
 | `RadScriptTmsDesign` | Çalışma zamanı + IDE | Script tasarımcısı, IDE, paket yöneticisi, form özelleştirme oturumu. ERP'ye kurulur. |
 

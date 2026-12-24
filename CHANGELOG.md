@@ -24,6 +24,12 @@ that break something else in the kit.
 
 ## [Unreleased]
 
+### Fixed — toplu kaydetme listesinde uzantısız birim
+
+- `Rad.Ide.TopluKaydet`: listedeki `md.crm`, `md.pas` olarak aranıyor ve "dosya yok" diye atlanıyordu. Artık yalnız `.pas` ve
+  `.dfm` uzantı sayılır. Atlanan satır aranan tam yolu yazar. Kural IDE'siz `TRadKaydetListesi.BirimYolu`'nda
+  (`Rad.Editor.Tools`), testi `rad_radmenu`'de. Komutun değişmesi için `RadKonD` paketi yeniden kurulmalı.
+
 ### Added — `TDev.AdliRenk`
 
 - `help.Dev`: adlı rengin (`TdxNamedColorKind`) etkin skindeki `TColor` değeri. `AdliRenkMetni` artık bunu kullanır.

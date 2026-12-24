@@ -1,7 +1,8 @@
 ﻿unit Rad.Ide.TopluKaydet;
 
 // Kullanım: IDE'de RadMenü > "Listedeki birimleri IDE ile kaydet" (Rad.Editor). Liste, etkin projenin depo kökünde
-// analysis\ide-kaydet.txt (satır başına bir birim yolu, "+" yalnız bağlam, "#" yorum); rapor yanında .rapor.txt.
+// analysis\ide-kaydet.txt (satır başına bir birim yolu, uzantı isteğe bağlı, "+" yalnız bağlam, "#" yorum);
+// rapor yanında .rapor.txt.
 
 interface
 
@@ -18,7 +19,8 @@ implementation
 uses
   Winapi.Windows, System.SysUtils, System.Classes, System.IOUtils, System.Generics.Collections,
   Vcl.Controls, Vcl.Forms, Vcl.StdCtrls,
-  ToolsAPI;
+  ToolsAPI,
+  Rad.Editor.Tools;
 
 const
   ListeDosyasi = 'analysis\ide-kaydet.txt';
@@ -294,8 +296,7 @@ begin
     LBirim.Baglam := LYol.StartsWith(BaglamOneki);
     if LBirim.Baglam then
       LYol := Trim(LYol.Substring(Length(BaglamOneki)));
-    LYol := StringReplace(LYol, '/', '\', [rfReplaceAll]);
-    LBirim.Yol := ChangeFileExt(TPath.GetFullPath(TPath.Combine(FKok, LYol)), '.pas');
+    LBirim.Yol := TRadKaydetListesi.BirimYolu(FKok, LYol);
   end;
 end;
 
@@ -322,7 +323,7 @@ procedure TTopluKaydet.Hazirla(ABirim: TBirim);
 begin
   if not FileExists(ABirim.Yol) then
   begin
-    ABirim.Atla := 'dosya yok';
+    ABirim.Atla := 'dosya yok: ' + ABirim.Yol;
     Exit;
   end;
   ABirim.Modul := ModulServis.FindModule(ABirim.Yol);

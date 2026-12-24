@@ -65,6 +65,14 @@ type
     AOptions: TFluentGenOptions = CFluentUnitDefaultOptions); static;
   end;
 
+  /// <summary>Path rule of the bulk save list (analysis\ide-kaydet.txt).</summary>
+  TRadKaydetListesi = class abstract
+  public
+    /// <summary>Full .pas path of a list line, without its '+' prefix. The extension is optional:
+    /// 'src/ERP/Crm/md.crm' and 'md.crm.pas' name the same unit, '.dfm' stands for its unit.</summary>
+    class function BirimYolu(const AKok, ASatir: string): string; static;
+  end;
+
 
 
 
@@ -77,7 +85,12 @@ type
 
 implementation
 
+uses
+  System.IOUtils;
+
 const
+  CPasExt = '.pas';
+  CDfmExt = '.dfm';
   CMenuName = 'RadMenu';
   CFluentFileSuffix = '.Fluent.pas';
   CPathSeparator = ';';
@@ -219,6 +232,20 @@ begin
   for LClass in AClasses do
     TRadFluent.GenerateUnit(LClass, AOutputPath, TRadFluentDesign.FindSource(LClass.UnitName, ASearchPath),
       AOptions, fumMergeRegions);
+end;
+
+{ TRadKaydetListesi }
+
+class function TRadKaydetListesi.BirimYolu(const AKok, ASatir: string): string;
+var
+  LUzanti: string;
+begin
+  Result := StringReplace(Trim(ASatir), '/', '\', [rfReplaceAll]);
+  // Unit names have dots: only .pas and .dfm are extensions, '.crm' of 'md.crm' belongs to the name.
+  LUzanti := ExtractFileExt(Result);
+  if SameText(LUzanti, CPasExt) or SameText(LUzanti, CDfmExt) then
+    Result := ChangeFileExt(Result, '');
+  Result := TPath.GetFullPath(TPath.Combine(AKok, Result + CPasExt));   // a full path stays as it is
 end;
 
 end.

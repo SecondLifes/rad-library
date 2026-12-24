@@ -252,6 +252,27 @@ begin
   LSayac.Free;
 end;
 
+procedure KaydetListesiTestleri;
+
+  procedure Yol(const AAd, ASatir, ABeklenen: string);
+  var
+    LYol: string;
+  begin
+    LYol := TRadKaydetListesi.BirimYolu('C:\depo', ASatir);
+    Kontrol(AAd, LYol = ABeklenen, LYol);
+  end;
+
+begin
+  Writeln('Kaydet listesi:');
+  Yol('uzantili satir', 'src/ERP/Crm/md.crm.pas', 'C:\depo\src\ERP\Crm\md.crm.pas');
+  Yol('uzantisiz noktali ad', 'src/ERP/Crm/md.crm', 'C:\depo\src\ERP\Crm\md.crm.pas');
+  Yol('uzantisiz cok noktali ad', 'src\ERP\Kasa\kasa.hr.liste', 'C:\depo\src\ERP\Kasa\kasa.hr.liste.pas');
+  Yol('uzantisiz noktasiz ad', ' src/ERP/uMainF ', 'C:\depo\src\ERP\uMainF.pas');
+  Yol('dfm satiri birimini soyler', 'src/ERP/Crm/crm.liste.dfm', 'C:\depo\src\ERP\Crm\crm.liste.pas');
+  Yol('tam yol oldugu gibi kalir', 'D:/baska/md.crm', 'D:\baska\md.crm.pas');
+  Yol('buyuk harfli uzanti', 'src/ERP/uMainF.PAS', 'C:\depo\src\ERP\uMainF.pas');
+end;
+
 begin
   ReportMemoryLeaksOnShutdown := True;
   try
@@ -261,6 +282,7 @@ begin
     KutuphaneYoluTestleri;
     UretimTestleri;
     MenuTestleri;
+    KaydetListesiTestleri;
   except
     on E: Exception do
     begin

@@ -24,6 +24,15 @@ that break something else in the kit.
 
 ## [Unreleased]
 
+### Added — `TDev.AdliRenk`
+
+- `help.Dev`: adlı rengin (`TdxNamedColorKind`) etkin skindeki `TColor` değeri. `AdliRenkMetni` artık bunu kullanır.
+
+### Added — `TDev.PopupGoster` bir bölgenin yanında açılabiliyor
+
+- `help.Dev`: `PopupGoster(APanel, AYer, ABolge, AKapaninca)` aşırı yüklemesi. Popup denetimin tamamına değil, içindeki
+  bölgeye (navigatör düğmesi, hücre) bağlanır; bölge formun sağ yarısındaysa sağa hizalanır. Eski çağrı değişmedi.
+
 ### Fixed — "Masaüstüne gönder" çoklu seçimde yalnız bir simge gönderiyordu
 
 - Menü sayfasında seçilen kısayolların hepsi gider; ağacın masaüstü dalına sürüklemek ve "Boyut" da artık seçimin

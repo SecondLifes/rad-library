@@ -173,7 +173,12 @@ type
     /// görünürlüğüne döner (dxCallOutPopup RestorePopupControlData, 26.2.3). Açık bir popup varsa önce o kapanır
     /// (AKapaninca'sı çalışır). AKapaninca her kapanışta bir kez çağrılır. ERPPlus ui-components.md 30: popup
     /// editörü olmayan her popup bu çağrıdan geçer; bileşen değişirse yalnız burası değişir.</summary>
-    class procedure PopupGoster(APanel, AYer: TWinControl; const AKapaninca: TProc = nil); static;
+    class procedure PopupGoster(APanel, AYer: TWinControl; const AKapaninca: TProc = nil); overload; static;
+    /// <summary>Aynısı, AYer'in içindeki bir bölgenin (navigatör düğmesi, hücre; AYer'in istemci koordinatı) yanında.
+    /// Bölge formun sağ yarısındaysa panel bölgenin sağ kenarına hizalanır, yoksa sol kenarına: formdan taşmaz.
+    /// </summary>
+    class procedure PopupGoster(APanel, AYer: TWinControl; const ABolge: TRect; const AKapaninca: TProc = nil);
+      overload; static;
     /// <summary>Açık popup'ı kapatır; açık değilse bir şey yapmaz.</summary>
     class procedure PopupKapat; static;
     /// <summary>Ortak popup şu an açık mı.</summary>
@@ -185,8 +190,12 @@ type
     /// <summary>Bilgi satırı "Başlık: değer", başlık kalın (BBCode). Boş değer "-" gösterilir; değerdeki köşeli
     /// parantez biçim etiketi sayılmaz.</summary>
     class function BilgiMetni(const ABaslik, ADeger: string): string; static;
+    /// <summary>Adlı rengin (Success, Danger ...) etkin skindeki değeri; skin değişince yeniden okunur.</summary>
+    class function AdliRenk(AKind: TdxNamedColorKind): TColor; static;
   private
     class var FPopup: TComponent;
+    class procedure PopupAc(APanel, AYer: TWinControl; const ABolge: TRect; ASaga: Boolean; const AKapaninca: TProc);
+      static;
     class function AdliRenkMetni(AKind: TdxNamedColorKind): string; static;
   end;
 
@@ -1129,12 +1138,17 @@ end;
 { BBCode biçimli başlık (layout öğesi, düğme; DevExpress 26.2.3 layout başlığı biçimlendirmeyi her zaman uygular).
   Değer NOPARSE içinde: kullanıcı verisindeki köşeli parantez biçim etiketi sayılmaz. }
 
+class function TDev.AdliRenk(AKind: TdxNamedColorKind): TColor;
+begin
+  Result := TdxAlphaColors.ToColor(
+    TdxColorData.Create(AKind).GetDisplayAlphaColor(RootLookAndFeel.Painter.ActiveColorPalette));
+end;
+
 class function TDev.AdliRenkMetni(AKind: TdxNamedColorKind): string;
 var
   LRgb: Integer;
 begin
-  LRgb := ColorToRGB(TdxAlphaColors.ToColor(
-    TdxColorData.Create(AKind).GetDisplayAlphaColor(RootLookAndFeel.Painter.ActiveColorPalette)));
+  LRgb := ColorToRGB(AdliRenk(AKind));
   Result := Format('#%.2X%.2X%.2X', [LRgb and $FF, (LRgb shr 8) and $FF, (LRgb shr 16) and $FF]);
 end;
 
@@ -1157,28 +1171,53 @@ begin
 end;
 
 class procedure TDev.PopupGoster(APanel, AYer: TWinControl; const AKapaninca: TProc);
-var
-  LSahip: TPopupSahibi;
 begin
   // TdxCalloutPopup.CanPopup penceresi olmayan yerde (gösterilmemiş sekmedeki denetim) sessizce açılmaz: penceresi
   // olan ilk üst denetime bağlanır.
   while (AYer <> nil) and not AYer.HandleAllocated do
     AYer := AYer.Parent;
-  if (APanel = nil) or (AYer = nil) then
+  if (APanel <> nil) and (AYer <> nil) then
+    PopupAc(APanel, AYer, AYer.ClientRect, False, AKapaninca);
+end;
+
+class procedure TDev.PopupGoster(APanel, AYer: TWinControl; const ABolge: TRect; const AKapaninca: TProc);
+var
+  LForm: TCustomForm;
+  LOrta: TPoint;
+begin
+  if (AYer = nil) or not AYer.HandleAllocated or ABolge.IsEmpty then
+  begin
+    PopupGoster(APanel, AYer, AKapaninca);   // bölge yok ya da henüz hesaplanmadı: denetimin kendisi
     Exit;
+  end;
+  if APanel = nil then
+    Exit;
+  LForm := GetParentForm(AYer);
+  LOrta := AYer.ClientToScreen(ABolge.CenterPoint);
+  PopupAc(APanel, AYer, ABolge, (LForm <> nil) and (LForm.ScreenToClient(LOrta).X > LForm.ClientWidth div 2),
+    AKapaninca);
+end;
+
+class procedure TDev.PopupAc(APanel, AYer: TWinControl; const ABolge: TRect; ASaga: Boolean;
+  const AKapaninca: TProc);
+const
+  Hiza: array[Boolean] of TdxCalloutPopupAlignment = (cpaBottomLeft, cpaBottomRight);
+var
+  LSahip: TPopupSahibi;
+begin
   PopupKapat;
   if FPopup = nil then
   begin
     LSahip := TPopupSahibi.Create(nil);
     LSahip.Popup := TdxCalloutPopup.Create(LSahip);
-    LSahip.Popup.Alignment := cpaBottomLeft;   // yerin altında, sola hizalı (base.filtre arama alanları)
     LSahip.Popup.OnHide := LSahip.Gizlendi;
     FPopup := LSahip;
   end;
   LSahip := TPopupSahibi(FPopup);
   LSahip.Kapaninca := AKapaninca;
   LSahip.Popup.PopupControl := APanel;
-  LSahip.Popup.Popup(AYer);
+  LSahip.Popup.Alignment := Hiza[ASaga];   // yerin altında; altta yer yoksa DevExpress üste alır
+  LSahip.Popup.Popup(AYer, ABolge);
 end;
 
 class procedure TDev.PopupKapat;
